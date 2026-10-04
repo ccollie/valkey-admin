@@ -85,6 +85,11 @@ export const VALKEY = {
     bigKeysFulfilled: "bigKeysFulfilled",
     bigKeysError: "bigKeysError",
   }),
+  CARDINALITY: makeNamespace("cardinality", {
+    cardinalityRequested: "cardinalityRequested",
+    cardinalityFulfilled: "cardinalityFulfilled",
+    cardinalityFailed: "cardinalityFailed",
+  }),
   COMMANDLOGS: makeNamespace( "commandLogs",{
     commandLogsRequested: "commandLogsRequested",
     commandLogsFulfilled: "commandLogsFulfilled",
