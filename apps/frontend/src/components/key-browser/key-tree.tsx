@@ -3,6 +3,7 @@ import { ChevronRight, ChevronDown, Key, Database, Hourglass } from "lucide-reac
 import { convertTTL } from "@common/src/ttl-conversion"
 import { formatBytes } from "@common/src/bytes-conversion"
 import { keyTreeBuilder, countKeys } from "@common/src/key-tree-builder"
+import { keyTypeLabel } from "@common/src/key-type-label"
 import { CustomTooltip } from "../ui/tooltip"
 import { Typography } from "../ui/typography"
 
@@ -109,7 +110,7 @@ function TreeNodeItem({ node, level, selectedKey, onKeyClick, loading }: TreeNod
             </span>
             {node.isLeaf && node.key && (
               <Typography className="uppercase" variant="bodyXs">
-                {node.key.type === "ReJSON-RL" ? "json" : node.key.type}
+                {keyTypeLabel(node.key.type)}
               </Typography>
             )}
           </div>

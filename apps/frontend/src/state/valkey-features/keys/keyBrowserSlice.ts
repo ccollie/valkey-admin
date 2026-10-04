@@ -1,4 +1,10 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
+import type {
+  TimeSeriesAlter,
+  TimeSeriesRangeQuery,
+  TimeSeriesSample,
+  TimeSeriesView
+} from "@common/src/timeseries"
 import { connectionBroken } from "@/state/valkey-features/connection/connectionSlice"
 
 interface KeyInfo {
@@ -13,6 +19,17 @@ interface KeyInfo {
   cursor?: string;
 }
 
+// Chart/table data for a TimeSeries key when the user picks a view other than the default
+// (newest samples, raw). Absent means the view is served from the key's own `elements`.
+export interface TimeSeriesRangeState {
+  view: TimeSeriesView;
+  query: TimeSeriesRangeQuery;
+  samples: TimeSeriesSample[];
+  truncated: boolean;
+  loading: boolean;
+  error: string | null;
+}
+
 interface KeyBrowserState {
   [connectionId: string]: {
     keys: KeyInfo[];
@@ -22,6 +39,7 @@ interface KeyBrowserState {
     keyTypeLoading: { [key: string]: boolean };
     elementsLoading: { [key: string]: boolean };
     totalKeys: number;
+    timeSeriesRanges?: { [key: string]: TimeSeriesRangeState };
   };
 }
 
@@ -34,6 +52,7 @@ export const createConnectionState = (): KeyBrowserState[string] => ({
   keyTypeLoading: {},
   elementsLoading: {},
   totalKeys: 0,
+  timeSeriesRanges: {},
 })
 
 export const defaultConnectionState = createConnectionState()
@@ -161,6 +180,7 @@ const keyBrowserSlice = createSlice({
           state[connectionId].keys = state[connectionId].keys.filter(
             (keyInfo) => keyInfo.name !== key,
           )
+          delete state[connectionId].timeSeriesRanges?.[key]
         }
       }
     },
@@ -240,6 +260,9 @@ const keyBrowserSlice = createSlice({
         newListItems?: string[];
         newSetItems?: string[];
         zsetUpdates?: { key: string; value: number }[];
+        tsAddSamples?: { timestamp: number | "*"; value: number }[];
+        tsDeleteRanges?: { from: number; to: number }[];
+        tsAlter?: TimeSeriesAlter;
         ttl?: number;
         count?: number;
       }>,
@@ -335,6 +358,70 @@ const keyBrowserSlice = createSlice({
         delete state[connectionId].elementsLoading[key]
       }
     },
+    getTimeSeriesRangeRequested: (
+      state,
+      action: PayloadAction<{
+        connectionId: string;
+        key: string;
+        view: TimeSeriesView;
+        query: TimeSeriesRangeQuery;
+      }>,
+    ) => {
+      const { connectionId, key, view, query } = action.payload
+      if (!state[connectionId]) {
+        state[connectionId] = createConnectionState()
+      }
+      const ranges = (state[connectionId].timeSeriesRanges ??= {})
+      // keep the previous samples on screen until the new ones arrive
+      ranges[key] = {
+        samples: ranges[key]?.samples ?? [],
+        truncated: ranges[key]?.truncated ?? false,
+        view,
+        query,
+        loading: true,
+        error: null,
+      }
+    },
+    getTimeSeriesRangeFulfilled: (
+      state,
+      action: PayloadAction<{
+        connectionId: string;
+        key: string;
+        query: TimeSeriesRangeQuery;
+        samples: TimeSeriesSample[];
+        truncated: boolean;
+      }>,
+    ) => {
+      const { connectionId, key, query, samples, truncated } = action.payload
+      const range = state[connectionId]?.timeSeriesRanges?.[key]
+      // ignore replies for a query the user has already moved past
+      if (!range || JSON.stringify(range.query) !== JSON.stringify(query)) return
+      range.samples = samples
+      range.truncated = truncated
+      range.loading = false
+    },
+    getTimeSeriesRangeFailed: (
+      state,
+      action: PayloadAction<{
+        connectionId: string;
+        key: string;
+        error: string;
+      }>,
+    ) => {
+      const { connectionId, key, error } = action.payload
+      const range = state[connectionId]?.timeSeriesRanges?.[key]
+      if (range) {
+        range.loading = false
+        range.error = error
+      }
+    },
+    timeSeriesRangeCleared: (
+      state,
+      action: PayloadAction<{ connectionId: string; key: string }>,
+    ) => {
+      const { connectionId, key } = action.payload
+      delete state[connectionId]?.timeSeriesRanges?.[key]
+    },
   },
   extraReducers: (builder) => {
     builder.addCase(connectionBroken, (state, { payload: { connectionId } }) => {
@@ -365,4 +452,8 @@ export const {
   getKeyElementsRequested,
   getKeyElementsFulfilled,
   getKeyElementsFailed,
+  getTimeSeriesRangeRequested,
+  getTimeSeriesRangeFulfilled,
+  getTimeSeriesRangeFailed,
+  timeSeriesRangeCleared,
 } = keyBrowserSlice.actions

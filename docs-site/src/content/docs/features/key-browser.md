@@ -39,6 +39,7 @@ Filter keys by data type:
 - **Sorted Set**: Scored, ordered sets
 - **Stream**: Append-only logs
 - **JSON**: ReJSON-style document values (requires the JSON module)
+- **TimeSeries**: Timestamped numeric samples (requires a RedisTimeSeries-compatible module such as [valkey-timeseries](https://github.com/ccollie/valkey-timeseries))
 
 ## Key Operations
 
@@ -61,10 +62,21 @@ Display entries with their scores, paginated for large collections.
 
 Hash, list, set and sorted set keys load their first 50 elements when opened. Use **Load more** at the bottom of the table to fetch the next page; the footer shows how many elements are loaded out of the total. Because only a page is loaded at a time, these keys are not subject to `KEY_VALUE_SIZE_LIMIT_BYTES`, and the browser does not block on keys with millions of members. Saving an edit keeps the elements you have already loaded.
 
+#### TimeSeries
+A TimeSeries key opens with:
+
+- **Series summary**: sample count, first and last sample, retention, duplicate policy, chunk usage, memory, labels, and compaction rules (or the source key, for a compaction target).
+- **Chart**: a line chart of the newest 500 samples. Pick a window (relative to the newest sample, or all samples), an aggregation (`avg`, `min`, `max`, `sum`, `count`, `first`, `last`, `range`, `std.p`, `std.s`, `var.p`, `var.s`, `twa`), and a bucket size (or Auto, which targets about 500 points). These run `TS.RANGE` on demand and return at most 5,000 points; drag the brush under the chart to zoom.
+- **Samples table**: raw samples or aggregated buckets, newest first.
+
+Unlike other types, a TimeSeries key is not hidden behind the size warning when it is large, because only a bounded number of samples is ever read.
+
 ### Editing Keys
 
 - **Update Value**: Modify existing key values
 - **Add Fields**: Insert new hash fields or list elements
+- **TimeSeries samples**: Add a sample (`TS.ADD`; leave the timestamp blank for the current time) or delete a single sample (`TS.DEL`)
+- **TimeSeries settings**: Change retention, duplicate policy, and labels (`TS.ALTER`)
 
 ## Key Details Panel
 
@@ -80,6 +92,7 @@ Click any key to view detailed information:
 - **Raw View**: Display raw value for String types
 - **Table View**: Hash, List, Set, Stream, and Zset types
 - **Json View**: JSON data
+- **Chart View**: TimeSeries data
 
 ## Switching Databases
 

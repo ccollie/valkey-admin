@@ -65,6 +65,9 @@ export const VALKEY = {
     getKeyElementsRequested: "getKeyElementsRequested",
     getKeyElementsFulfilled: "getKeyElementsFulfilled",
     getKeyElementsFailed: "getKeyElementsFailed",
+    getTimeSeriesRangeRequested: "getTimeSeriesRangeRequested",
+    getTimeSeriesRangeFulfilled: "getTimeSeriesRangeFulfilled",
+    getTimeSeriesRangeFailed: "getTimeSeriesRangeFailed",
   } as const),
   CLUSTER: makeNamespace( "valkeyCluster", {
     addCluster: "addCluster",
@@ -248,6 +251,7 @@ export const KEY_TYPES = {
   HASH: "Hash",
   STREAM: "Stream",
   JSON: "JSON",
+  TIMESERIES: "TimeSeries",
 }
 
 export const MILLISECONDS_IN_AN_HOUR = 3_600_000
