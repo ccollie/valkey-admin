@@ -17,6 +17,7 @@ import { ValkeyReconnect } from "./components/ValkeyReconnect.tsx"
 import { SendCommand } from "@/components/send-command/SendCommand.tsx"
 import { ActivityView } from "@/components/activity-view/ActivityView.tsx"
 import { CardinalityExplorer } from "@/components/cardinality-explorer/CardinalityExplorer.tsx"
+import { TimeSeriesDashboard } from "@/components/timeseries-dashboard/TimeSeriesDashboard.tsx"
 import { Connection } from "@/components/connection/Connection.tsx"
 import "./css/index.css"
 
@@ -50,6 +51,7 @@ const AppWithHistory = () => {
           <Route element={<KeyBrowser />} path="/:clusterId/:id/browse" />
           <Route element={<Cluster />} path="/:clusterId/:id/cluster-topology" />
           <Route element={<ActivityView />} path="/:clusterId/:id/activity" />
+          <Route element={<TimeSeriesDashboard />} path="/:clusterId/:id/timeseries" />
           <Route element={<CardinalityExplorer />} path="/:clusterId/:id/cardinality" />
           <Route element={<Settings />} path="/:clusterId/:id/settings" />
           <Route element={<LearnMore />} path="/:clusterId/:id/learnmore" />
@@ -62,6 +64,7 @@ const AppWithHistory = () => {
           <Route element={<SendCommand />} path="/:id/sendcommand" />
           <Route element={<KeyBrowser />} path="/:id/browse" />
           <Route element={<ActivityView />} path="/:id/activity" />
+          <Route element={<TimeSeriesDashboard />} path="/:id/timeseries" />
           <Route element={<CardinalityExplorer />} path="/:id/cardinality" />
           <Route element={<Settings />} path="/:id/settings" />
           <Route element={<LearnMore />} path="/:id/learnmore" />

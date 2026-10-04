@@ -1,0 +1,250 @@
+import { useState } from "react"
+import { useSelector } from "react-redux"
+import { Link } from "react-router"
+import { ScanSearch } from "lucide-react"
+import { formatBytes } from "@common/src/bytes-conversion"
+import { ERROR, PENDING } from "@common/src/constants"
+import { Alert, AlertDescription, AlertTitle } from "../ui/alert"
+import { Button } from "../ui/button"
+import { Select } from "../ui/select"
+import { StatCard } from "../ui/stat-card"
+import { TabGroup, type TabOption } from "../ui/tab-group"
+import { TooltipIcon } from "../ui/tooltip-icon"
+import { Typography } from "../ui/typography"
+import { ShareBar, TsSection, TsTable, type TsColumn } from "./ts-section"
+import {
+  DEBUG_MODE_HINT,
+  bucketPowersOfTwo,
+  describePoolError,
+  formatCount,
+  type HistogramRow
+} from "./ts-dashboard-utils"
+import { useCardinalityPath } from "./use-cardinality-path"
+import type { StringPoolEntry, StringPoolStats } from "@common/src/timeseries-dashboard"
+import { useAppDispatch } from "@/hooks/hooks"
+import {
+  selectTsStringPoolError,
+  selectTsStringPoolNodes,
+  selectTsStringPoolStatus,
+  selectTsStringPoolTopK,
+  stringPoolRequested
+} from "@/state/valkey-features/timeseries-dashboard/timeSeriesDashboardSlice"
+import { cn } from "@/lib/utils"
+
+const TOP_K_OPTIONS = [10, 20, 50, 100]
+
+type Histogram = "byRefCount" | "bySize"
+type TopList = "topByRefCount" | "topBySize"
+
+const HISTOGRAM_TABS: TabOption<Histogram>[] = [
+  { id: "byRefCount", label: "By references" },
+  { id: "bySize", label: "By size" },
+]
+
+const TOP_TABS: TabOption<TopList>[] = [
+  { id: "topByRefCount", label: "Most referenced" },
+  { id: "topBySize", label: "Largest" },
+]
+
+const histogramColumns = (rangeLabel: string): TsColumn<HistogramRow>[] => [
+  { id: "range", header: rangeLabel, cell: (row) => row.label },
+  { id: "count", header: "Strings", align: "right", className: "w-24", cell: (row) => formatCount(row.count) },
+  { id: "bytes", header: "Bytes", align: "right", className: "w-24", cell: (row) => formatBytes(row.bytes) },
+  { id: "share", header: "Share of strings", className: "w-[35%]", cell: (row) => <ShareBar share={row.share} /> },
+]
+
+const topColumns: TsColumn<StringPoolEntry>[] = [
+  {
+    id: "value",
+    header: "String",
+    className: "max-w-0",
+    cell: (row) => (
+      <span className="block truncate" title={row.value}>
+        <Typography variant="code">{row.value}</Typography>
+      </span>
+    ),
+  },
+  { id: "refs", header: "References", align: "right", className: "w-28", cell: (row) => formatCount(row.refCount) },
+  { id: "bytes", header: "Bytes", align: "right", className: "w-24", cell: (row) => formatBytes(row.bytes) },
+]
+
+function PoolStats({ stats }: { stats: StringPoolStats }) {
+  const [histogram, setHistogram] = useState<Histogram>("byRefCount")
+  const [topList, setTopList] = useState<TopList>("topByRefCount")
+  const rows = bucketPowersOfTwo(stats[histogram])
+  const singles = stats.byRefCount.find((b) => b.key === 1)?.bucket.count ?? 0
+  const singleShare = stats.total.count > 0 ? (singles / stats.total.count) * 100 : 0
+  const cardinalityPath = useCardinalityPath()
+
+  return (
+    <div className="flex flex-col gap-4 p-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <StatCard
+          label="Storage saved"
+          tooltip={
+            <TooltipIcon
+              description={
+                "Share of total label string storage that interning avoids, counting each holder's slot. " +
+                `The pool-only figure (${stats.savings.memorySavedPct.toFixed(1)}%) ignores slots and always reads high.`
+              }
+              size={14}
+            />
+          }
+          value={`${stats.savings.storageSavedPct.toFixed(1)}%`}
+        />
+        <StatCard
+          label="Bytes saved"
+          value={formatBytes(stats.savings.memorySavedBytes)}
+        />
+        <StatCard
+          label="Total string storage"
+          tooltip={
+            <TooltipIcon
+              description={
+                `${formatBytes(stats.total.allocated)} of pooled strings plus ` +
+                `${formatBytes(stats.savings.holderSlotBytes)} of holder slots.`
+              }
+              size={14}
+            />
+          }
+          value={formatBytes(stats.savings.totalStorageBytes)}
+        />
+        <StatCard
+          label="Label occurrences"
+          tooltip={
+            <TooltipIcon
+              description={`References to ${formatCount(stats.total.count)} unique strings.`}
+              size={14}
+            />
+          }
+          value={formatCount(stats.savings.holders)}
+        />
+      </div>
+
+      {singleShare >= 50 && (
+        <Typography className="text-muted-foreground" variant="bodySm">
+          {singleShare.toFixed(0)}% of strings have a single reference. These are usually label values unique to one
+          series (IDs, timestamps, paths), which interning cannot share. The{" "}
+          <Link className="text-primary hover:underline" to={cardinalityPath}>Cardinality Explorer</Link> shows which
+          labels carry them.
+        </Typography>
+      )}
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <div className="rounded-md border border-input">
+          <div className="flex items-center justify-between px-4 pt-1">
+            <Typography variant="label">Distribution</Typography>
+            <TabGroup activeTab={histogram} className="border-b-0" onChange={setHistogram} tabs={HISTOGRAM_TABS} />
+          </div>
+          <TsTable
+            caption="String pool distribution"
+            columns={histogramColumns(histogram === "byRefCount" ? "References" : "Size (bytes)")}
+            rowKey={(row) => String(row.from)}
+            rows={rows}
+          />
+        </div>
+        <div className="rounded-md border border-input">
+          <div className="flex items-center justify-between px-4 pt-1">
+            <Typography variant="label">Top strings</Typography>
+            <TabGroup activeTab={topList} className="border-b-0" onChange={setTopList} tabs={TOP_TABS} />
+          </div>
+          <TsTable
+            caption="Top interned strings"
+            columns={topColumns}
+            rowKey={(row) => row.value}
+            rows={stats[topList]}
+          />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+interface TsStringPoolProps {
+  connectionId: string
+  // From ts.debug-mode; null when CONFIG was unavailable.
+  debugMode: boolean | null
+}
+
+export function TsStringPool({ connectionId, debugMode }: TsStringPoolProps) {
+  const dispatch = useAppDispatch()
+  const status = useSelector(selectTsStringPoolStatus(connectionId))
+  const nodes = useSelector(selectTsStringPoolNodes(connectionId))
+  const error = useSelector(selectTsStringPoolError(connectionId))
+  const storedTopK = useSelector(selectTsStringPoolTopK(connectionId))
+  const [topK, setTopK] = useState(storedTopK)
+  const [nodeId, setNodeId] = useState<string | null>(null)
+  const pending = status === PENDING
+  const selected = nodes.find((node) => node.nodeId === nodeId) ?? nodes[0]
+
+  const analyze = () => dispatch(stringPoolRequested({ connectionId, topK }))
+
+  return (
+    <TsSection
+      actions={
+        <div className="flex items-center gap-2">
+          {nodes.length > 1 && (
+            <Select
+              aria-label="Primary"
+              className="h-8 text-xs"
+              onChange={(e) => setNodeId(e.target.value)}
+              value={selected?.nodeId}
+            >
+              {nodes.map((node) => <option key={node.nodeId} value={node.nodeId}>{node.nodeId}</option>)}
+            </Select>
+          )}
+          <Select
+            aria-label="Top strings to list"
+            className="h-8 text-xs"
+            onChange={(e) => setTopK(Number(e.target.value))}
+            value={topK}
+          >
+            {TOP_K_OPTIONS.map((k) => <option key={k} value={k}>Top {k}</option>)}
+          </Select>
+          <Button disabled={pending} onClick={analyze} size="sm" variant="outline">
+            <ScanSearch className={cn(pending && "animate-pulse")} size={15} />
+            {status == null ? "Analyze" : "Re-analyze"}
+          </Button>
+        </div>
+      }
+      description={
+        "Label names and values are stored once and shared by every series that uses them. Analyzing walks the " +
+        "whole pool on every primary (TS._DEBUG STRINGPOOLSTATS), so it runs only on request."
+      }
+      title="String interning"
+    >
+      {status == null && debugMode === false && (
+        <div className="p-4">
+          <Alert>
+            <AlertTitle>TS._DEBUG is disabled</AlertTitle>
+            <AlertDescription>{DEBUG_MODE_HINT}</AlertDescription>
+          </Alert>
+        </div>
+      )}
+      {status == null && debugMode !== false && (
+        <Typography className="px-4 py-6 text-center text-muted-foreground" variant="bodySm">
+          Analyze the pool to see how well labels are shared, which strings are referenced most, and how many are
+          unique to one series.
+        </Typography>
+      )}
+      {status === ERROR && error && (
+        <div className="p-4">
+          <Alert variant="destructive">
+            <AlertTitle>Unable to analyze the string pool</AlertTitle>
+            <AlertDescription>{describePoolError(error)}</AlertDescription>
+          </Alert>
+        </div>
+      )}
+      {selected && status !== ERROR && (
+        <div className={cn(pending && "opacity-50 pointer-events-none")}>
+          <PoolStats stats={selected.stats} />
+        </div>
+      )}
+      {pending && !selected && (
+        <Typography className="px-4 py-6 text-center text-muted-foreground" variant="bodySm">
+          Analyzing…
+        </Typography>
+      )}
+    </TsSection>
+  )
+}

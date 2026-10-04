@@ -1,0 +1,106 @@
+import { useState, type ReactNode } from "react"
+import { ChevronDown, ChevronUp } from "lucide-react"
+import { Typography } from "../ui/typography"
+import { TooltipIcon } from "../ui/tooltip-icon"
+import { Button } from "../ui/button"
+import { cn } from "@/lib/utils"
+
+interface TsSectionProps {
+  title: string
+  description?: string
+  // Controls shown in the header while expanded.
+  actions?: ReactNode
+  defaultExpanded?: boolean
+  className?: string
+  children: ReactNode
+}
+
+export function TsSection({ title, description, actions, defaultExpanded = true, className, children }: TsSectionProps) {
+  const [isExpanded, setIsExpanded] = useState(defaultExpanded)
+  const toggleLabel = isExpanded ? "Collapse section" : "Expand section"
+
+  return (
+    <section className={cn("border border-input rounded-md shadow-xs overflow-hidden", className)}>
+      <header className={cn("flex items-center justify-between gap-4 px-4 pt-2", isExpanded && "border-b border-input")}>
+        <Typography as="h3" className="flex items-center gap-2 py-2" variant="subheading">
+          {title}
+          {description && <TooltipIcon description={description} size={14} />}
+        </Typography>
+        <div className="flex items-center gap-2">
+          {isExpanded && actions}
+          <Button
+            aria-expanded={isExpanded}
+            aria-label={toggleLabel}
+            onClick={() => setIsExpanded((expanded) => !expanded)}
+            size="icon"
+            title={toggleLabel}
+            variant="ghost"
+          >
+            {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          </Button>
+        </div>
+      </header>
+      {isExpanded && children}
+    </section>
+  )
+}
+
+export interface TsColumn<T> {
+  id: string
+  header: ReactNode
+  cell: (row: T) => ReactNode
+  align?: "left" | "right"
+  className?: string
+}
+
+interface TsTableProps<T> {
+  columns: TsColumn<T>[]
+  rows: T[]
+  rowKey: (row: T) => string
+  caption: string
+}
+
+export function TsTable<T>({ columns, rows, rowKey, caption }: TsTableProps<T>) {
+  const align = (column: TsColumn<T>) => (column.align === "right" ? "text-right" : "text-left")
+  return (
+    <div className="max-h-96 overflow-auto">
+      <table className="w-full text-sm">
+        <caption className="sr-only">{caption}</caption>
+        <thead className="sticky top-0 z-10 bg-background">
+          <tr className="border-b-2 dark:border-tw-dark-border">
+            {columns.map((column) => (
+              <th className={cn("px-4 py-2 text-xs font-bold", align(column), column.className)} key={column.id} scope="col">
+                {column.header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr className="border-b dark:border-tw-dark-border transition-colors hover:bg-muted/50" key={rowKey(row)}>
+              {columns.map((column) => (
+                <td className={cn("px-4 py-2 tabular-nums", align(column), column.className)} key={column.id}>
+                  {column.cell(row)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+// Single-hue share bar, as in the Cardinality Explorer: the label carries identity, not color.
+export function ShareBar({ share }: { share: number }) {
+  return (
+    <div className="flex items-center gap-2">
+      <div aria-hidden className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+        <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(share, 100)}%` }} />
+      </div>
+      <Typography className="w-14 text-right tabular-nums" variant="bodyXs">
+        {share.toFixed(1)}%
+      </Typography>
+    </div>
+  )
+}

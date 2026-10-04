@@ -5,6 +5,7 @@ import * as R from "ramda"
 import { DISCONNECTED, LOCAL_STORAGE, NOT_CONNECTED, RETRY_CONFIG, retryDelay,
   METRICS_SERVER_NOT_READY, METRICS_MAX_RETRIES, METRICS_RETRY_INTERVAL_MS, SESSION_STORAGE,
   CLUSTER_DATA_POLL_INTERVAL_MS, MILLISECONDS_IN_AN_HOUR, VALKEY } from "@common/src/constants.ts"
+import { TS_DASHBOARD } from "@common/src/timeseries-dashboard"
 import { toast } from "sonner"
 import { buildNormalizedConnectionId } from "@common/src/connection-id"
 import { isLfuPolicy, type HotKeysRequestPayload } from "@common/src/hotkeys.ts"
@@ -37,6 +38,12 @@ import { connectFulfilled as wsConnectFulfilled } from "../wsconnection/wsConnec
 import { hotKeysRequested } from "../valkey-features/hotkeys/hotKeysSlice.ts"
 import { bigKeysRequested } from "../valkey-features/bigkeys/bigKeysSlice.ts"
 import { cardinalityRequested } from "../valkey-features/cardinality/cardinalitySlice.ts"
+import {
+  pollingStarted as tsDashboardPollingStarted,
+  pollingStopped as tsDashboardPollingStopped,
+  statsRequested as tsDashboardStatsRequested,
+  stringPoolRequested as tsStringPoolRequested
+} from "../valkey-features/timeseries-dashboard/timeSeriesDashboardSlice.ts"
 import { commandLogsRequested } from "../valkey-features/commandlogs/commandLogsSlice.ts"
 import history, { wasRefreshedFrom } from "../../history.ts"
 import { setClusterData, updateClusterData, stopClusterDataPolling } from "../valkey-features/cluster/clusterSlice.ts"
@@ -591,6 +598,45 @@ export const getCardinalityEpic = () =>
       }
     }),
     ignoreElements(),
+  )
+
+// Manual refreshes and string pool requests go straight to the server.
+export const getTimeSeriesDashboardEpic = () =>
+  action$.pipe(
+    selectMany(tsDashboardStatsRequested, tsStringPoolRequested),
+    tap((action) => {
+      try {
+        getSocket().next({ type: action.type, payload: action.payload })
+      } catch (error) {
+        console.error("[getTimeSeriesDashboardEpic] Error sending action:", error)
+      }
+    }),
+    ignoreElements(),
+  )
+
+// While the dashboard is open: an immediate read, then one per interval, until it stops.
+export const timeSeriesDashboardPollingEpic = () =>
+  action$.pipe(
+    select(tsDashboardPollingStarted),
+    groupBy((action) => action.payload.connectionId),
+    mergeMap((group$) =>
+      group$.pipe(
+        exhaustMap(({ payload: { connectionId } }) =>
+          timer(0, TS_DASHBOARD.POLL_INTERVAL_MS).pipe(
+            tap(() => {
+              getSocket().next({ type: VALKEY.TIMESERIES_DASHBOARD.statsRequested, payload: { connectionId } })
+            }),
+            takeUntil(
+              action$.pipe(
+                selectMany(tsDashboardPollingStopped, deleteConnection),
+                filter((a) => a.payload.connectionId === connectionId),
+              ),
+            ),
+            ignoreElements(),
+          ),
+        ),
+      ),
+    ),
   )
 
 export const updateConfigEpic = () =>
