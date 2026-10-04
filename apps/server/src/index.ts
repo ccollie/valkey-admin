@@ -28,6 +28,7 @@ import {
 } from "./actions/keys"
 import { hotKeysRequested } from "./actions/hotkeys"
 import { bigKeysRequested } from "./actions/bigkeys"
+import { cardinalityRequested } from "./actions/cardinality"
 import { commandLogsRequested } from "./actions/commandLogs"
 import { updateConfig, enableClusterSlotStats, abortConfigSessionsForSocket } from "./actions/config"
 import { cpuUsageRequested } from "./actions/cpuUsage"
@@ -324,6 +325,7 @@ wss.on("connection", (ws: AliveWebSocket) => {
     [VALKEY.KEYS.getTimeSeriesRangeRequested]: getTimeSeriesRangeRequested,
     [VALKEY.HOTKEYS.hotKeysRequested]: hotKeysRequested,
     [VALKEY.BIGKEYS.bigKeysRequested]: bigKeysRequested,
+    [VALKEY.CARDINALITY.cardinalityRequested]: cardinalityRequested,
     [VALKEY.COMMANDLOGS.commandLogsRequested]: commandLogsRequested,
     [VALKEY.CONFIG.enableClusterSlotStats]: enableClusterSlotStats,
     [VALKEY.CPU.cpuUsageRequested]: cpuUsageRequested,

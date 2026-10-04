@@ -13,6 +13,7 @@ Full documentation lives at **[valkey-admin.valkey.io](https://valkey-admin.valk
 - **[Activity](https://valkey-admin.valkey.io/features/activity/)** — Hot Keys monitoring plus Command Logs (slow commands, large requests, large replies) aggregated across the cluster.
 - **[OpenTelemetry Export](https://valkey-admin.valkey.io/features/otel-export/)** — Push memory, keyspace and CPU metrics over OTLP to Prometheus and other backends. Turn it on with `METRICS_OTEL_ENABLED=true`.
 - **[AI Assistants (MCP)](https://valkey-admin.valkey.io/features/mcp/)** — Read-only MCP server that lets assistants such as Claude Code and Cursor read server info, big keys, hot keys, command logs, and cluster topology.
+- **[Cardinality Explorer](https://valkey-admin.valkey.io/features/cardinality-explorer/)** — Find the metric names, labels, and label values that contribute the most time series (requires the valkey-timeseries module).
 
 ## Compatibility
 
