@@ -29,6 +29,7 @@ import {
 import { hotKeysRequested } from "./actions/hotkeys"
 import { bigKeysRequested } from "./actions/bigkeys"
 import { cardinalityRequested } from "./actions/cardinality"
+import { promqlNamesRequested, promqlQueryRequested } from "./actions/promql"
 import { timeSeriesDashboardStatsRequested, timeSeriesStringPoolRequested } from "./actions/timeseriesDashboard"
 import { commandLogsRequested } from "./actions/commandLogs"
 import { updateConfig, enableClusterSlotStats, abortConfigSessionsForSocket } from "./actions/config"
@@ -327,6 +328,8 @@ wss.on("connection", (ws: AliveWebSocket) => {
     [VALKEY.HOTKEYS.hotKeysRequested]: hotKeysRequested,
     [VALKEY.BIGKEYS.bigKeysRequested]: bigKeysRequested,
     [VALKEY.CARDINALITY.cardinalityRequested]: cardinalityRequested,
+    [VALKEY.PROMQL.queryRequested]: promqlQueryRequested,
+    [VALKEY.PROMQL.namesRequested]: promqlNamesRequested,
     [VALKEY.TIMESERIES_DASHBOARD.statsRequested]: timeSeriesDashboardStatsRequested,
     [VALKEY.TIMESERIES_DASHBOARD.stringPoolRequested]: timeSeriesStringPoolRequested,
     [VALKEY.COMMANDLOGS.commandLogsRequested]: commandLogsRequested,

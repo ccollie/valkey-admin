@@ -1,0 +1,64 @@
+---
+title: PromQL Query
+description: Evaluate PromQL expressions against the valkey-timeseries module
+---
+
+PromQL Query runs PromQL expressions against the time series in a database and shows the result as a table, a graph, or raw JSON. Use it to check what a dashboard or alert expression returns without leaving Valkey Admin.
+
+Open it with the **PromQL Query** button on the [TimeSeries](/features/timeseries/) page.
+
+## Requirements
+
+- The [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) module must be loaded. Instant queries run with `TS.QUERY` and graphs with `TS.QUERYRANGE`; autocompletion reads `TS.METRICNAMES`, `TS.LABELNAMES`, and `TS.LABELVALUES`.
+- Queries are per logical database: they read the series of the current connection's database. In cluster mode the module fans each query out across shards.
+
+If the module is not loaded, the page explains that instead of showing an error.
+
+## Writing expressions
+
+The editor highlights PromQL syntax, flags syntax errors, and completes:
+
+- function names, aggregation operators, and keywords,
+- metric names, label names, and label values from the connected server,
+- past queries, offered when the cursor is at the start of the expression.
+
+Press **Enter** (or click **Execute**) to run the expression and **Shift+Enter** for a new line. Each query is limited to 4.5 seconds on the server.
+
+**Format expression** (the align button beside the editor) rewrites the expression in canonical form, splitting it over indented lines where it is longer than 100 characters. If the expression does not parse, a message says where.
+
+A page can hold several queries: **Add query** appends one, and the buttons beside the editor duplicate or remove it. Queries and their results are kept per connection while you move around the app, and the query history is saved in the browser.
+
+## Tree view
+
+The tree button beside the editor shows the executed expression as its syntax tree. Each node runs its own subexpression once the nodes below it have succeeded, and reports the number of results, how long it took, and the labels its series carry; hover over a label to see its most common values. A node whose query fails marks the nodes above it as blocked, which pins down the part of an expression that returns nothing or errors.
+
+Range selectors are run as `last_over_time()` of themselves, which returns the same series without fetching every sample in the range.
+
+Click a node to show its subexpression in the Table, Graph, and JSON tabs; click it again, or the root, to go back to the whole expression.
+
+Expressions are parsed in the browser with the official PromQL grammar ([@prometheus-io/lezer-promql](https://www.npmjs.com/package/@prometheus-io/lezer-promql)) and the checks Prometheus applies after parsing, such as function argument types and where `offset` and `@` may appear.
+
+## Table
+
+The **Table** tab runs an instant query and lists each series with its value. Range vector selectors (for example `http_requests_total[5m]`) list every sample in the range as `value @timestamp`.
+
+- **Evaluation time** — the time the query is evaluated at; leave it empty for now. The arrows move it by half of the graph range.
+- Double click a `label="value"` pair to copy it as a label matcher.
+- Results with more than 10,000 series show the first 10,000 until you ask for all of them.
+
+## Graph
+
+The **Graph** tab runs a range query and plots each series.
+
+| Control | What it does |
+| --- | --- |
+| Range | How far back the graph reaches, as a Prometheus duration (`1h`, `6h`, `2d`). The − and + buttons step through common ranges. |
+| End time | Where the graph ends; empty means now. |
+| Resolution | The query step: automatic (low, medium, or high detail for the range), a fixed step, or a custom duration. A query is refused above 11,000 points per series. |
+| Unstacked / Stacked | Draws the series as lines or as stacked areas. |
+
+Click a series in the legend to hide or show it. At most 100 series are graphed; NaN and infinite values appear as gaps.
+
+## JSON
+
+The **JSON** tab shows the instant query's result in the Prometheus API's shape (`resultType` and `result`), with timestamps in milliseconds and values as strings.

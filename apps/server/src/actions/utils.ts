@@ -1,4 +1,4 @@
-import { type GlideClient, type GlideClusterClient } from "@valkey/valkey-glide"
+import { GlideClusterClient, type GlideClient } from "@valkey/valkey-glide"
 import { FETCH_TIMEOUT_MS } from "valkey-common"
 import { isKubernetes } from "../metrics-orchestrator"
 import { ClusterNodeMap, MetricsServerMap } from "../metrics-orchestrator"
@@ -81,6 +81,14 @@ export const safeSend = (ws: WebSocket, message: string): void => {
     console.warn(`[safeSend] Dropped message: websocket is not open (readyState ${ws.readyState})`)
   }
 }
+
+// valkey-timeseries index commands (TS.LABELSTATS, TS.QUERY, TS.METRICNAMES, ...) read the
+// module's series index rather than a key, so in cluster mode any node can answer; the module
+// fans the query out across shards.
+export const runIndexCommand = (client: GlideClient | GlideClusterClient, args: string[]) =>
+  client instanceof GlideClusterClient
+    ? client.customCommand(args, { route: "randomNode" })
+    : client.customCommand(args)
 
 /**
  * Fetch with a timeout, optionally composed with an external abort signal so
