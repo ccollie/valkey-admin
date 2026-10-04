@@ -2,6 +2,7 @@ import { Key, Trash, TriangleAlert, X } from "lucide-react"
 import { useState } from "react"
 import { convertTTL } from "@common/src/ttl-conversion"
 import { formatBytes } from "@common/src/bytes-conversion"
+import { keyTypeLabel } from "@common/src/key-type-label"
 import { Button } from "../../ui/button"
 import { Panel } from "../../ui/panel"
 import { InfoChip } from "../../ui/info-chip"
@@ -13,6 +14,8 @@ import KeyDetailsSet from "./key-details-set"
 import KeyDetailsZSet from "./key-details-zset"
 import KeyDetailsStream from "./key-details-stream"
 import KeyDetailsJson from "./key-details-json"
+import KeyDetailsTimeSeries from "./key-details-timeseries"
+import type { TimeSeriesElements } from "@common/src/timeseries"
 import { useAppDispatch } from "@/hooks/hooks"
 import { deleteKeyRequested } from "@/state/valkey-features/keys/keyBrowserSlice"
 import { CustomTooltip } from "@/components/ui/tooltip"
@@ -70,6 +73,10 @@ type KeyInfo =
   | (BaseKeyInfo & {
     type: "ReJSON-RL";
     elements: string;
+  })
+  | (BaseKeyInfo & {
+    type: "TSDB-TYPE";
+    elements: TimeSeriesElements;
   });
 
 interface keyDetailsProps {
@@ -113,7 +120,7 @@ export default function KeyDetails({ selectedKey, selectedKeyInfo, connectionId,
                   </InfoChip>
                 )}
                 <InfoChip showBorder={!readOnly} tooltip="Type">
-                  {selectedKeyInfo.type === "ReJSON-RL" ? "json" : selectedKeyInfo.type}
+                  {keyTypeLabel(selectedKeyInfo.type)}
                 </InfoChip>
                 {!readOnly && (
                   <InfoChip tooltip="Size">
@@ -226,6 +233,17 @@ export default function KeyDetails({ selectedKey, selectedKeyInfo, connectionId,
                   {selectedKeyInfo.type === "ReJSON-RL" && (
                     <KeyDetailsJson
                       connectionId={connectionId}
+                      readOnly={readOnly}
+                      selectedKey={selectedKey}
+                      selectedKeyInfo={selectedKeyInfo}
+                    />
+                  )}
+
+                  {selectedKeyInfo.type === "TSDB-TYPE" && (
+                    <KeyDetailsTimeSeries
+                      connectionId={connectionId}
+                      // reset edit/delete UI state when switching between series
+                      key={selectedKey}
                       readOnly={readOnly}
                       selectedKey={selectedKey}
                       selectedKeyInfo={selectedKeyInfo}

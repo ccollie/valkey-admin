@@ -1,6 +1,6 @@
 import * as R from "ramda"
 import { VALKEY } from "@common/src/constants.ts"
-import { defaultConnectionState } from "./keyBrowserSlice"
+import { defaultConnectionState, type TimeSeriesRangeState } from "./keyBrowserSlice"
 import type { RootState } from "@/store.ts"
 
 export const selectKeys = (id: string) => (state: RootState) =>
@@ -58,3 +58,6 @@ export const selectKeyCollectionSize = (id: string, keyName: string | null | und
 
 export const selectElementsLoadingForKey = (id: string, key: string) => (state: RootState) =>
   R.pathOr(false, [VALKEY.KEYS.name, id, "elementsLoading", key], state)
+
+export const selectTimeSeriesRange = (id: string, key: string) => (state: RootState) =>
+  R.path<TimeSeriesRangeState>([VALKEY.KEYS.name, id, "timeSeriesRanges", key], state)

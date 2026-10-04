@@ -18,6 +18,10 @@ import keyBrowserReducer, {
   getKeyElementsRequested,
   getKeyElementsFulfilled,
   getKeyElementsFailed,
+  getTimeSeriesRangeRequested,
+  getTimeSeriesRangeFulfilled,
+  getTimeSeriesRangeFailed,
+  timeSeriesRangeCleared,
   defaultConnectionState
 } from "./keyBrowserSlice"
 import { selectTotalKeys } from "./keyBrowserSelectors"
@@ -789,6 +793,49 @@ describe("keyBrowserSlice", () => {
         },
       } as unknown as RootState
       expect(selectTotalKeys("conn-1")(state)).toBe(42)
+    })
+  })
+
+  describe("timeseries ranges", () => {
+    const view = { window: "24h" as const, aggregator: "avg" as const, bucketDuration: "auto" as const }
+    const query = { from: 1000, aggregation: { type: "avg" as const, bucketDuration: 60000 } }
+    const requested = () => keyBrowserReducer(
+      initialState,
+      getTimeSeriesRangeRequested({ connectionId: "conn-1", key: "cpu", view, query }),
+    )
+
+    it("should store the view and query and mark loading", () => {
+      const range = requested()["conn-1"].timeSeriesRanges!.cpu
+      expect(range).toMatchObject({ view, query, loading: true, error: null, samples: [] })
+    })
+
+    it("should store samples for the matching query", () => {
+      const state = keyBrowserReducer(
+        requested(),
+        getTimeSeriesRangeFulfilled({ connectionId: "conn-1", key: "cpu", query, samples: [[1000, 1]], truncated: false }),
+      )
+      expect(state["conn-1"].timeSeriesRanges!.cpu).toMatchObject({ samples: [[1000, 1]], loading: false })
+    })
+
+    it("should ignore samples for a stale query", () => {
+      const state = keyBrowserReducer(
+        requested(),
+        getTimeSeriesRangeFulfilled({ connectionId: "conn-1", key: "cpu", query: { from: 5 }, samples: [[5, 1]], truncated: false }),
+      )
+      expect(state["conn-1"].timeSeriesRanges!.cpu).toMatchObject({ samples: [], loading: true })
+    })
+
+    it("should record failures", () => {
+      const state = keyBrowserReducer(
+        requested(),
+        getTimeSeriesRangeFailed({ connectionId: "conn-1", key: "cpu", error: "boom" }),
+      )
+      expect(state["conn-1"].timeSeriesRanges!.cpu).toMatchObject({ loading: false, error: "boom" })
+    })
+
+    it("should drop the range when cleared", () => {
+      const state = keyBrowserReducer(requested(), timeSeriesRangeCleared({ connectionId: "conn-1", key: "cpu" }))
+      expect(state["conn-1"].timeSeriesRanges!.cpu).toBeUndefined()
     })
   })
 })

@@ -69,6 +69,7 @@ export function KeyBrowser() {
     { value: "zset", label: "Zset" },
     { value: "stream", label: "Stream" },
     { value: "rejson-rl", label: "JSON" },
+    { value: "tsdb-type", label: "TimeSeries" },
   ]
 
   const handleSearch = (e: React.FormEvent) => {

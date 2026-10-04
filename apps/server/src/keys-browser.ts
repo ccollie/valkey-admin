@@ -11,7 +11,19 @@ import {
   GlideReturnType
 } from "@valkey/valkey-glide"
 import pLimit from "p-limit"
-import { VALKEY, VALKEY_CLIENT } from "valkey-common"
+import {
+  VALKEY,
+  VALKEY_CLIENT,
+  TIMESERIES,
+  buildTimeSeriesAlterArgs,
+  buildTimeSeriesRangeArgs,
+  isTimeSeriesType,
+  parseTimeSeriesInfo,
+  parseTimeSeriesSamples,
+  type TimeSeriesAlter,
+  type TimeSeriesElements,
+  type TimeSeriesRangeQuery
+} from "valkey-common"
 import { formatBytes } from "valkey-common"
 import { buildScanCommandArgs } from "./valkey-client-commands"
 
@@ -209,6 +221,31 @@ async function getPaginatedJsonInfo(
   }
 }
 
+// TimeSeries values are compressed chunks, so the whole series is never read here: only
+// TS.INFO plus the newest samples. Wider windows go through getTimeSeriesRange.
+async function getTimeSeriesKeyInfo(
+  client: GlideClient | GlideClusterClient,
+  keyInfo: EnrichedKeyInfo,
+): Promise<EnrichedKeyInfo> {
+  try {
+    const [infoReply, samplesReply] = await Promise.all([
+      client.customCommand(["TS.INFO", keyInfo.name]),
+      client.customCommand([
+        "TS.REVRANGE", keyInfo.name, "-", "+", "COUNT", TIMESERIES.RECENT_SAMPLE_LIMIT.toString(),
+      ]),
+    ])
+    const info = parseTimeSeriesInfo(infoReply)
+    const elements: TimeSeriesElements = {
+      info,
+      samples: parseTimeSeriesSamples(samplesReply).reverse(),
+    }
+    return { ...keyInfo, collectionSize: info.totalSamples, elements }
+  } catch (err) {
+    console.log(`Could not get elements for key ${keyInfo.name}:`, err)
+    return { ...keyInfo, elementsWarning: VALKEY_CLIENT.MESSAGES.NOT_READABLE }
+  }
+}
+
 // Valkey strings are binary-safe, so a value may not be valid UTF-8. Strict decoding tells
 // text apart from binary: binary is escaped for display and flagged so edits can be blocked.
 const utf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
@@ -319,6 +356,7 @@ export async function getKeyInfo(
     > = {
       stream: { sizeCmd: "XLEN", elementsCmd: ["XRANGE", key] },
       "rejson-rl": { sizeCmd: "", elementsCmd: ["JSON.GET", key] },
+      "tsdb-type": { sizeCmd: "", elementsCmd: ["TS.REVRANGE", key] },
       string: { sizeCmd: "", elementsCmd: ["GET", key] },
     }
 
@@ -328,7 +366,8 @@ export async function getKeyInfo(
       return keyInfo
     }
 
-    if (memoryUsage > keyValueSizeLimitBytes) {
+    // TimeSeries reads are bounded by sample count rather than memory size
+    if (memoryUsage > keyValueSizeLimitBytes && !isTimeSeriesType(keyType)) {
       if (commands.sizeCmd){
         keyInfo.collectionSize = await (client.customCommand([commands.sizeCmd, key])) as number
       }
@@ -342,6 +381,8 @@ export async function getKeyInfo(
         return await getPaginatedStreamInfo(client, keyInfo, commands)
       case "rejson-rl":
         return await getPaginatedJsonInfo(client, keyInfo, commands)
+      case "tsdb-type":
+        return await getTimeSeriesKeyInfo(client, keyInfo)
       default:
         return await getFullKeyInfo(client, keyInfo, commands)
     }
@@ -603,6 +644,64 @@ export async function getKeyElements(
         },
       }),
     )
+  }
+}
+
+export async function getTimeSeriesRange(
+  client: GlideClient | GlideClusterClient,
+  ws: WebSocket,
+  payload: {
+    connectionId: string;
+    key: string;
+    query: TimeSeriesRangeQuery;
+  },
+) {
+  const { connectionId, key, query } = payload
+  try {
+    const reply = await client.customCommand(
+      buildTimeSeriesRangeArgs(key, query, TIMESERIES.RANGE_SAMPLE_LIMIT),
+    )
+    const samples = parseTimeSeriesSamples(reply)
+
+    ws.send(
+      JSON.stringify({
+        type: VALKEY.KEYS.getTimeSeriesRangeFulfilled,
+        payload: {
+          connectionId,
+          key,
+          query,
+          samples,
+          truncated: samples.length >= TIMESERIES.RANGE_SAMPLE_LIMIT,
+        },
+      }),
+    )
+  } catch (err) {
+    ws.send(
+      JSON.stringify({
+        type: VALKEY.KEYS.getTimeSeriesRangeFailed,
+        payload: {
+          connectionId,
+          key,
+          error: err instanceof Error ? err.message : String(err),
+        },
+      }),
+    )
+
+    if (
+      err instanceof ConnectionError || err instanceof TimeoutError || err instanceof ClosingError
+    ) {
+      console.error(`Valkey connection error for ${connectionId}:`, err)
+      ws.send(
+        JSON.stringify({
+          type: VALKEY.CONNECTION.connectRejected,
+          payload: {
+            connectionId,
+            errorMessage: "Error querying time series - Valkey instance could be down",
+            shouldRetry: true,
+          },
+        }),
+      )
+    }
   }
 }
 
@@ -1121,6 +1220,32 @@ async function updateZSetKey(
   }
 }
 
+async function updateTimeSeriesKey(
+  client: GlideClient | GlideClusterClient,
+  key: string,
+  addSamples: { timestamp: number | "*"; value: number }[],
+  deleteRanges: { from: number; to: number }[],
+  alter?: TimeSeriesAlter,
+) {
+  const alterArgs = alter ? buildTimeSeriesAlterArgs(key, alter) : null
+  const fill = <B extends Batch | ClusterBatch>(batch: B): B => {
+    for (const { from, to } of deleteRanges) {
+      batch.customCommand(["TS.DEL", key, String(Math.trunc(from)), String(Math.trunc(to))])
+    }
+    for (const { timestamp, value } of addSamples) {
+      batch.customCommand(["TS.ADD", key, timestamp === "*" ? "*" : String(Math.trunc(timestamp)), String(value)])
+    }
+    if (alterArgs) batch.customCommand(alterArgs)
+    return batch
+  }
+
+  if (client instanceof GlideClusterClient) {
+    await client.exec(fill(new ClusterBatch(true)), true)
+  } else {
+    await client.exec(fill(new Batch(true)), true)
+  }
+}
+
 export async function updateKey(
   client: GlideClient | GlideClusterClient,
   ws: WebSocket,
@@ -1138,6 +1263,9 @@ export async function updateKey(
     deletedSetItems?: string[]; // for set type - items to delete
     newSetItems?: string[]; // for set type - new items to add
     zsetUpdates?: { member: string; score: number }[]; // for zset type
+    tsAddSamples?: { timestamp: number | "*"; value: number }[]; // for timeseries type
+    tsDeleteRanges?: { from: number; to: number }[]; // for timeseries type - inclusive ranges
+    tsAlter?: TimeSeriesAlter; // for timeseries type - retention, duplicate policy, labels
     ttl?: number;
     count?: number;
   },
@@ -1189,6 +1317,16 @@ export async function updateKey(
         }
         await updateJsonKey(client, payload.key, payload.value, payload.ttl)
         break
+
+      case "timeseries": {
+        const addSamples = payload.tsAddSamples ?? []
+        const deleteRanges = payload.tsDeleteRanges ?? []
+        if (addSamples.length === 0 && deleteRanges.length === 0 && !payload.tsAlter) {
+          throw new Error("Samples to add, ranges to delete, or settings to alter are required for timeseries type")
+        }
+        await updateTimeSeriesKey(client, payload.key, addSamples, deleteRanges, payload.tsAlter)
+        break
+      }
 
       default:
         throw new Error(`Unsupported key type for update: ${payload.keyType}`)

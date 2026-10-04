@@ -1,5 +1,5 @@
-import { VALKEY } from "valkey-common"
-import { addKey, deleteKey, getKeyElements, getKeyInfoSingle, getKeys, updateKey } from "../keys-browser"
+import { VALKEY, type TimeSeriesRangeQuery } from "valkey-common"
+import { addKey, deleteKey, getKeyElements, getKeyInfoSingle, getKeys, getTimeSeriesRange, updateKey } from "../keys-browser"
 import { type Deps, withDeps } from "./utils"
 
 type GetKeysPayload = {
@@ -160,6 +160,33 @@ export const updateKeyRequested = withDeps<Deps, void>(
       ws.send(
         JSON.stringify({
           type: VALKEY.KEYS.addKeyFailed,
+          payload: {
+            connectionId,
+            key,
+            error: "Invalid connection Id",
+          },
+        }),
+      )
+    }
+  },
+)
+
+interface TimeSeriesRangePayload extends KeyPayload {
+  query: TimeSeriesRangeQuery;
+}
+
+export const getTimeSeriesRangeRequested = withDeps<Deps, void>(
+  async ({ ws, clients, connectionId, action }) => {
+    const { key } = action.payload as unknown as KeyPayload
+
+    const connection = clients.get(connectionId)
+    if (connection) {
+      await getTimeSeriesRange(connection.client, ws, action.payload as unknown as TimeSeriesRangePayload)
+    } else {
+      console.warn("No client found for connectionId:", connectionId)
+      ws.send(
+        JSON.stringify({
+          type: VALKEY.KEYS.getTimeSeriesRangeFailed,
           payload: {
             connectionId,
             key,

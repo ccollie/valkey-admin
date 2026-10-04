@@ -3,7 +3,7 @@ import { describe, it, mock, beforeEach } from "node:test"
 import assert from "node:assert"
 import { ConnectionError } from "@valkey/valkey-glide"
 import { VALKEY } from "valkey-common"
-import { getKeyInfo, deleteKey, addKey, getKeyInfoSingle, updateKey, getKeyElements } from "../keys-browser"
+import { getKeyInfo, deleteKey, addKey, getKeyInfoSingle, updateKey, getKeyElements, getTimeSeriesRange } from "../keys-browser"
 
 // Test helper functions
 function createMockWs() {
@@ -214,6 +214,57 @@ describe("getKeyInfo", () => {
       assert.strictEqual(result.elements, jsonValue)
     })
 
+  })
+
+  describe("timeseries keys", () => {
+    const tsInfo = [
+      { key: "totalSamples", value: 3 },
+      { key: "retentionTime", value: 0 },
+      { key: "labels", value: [{ key: "host", value: "a" }] },
+      { key: "rules", value: [] },
+    ]
+
+    it("should return TS.INFO and the newest samples in ascending order", async () => {
+      const mockClient = createMockClient({
+        TYPE: "TSDB-TYPE",
+        TTL: -1,
+        MEMORY: 4200,
+        "TS.INFO": tsInfo,
+        "TS.REVRANGE": [[3000, "3"], [2000, "2"], [1000, "1"]],
+      })
+
+      const result = await getKeyInfo(mockClient as any, "cpu")
+
+      assert.strictEqual(result.type, "TSDB-TYPE")
+      assert.strictEqual(result.collectionSize, 3)
+      assert.strictEqual(result.elementsWarning, undefined)
+      assert.deepStrictEqual(result.elements.samples, [[1000, 1], [2000, 2], [3000, 3]])
+      assert.deepStrictEqual(result.elements.info.labels, { host: "a" })
+    })
+
+    it("should not apply the memory size limit", async () => {
+      const mockClient = createMockClient({
+        TYPE: "TSDB-TYPE",
+        TTL: -1,
+        MEMORY: 50 * 1024 * 1024,
+        "TS.INFO": tsInfo,
+        "TS.REVRANGE": [],
+      })
+
+      const result = await getKeyInfo(mockClient as any, "cpu")
+
+      assert.strictEqual(result.elementsWarning, undefined)
+      assert.ok(result.elements)
+    })
+
+    it("should cap the recent sample fetch with COUNT", async () => {
+      const mockClient = createMockClient({ TYPE: "TSDB-TYPE", TTL: -1, MEMORY: 10, "TS.INFO": tsInfo, "TS.REVRANGE": [] })
+
+      await getKeyInfo(mockClient as any, "cpu")
+
+      const revrange = mockClient.customCommand.mock.calls.find((c: any) => c.arguments[0][0] === "TS.REVRANGE")
+      assert.deepStrictEqual(revrange?.arguments[0].slice(0, 5), ["TS.REVRANGE", "cpu", "-", "+", "COUNT"])
+    })
   })
 
   describe("error handling", () => {
@@ -1118,5 +1169,86 @@ describe("getKeyElements", () => {
     assert.strictEqual(message.payload.key, "mylist")
     assert.match(message.payload.error, /WRONGTYPE/)
     assert.strictEqual(getMessageOfType(messages, VALKEY.KEYS.getKeyElementsFulfilled), undefined)
+  })
+})
+
+describe("getTimeSeriesRange", () => {
+  let mockWs: any
+  let messages: string[]
+
+  beforeEach(() => {
+    const result = createMockWs()
+    mockWs = result.mockWs
+    messages = result.messages
+  })
+
+  it("should send aggregated samples for the query", async () => {
+    const mockClient = createMockClient({ "TS.RANGE": [[0, "1.5"], [60000, "2.5"]] })
+    const query = { from: 0, to: 120000, aggregation: { type: "avg" as const, bucketDuration: 60000 } }
+
+    await getTimeSeriesRange(mockClient as any, mockWs, { connectionId: "conn-1", key: "cpu", query })
+
+    const args = mockClient.customCommand.mock.calls[0].arguments[0]
+    assert.deepStrictEqual(args.slice(0, 4), ["TS.RANGE", "cpu", "0", "120000"])
+    assert.deepStrictEqual(args.slice(-3), ["AGGREGATION", "avg", "60000"])
+
+    const msg = getMessageOfType(messages, VALKEY.KEYS.getTimeSeriesRangeFulfilled)
+    assert.deepStrictEqual(msg.payload.samples, [[0, 1.5], [60000, 2.5]])
+    assert.deepStrictEqual(msg.payload.query, query)
+    assert.strictEqual(msg.payload.truncated, false)
+  })
+
+  it("should send a failure when the command errors", async () => {
+    const mockClient = {
+      customCommand: mock.fn(async () => {
+        throw new Error("TSDB: the key does not exist")
+      }),
+    }
+
+    await getTimeSeriesRange(mockClient as any, mockWs, { connectionId: "conn-1", key: "cpu", query: {} })
+
+    const msg = getMessageOfType(messages, VALKEY.KEYS.getTimeSeriesRangeFailed)
+    assert.strictEqual(msg.payload.key, "cpu")
+    assert.match(msg.payload.error, /does not exist/)
+  })
+})
+
+describe("updateKey timeseries", () => {
+  let mockWs: any
+  let messages: string[]
+
+  beforeEach(() => {
+    const result = createMockWs()
+    mockWs = result.mockWs
+    messages = result.messages
+  })
+
+  it("should run the batch and send the refreshed key", async () => {
+    const mockClient = {
+      ...createMockClient({ TYPE: "TSDB-TYPE", TTL: -1, MEMORY: 10, "TS.INFO": [], "TS.REVRANGE": [] }),
+      exec: mock.fn(async () => []),
+    }
+
+    await updateKey(mockClient as any, mockWs, {
+      connectionId: "conn-1",
+      key: "cpu",
+      keyType: "TimeSeries",
+      tsAddSamples: [{ timestamp: "*", value: 1 }],
+      tsDeleteRanges: [{ from: 1000, to: 1000 }],
+      tsAlter: { retention: 0 },
+    })
+
+    assert.strictEqual(mockClient.exec.mock.callCount(), 1)
+    const msg = getMessageOfType(messages, VALKEY.KEYS.updateKeyFulfilled)
+    assert.strictEqual(msg.payload.key.name, "cpu")
+  })
+
+  it("should fail when there is nothing to change", async () => {
+    const mockClient = { ...createMockClient({}), exec: mock.fn(async () => []) }
+
+    await updateKey(mockClient as any, mockWs, { connectionId: "conn-1", key: "cpu", keyType: "TimeSeries" })
+
+    assert.strictEqual(mockClient.exec.mock.callCount(), 0)
+    assert.ok(getMessageOfType(messages, VALKEY.KEYS.updateKeyFailed))
   })
 })
