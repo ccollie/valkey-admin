@@ -90,6 +90,16 @@ export const VALKEY = {
     cardinalityFulfilled: "cardinalityFulfilled",
     cardinalityFailed: "cardinalityFailed",
   }),
+  TIMESERIES_DASHBOARD: makeNamespace("timeSeriesDashboard", {
+    statsRequested: "statsRequested",
+    statsFulfilled: "statsFulfilled",
+    statsFailed: "statsFailed",
+    pollingStarted: "pollingStarted",
+    pollingStopped: "pollingStopped",
+    stringPoolRequested: "stringPoolRequested",
+    stringPoolFulfilled: "stringPoolFulfilled",
+    stringPoolFailed: "stringPoolFailed",
+  }),
   COMMANDLOGS: makeNamespace( "commandLogs",{
     commandLogsRequested: "commandLogsRequested",
     commandLogsFulfilled: "commandLogsFulfilled",

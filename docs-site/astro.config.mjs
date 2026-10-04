@@ -38,6 +38,7 @@ export default defineConfig({
 						{ label: 'Activity', slug: 'features/activity' },
 						{ label: 'OpenTelemetry Export', slug: 'features/otel-export' },
 						{ label: 'AI Assistants (MCP)', slug: 'features/mcp' },
+						{ label: 'TimeSeries', slug: 'features/timeseries' },
 						{ label: 'Cardinality Explorer', slug: 'features/cardinality-explorer' },
 					],
 				},
