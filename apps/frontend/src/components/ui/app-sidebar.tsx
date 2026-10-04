@@ -10,7 +10,7 @@ import {
   KeyRound,
   Network,
   Activity,
-  ChartBarDecreasing
+  ChartSpline
 } from "lucide-react"
 import { Link, useLocation, useParams } from "react-router"
 import { useState } from "react"
@@ -24,8 +24,8 @@ export function AppSidebar() {
   const { id, clusterId } = useParams()
   const [isExpanded, setIsExpanded] = useState(false)
 
-  const getNavItemClasses = (path: string) => {
-    return location.pathname.endsWith(path)
+  const getNavItemClasses = (path: string, alsoActiveOn: string[] = []) => {
+    return [path, ...alsoActiveOn].some((p) => location.pathname.endsWith(p))
       ? "bg-primary text-white rounded"
       : "text-gray-600 hover:text-primary"
   }
@@ -75,9 +75,11 @@ export function AppSidebar() {
                     icon: Activity,
                   },
                   {
-                    to: (clusterId ? `/${clusterId}/${id}/cardinality` : `/${id}/cardinality`),
-                    title: "Cardinality Explorer",
-                    icon: ChartBarDecreasing,
+                    to: (clusterId ? `/${clusterId}/${id}/timeseries` : `/${id}/timeseries`),
+                    title: "TimeSeries",
+                    icon: ChartSpline,
+                    // The Cardinality Explorer opens from the TimeSeries page.
+                    alsoActiveOn: ["/cardinality"],
                   },
                   { to: (clusterId ? `/${clusterId}/${id}/sendcommand` : `/${id}/sendcommand`), 
                     title: "Send Command", 
@@ -95,11 +97,12 @@ export function AppSidebar() {
 
                 ]
                 : [{ to: "/connect", title: "Connections", icon: HousePlug }]),
-            ].map(({ to, title, icon: Icon }) => (
+            ].map(({ to, title, icon: Icon, alsoActiveOn }) => (
               <li key={to}>
                 <Link
                   className={`flex p-2 dark:text-white ${getNavItemClasses(
                     to,
+                    alsoActiveOn,
                   )} h-10`}
                   title={title}
                   to={to}

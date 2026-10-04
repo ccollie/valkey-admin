@@ -5,6 +5,8 @@ description: Find the metric names and labels that contribute the most time seri
 
 The Cardinality Explorer shows which metric names, labels, and label values account for the most time series in a database. Use it to track down the source of series growth before it turns into memory pressure.
 
+Open it with the **Cardinality Explorer** button on the [TimeSeries](/features/timeseries/) page.
+
 ## Requirements
 
 - The [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) module must be loaded. Statistics come from its series index via `TS.LABELSTATS` (and `TS.CARD` for the overall total when a selector is applied).

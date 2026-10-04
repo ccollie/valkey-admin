@@ -1,0 +1,319 @@
+import { toReplyEntries } from "./timeseries"
+
+// Module-wide statistics for the valkey-timeseries dashboard. The module (named `ts`) adds two
+// INFO sections, each field prefixed `ts_`:
+//   ts_memory  the label index and the string interner, neither of which belongs to any key, so
+//              no per-key MEMORY USAGE or TS.INFO memoryUsage can show them
+//   ts_promql  the TS.QUERY / TS.QUERYRANGE worker pool
+// Command throughput comes from the standard `commandstats` section (cmdstat_ts.*).
+// Every figure is per node: the server asks each primary and the totals are summed here.
+
+export const TS_DASHBOARD = {
+  POLL_INTERVAL_MS: 10_000,
+  // Points kept for the trend charts (10 minutes at the default interval).
+  HISTORY_LENGTH: 60,
+  DEFAULT_STRING_POOL_TOP_K: 20,
+  MAX_STRING_POOL_TOP_K: 100,
+} as const
+
+// Module sections are emitted only when named, never for a bare INFO.
+export const TS_DASHBOARD_INFO_ARGS = ["INFO", "ts_memory", "ts_promql", "commandstats"]
+// Module configs are namespaced by the module name: `ts.ts-encoding`, `ts.debug-mode`, ...
+export const TS_CONFIG_ARGS = ["CONFIG", "GET", "ts.*"]
+export const TS_CONFIG = {
+  DEBUG_MODE: "ts.debug-mode",
+  PROMQL_MAX_CONCURRENT: "ts.ts-promql-max-concurrent-queries",
+  PROMQL_MAX_QUEUED: "ts.ts-promql-max-queued-queries",
+} as const
+
+export const clampStringPoolTopK = (topK: number): number =>
+  Number.isFinite(topK)
+    ? Math.min(Math.max(Math.trunc(topK), 0), TS_DASHBOARD.MAX_STRING_POOL_TOP_K)
+    : TS_DASHBOARD.DEFAULT_STRING_POOL_TOP_K
+
+// TS._DEBUG STRINGPOOLSTATS walks the whole pool and reads only the node it runs on. The module
+// refuses every TS._DEBUG subcommand unless `ts.debug-mode` is on.
+export const buildStringPoolStatsArgs = (topK: number): string[] =>
+  ["TS._DEBUG", "STRINGPOOLSTATS", String(clampStringPoolTopK(topK))]
+
+export interface TsIndexMemory {
+  totalBytes: number
+  termsBytes: number
+  postingsBytes: number
+  idToKeyBytes: number
+  bookkeepingBytes: number
+  terms: number
+  series: number
+  databases: number
+}
+
+export interface TsPromqlPool {
+  running: number
+  queued: number
+  // Since startup: queries refused on arrival because the backlog was full.
+  rejected: number
+}
+
+export type TsCommandKind = "ingest" | "write" | "read"
+
+export interface TsCommandStat {
+  // Lowercase, as commandstats reports it: "ts.add".
+  command: string
+  kind: TsCommandKind
+  calls: number
+  usec: number
+  failedCalls: number
+  rejectedCalls: number
+}
+
+export interface TsModuleStats {
+  index: TsIndexMemory
+  internedStrings: number
+  // The whole interner. Each series' memoryUsage already carries its share of it, so adding
+  // this to the sum of every key's MEMORY USAGE counts it twice.
+  internedStringsBytes: number
+  promql: TsPromqlPool
+  commands: TsCommandStat[]
+}
+
+export interface TsNodeStats extends TsModuleStats {
+  nodeId: string
+}
+
+export interface TsDashboardSnapshot {
+  nodes: TsNodeStats[]
+  // CONFIG GET ts.* from one node, keyed by the full config name.
+  config: Record<string, string>
+  takenAt: number
+}
+
+// Commands that add samples, so their call rate tracks ingestion.
+const INGEST_COMMANDS = new Set(["ts.add", "ts.madd", "ts.incrby", "ts.decrby", "ts.addbulk"])
+const WRITE_COMMANDS = new Set([
+  "ts.create", "ts.alter", "ts.del", "ts.mdel", "ts.createrule", "ts.deleterule", "ts._restore",
+])
+
+export const tsCommandKind = (command: string): TsCommandKind =>
+  INGEST_COMMANDS.has(command) ? "ingest" : WRITE_COMMANDS.has(command) ? "write" : "read"
+
+const toCount = (x: unknown): number => {
+  const n = Number(x)
+  return Number.isFinite(n) ? n : 0
+}
+
+// "calls=10,usec=100,usec_per_call=10.00,rejected_calls=0,failed_calls=0"
+const parseCommandStatValue = (value: string): Record<string, string> =>
+  Object.fromEntries(value.split(",").map((part) => {
+    const at = part.indexOf("=")
+    return at < 0 ? [part, ""] : [part.slice(0, at), part.slice(at + 1)]
+  }))
+
+// Diagnostics (including the dashboard's own string pool analysis), not workload.
+const IGNORED_COMMANDS = new Set(["ts._debug"])
+
+function parseCommandStats(fields: Record<string, string>): TsCommandStat[] {
+  return Object.entries(fields)
+    .filter(([key]) => key.startsWith("cmdstat_ts."))
+    .map(([key, value]) => [key.slice("cmdstat_".length), value] as const)
+    .filter(([command]) => !IGNORED_COMMANDS.has(command))
+    .map(([command, value]) => {
+      const stat = parseCommandStatValue(value)
+      return {
+        command,
+        kind: tsCommandKind(command),
+        calls: toCount(stat.calls),
+        usec: toCount(stat.usec),
+        failedCalls: toCount(stat.failed_calls),
+        rejectedCalls: toCount(stat.rejected_calls),
+      }
+    })
+    .sort((a, b) => a.command.localeCompare(b.command))
+}
+
+// A server without the module answers INFO ts_memory with an empty section.
+export const hasTsModuleInfo = (fields: Record<string, string>): boolean => "ts_index_series" in fields
+
+// Takes the key/value fields of one node's INFO reply (comment and blank lines dropped).
+export function parseTsModuleStats(fields: Record<string, string>): TsModuleStats {
+  const n = (name: string) => toCount(fields[`ts_${name}`])
+  return {
+    index: {
+      totalBytes: n("index_total_bytes"),
+      termsBytes: n("index_terms_bytes"),
+      postingsBytes: n("index_postings_bytes"),
+      idToKeyBytes: n("index_id_to_key_bytes"),
+      bookkeepingBytes: n("index_bookkeeping_bytes"),
+      terms: n("index_terms"),
+      series: n("index_series"),
+      databases: n("index_databases"),
+    },
+    internedStrings: n("interned_strings"),
+    internedStringsBytes: n("interned_strings_bytes"),
+    promql: {
+      running: n("queries_running"),
+      queued: n("queries_queued"),
+      rejected: n("queries_rejected"),
+    },
+    commands: parseCommandStats(fields),
+  }
+}
+
+export function parseTsConfig(reply: unknown): Record<string, string> {
+  return Object.fromEntries(
+    toReplyEntries(reply).map(([name, value]) => [name, value == null ? "" : String(value)]),
+  )
+}
+
+const sumBy = <T>(items: T[], pick: (item: T) => number) =>
+  items.reduce((total, item) => total + pick(item), 0)
+
+function mergeCommandStats(perNode: TsCommandStat[][]): TsCommandStat[] {
+  const merged = new Map<string, TsCommandStat>()
+  for (const stat of perNode.flat()) {
+    const prev = merged.get(stat.command)
+    merged.set(stat.command, prev
+      ? {
+        ...prev,
+        calls: prev.calls + stat.calls,
+        usec: prev.usec + stat.usec,
+        failedCalls: prev.failedCalls + stat.failedCalls,
+        rejectedCalls: prev.rejectedCalls + stat.rejectedCalls,
+      }
+      : { ...stat })
+  }
+  return [...merged.values()].sort((a, b) => a.command.localeCompare(b.command))
+}
+
+// Cluster-wide figures. Each primary indexes and interns only its own slots, so every field
+// sums; `index.databases` takes the max because the same database number spans nodes.
+export function aggregateTsModuleStats(nodes: TsModuleStats[]): TsModuleStats {
+  const sumIndex = (pick: (index: TsIndexMemory) => number) => sumBy(nodes, (node) => pick(node.index))
+  return {
+    index: {
+      totalBytes: sumIndex((i) => i.totalBytes),
+      termsBytes: sumIndex((i) => i.termsBytes),
+      postingsBytes: sumIndex((i) => i.postingsBytes),
+      idToKeyBytes: sumIndex((i) => i.idToKeyBytes),
+      bookkeepingBytes: sumIndex((i) => i.bookkeepingBytes),
+      terms: sumIndex((i) => i.terms),
+      series: sumIndex((i) => i.series),
+      databases: Math.max(0, ...nodes.map((node) => node.index.databases)),
+    },
+    internedStrings: sumBy(nodes, (node) => node.internedStrings),
+    internedStringsBytes: sumBy(nodes, (node) => node.internedStringsBytes),
+    promql: {
+      running: sumBy(nodes, (node) => node.promql.running),
+      queued: sumBy(nodes, (node) => node.promql.queued),
+      rejected: sumBy(nodes, (node) => node.promql.rejected),
+    },
+    commands: mergeCommandStats(nodes.map((node) => node.commands)),
+  }
+}
+
+// --- TS._DEBUG STRINGPOOLSTATS ---------------------------------------------------------------
+
+export interface StringPoolBucket {
+  count: number
+  bytes: number
+  avgSize: number
+  allocated: number
+  avgAllocated: number
+  // Percentage of allocated bytes holding string data.
+  utilization: number
+}
+
+export interface StringPoolBucketBy {
+  // Refcount or size in bytes, depending on the histogram.
+  key: number
+  bucket: StringPoolBucket
+}
+
+export interface StringPoolEntry {
+  value: string
+  refCount: number
+  bytes: number
+  allocated: number
+}
+
+export interface StringPoolSavings {
+  memorySavedBytes: number
+  // Against one allocation per reference and nothing else, so it reads near 100% on any label
+  // set worth interning; storageSavedPct is the figure to show.
+  memorySavedPct: number
+  holders: number
+  holderSlotBytes: number
+  totalStorageBytes: number
+  storageSavedPct: number
+}
+
+export interface StringPoolStats {
+  total: StringPoolBucket
+  byRefCount: StringPoolBucketBy[]
+  bySize: StringPoolBucketBy[]
+  savings: StringPoolSavings
+  // Present only when requested with a top-k above zero.
+  topByRefCount: StringPoolEntry[]
+  topBySize: StringPoolEntry[]
+}
+
+export interface StringPoolNodeStats {
+  nodeId: string
+  stats: StringPoolStats
+}
+
+const fieldMap = (reply: unknown) => new Map(toReplyEntries(reply))
+
+function parseBucket(reply: unknown): StringPoolBucket {
+  const f = fieldMap(reply)
+  return {
+    count: toCount(f.get("count")),
+    bytes: toCount(f.get("bytes")),
+    avgSize: toCount(f.get("avgSize")),
+    allocated: toCount(f.get("allocated")),
+    avgAllocated: toCount(f.get("avgAllocated")),
+    utilization: toCount(f.get("utilization")),
+  }
+}
+
+// [[key, bucket], ...]
+const parseHistogram = (reply: unknown): StringPoolBucketBy[] =>
+  (Array.isArray(reply) ? reply : [])
+    .filter((pair): pair is [unknown, unknown] => Array.isArray(pair) && pair.length === 2)
+    .map(([key, bucket]) => ({ key: toCount(key), bucket: parseBucket(bucket) }))
+    .sort((a, b) => a.key - b.key)
+
+const parseEntries = (reply: unknown): StringPoolEntry[] =>
+  (Array.isArray(reply) ? reply : []).map((entry) => {
+    const f = fieldMap(entry)
+    return {
+      value: String(f.get("value") ?? ""),
+      refCount: toCount(f.get("refCount")),
+      bytes: toCount(f.get("bytes")),
+      allocated: toCount(f.get("allocated")),
+    }
+  })
+
+function parseSavings(reply: unknown): StringPoolSavings {
+  const f = fieldMap(reply)
+  return {
+    memorySavedBytes: toCount(f.get("memorySavedBytes")),
+    memorySavedPct: toCount(f.get("memorySavedPct")),
+    holders: toCount(f.get("holders")),
+    holderSlotBytes: toCount(f.get("holderSlotBytes")),
+    totalStorageBytes: toCount(f.get("totalStorageBytes")),
+    storageSavedPct: toCount(f.get("storageSavedPct")),
+  }
+}
+
+// Positional reply: [total, byRefCount, bySize, savings, topByRefCount?, topBySize?].
+export function parseStringPoolStats(reply: unknown): StringPoolStats {
+  const parts = Array.isArray(reply) ? reply : []
+  return {
+    total: parseBucket(parts[0]),
+    byRefCount: parseHistogram(parts[1]),
+    bySize: parseHistogram(parts[2]),
+    savings: parseSavings(parts[3]),
+    topByRefCount: parseEntries(parts[4]),
+    topBySize: parseEntries(parts[5]),
+  }
+}
