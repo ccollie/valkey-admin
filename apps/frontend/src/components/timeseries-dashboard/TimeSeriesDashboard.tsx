@@ -1,7 +1,7 @@
 import { useEffect } from "react"
 import { useSelector } from "react-redux"
 import { Link, useParams } from "react-router"
-import { ChartBarDecreasing, ChartSpline, RefreshCcw } from "lucide-react"
+import { ChartBarDecreasing, ChartSpline, RefreshCcw, SquareFunction } from "lucide-react"
 import { formatBytes } from "@common/src/bytes-conversion"
 import { PENDING } from "@common/src/constants"
 import { TS_CONFIG, TS_DASHBOARD } from "@common/src/timeseries-dashboard"
@@ -20,7 +20,7 @@ import { TsCommandTable } from "./ts-command-table"
 import { TsStringPool } from "./ts-string-pool"
 import { TsNodeTable } from "./ts-node-table"
 import { TsConfigTable } from "./ts-config-table"
-import { useCardinalityPath } from "./use-cardinality-path"
+import { useCardinalityPath, usePromqlPath } from "./use-cardinality-path"
 import { formatBytesShort, formatCompact, formatCount, formatRate, moduleHeapBytes } from "./ts-dashboard-utils"
 import { useAppDispatch } from "@/hooks/hooks"
 import {
@@ -55,6 +55,7 @@ export const TimeSeriesDashboard = () => {
   const lastUpdatedAt = useSelector(selectTsDashboardLastUpdatedAt(connectionId))
   const pending = status === PENDING
   const cardinalityPath = useCardinalityPath()
+  const promqlPath = usePromqlPath()
 
   // Refreshes while the page is open; history survives navigating away and back.
   useEffect(() => {
@@ -159,6 +160,12 @@ export const TimeSeriesDashboard = () => {
             : `Refreshes every ${POLL_SECONDS}s`}
         </Typography>
         <div className="flex items-center gap-2">
+          <Button asChild size="sm" variant="outline">
+            <Link title="Evaluate PromQL expressions against this server's time series" to={promqlPath}>
+              <SquareFunction size={15} />
+              PromQL Query
+            </Link>
+          </Button>
           <Button asChild size="sm" variant="outline">
             <Link title="Find the metric names and labels that create the most series" to={cardinalityPath}>
               <ChartBarDecreasing size={15} />

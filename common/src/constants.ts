@@ -90,6 +90,14 @@ export const VALKEY = {
     cardinalityFulfilled: "cardinalityFulfilled",
     cardinalityFailed: "cardinalityFailed",
   }),
+  PROMQL: makeNamespace("promql", {
+    queryRequested: "queryRequested",
+    queryFulfilled: "queryFulfilled",
+    queryFailed: "queryFailed",
+    namesRequested: "namesRequested",
+    namesFulfilled: "namesFulfilled",
+    namesFailed: "namesFailed",
+  }),
   TIMESERIES_DASHBOARD: makeNamespace("timeSeriesDashboard", {
     statsRequested: "statsRequested",
     statsFulfilled: "statsFulfilled",

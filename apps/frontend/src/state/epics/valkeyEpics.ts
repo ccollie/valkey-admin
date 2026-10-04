@@ -39,6 +39,13 @@ import { hotKeysRequested } from "../valkey-features/hotkeys/hotKeysSlice.ts"
 import { bigKeysRequested } from "../valkey-features/bigkeys/bigKeysSlice.ts"
 import { cardinalityRequested } from "../valkey-features/cardinality/cardinalitySlice.ts"
 import {
+  PROMQL_HISTORY_STORAGE_KEY,
+  namesRequested as promqlNamesRequested,
+  queryExecuted as promqlQueryExecuted,
+  queryRequested as promqlQueryRequested,
+  subexpressionQueryRequested as promqlSubexpressionQueryRequested
+} from "../valkey-features/promql/promqlSlice.ts"
+import {
   pollingStarted as tsDashboardPollingStarted,
   pollingStopped as tsDashboardPollingStopped,
   statsRequested as tsDashboardStatsRequested,
@@ -595,6 +602,45 @@ export const getCardinalityEpic = () =>
         })
       } catch (error) {
         console.error("[getCardinalityEpic] Error sending action:", error)
+      }
+    }),
+    ignoreElements(),
+  )
+
+// Only what the server needs is sent; the panel a query belongs to stays in the store.
+export const getPromqlEpic = () =>
+  merge(
+    // Tree view subexpressions are ordinary queries to the server.
+    action$.pipe(
+      selectMany(promqlQueryRequested, promqlSubexpressionQueryRequested),
+      tap(({ payload: { connectionId, requestId, query } }) => {
+        try {
+          getSocket().next({ type: promqlQueryRequested.type, payload: { connectionId, requestId, query } })
+        } catch (error) {
+          console.error("[getPromqlEpic] Error sending action:", error)
+        }
+      }),
+    ),
+    action$.pipe(
+      select(promqlNamesRequested),
+      tap(({ type, payload: { connectionId, requestId, lookup } }) => {
+        try {
+          getSocket().next({ type, payload: { connectionId, requestId, lookup } })
+        } catch (error) {
+          console.error("[getPromqlEpic] Error sending action:", error)
+        }
+      }),
+    ),
+  ).pipe(ignoreElements())
+
+export const persistPromqlHistoryEpic = (store: Store) =>
+  action$.pipe(
+    select(promqlQueryExecuted),
+    tap(() => {
+      try {
+        localStorage.setItem(PROMQL_HISTORY_STORAGE_KEY, JSON.stringify(store.getState()[VALKEY.PROMQL.name].history))
+      } catch (e) {
+        console.error("Could not persist PromQL query history:", e)
       }
     }),
     ignoreElements(),

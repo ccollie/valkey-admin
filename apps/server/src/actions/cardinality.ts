@@ -2,9 +2,9 @@ import { type WebSocket } from "ws"
 import {
   ClosingError,
   ConnectionError,
-  GlideClusterClient,
   TimeoutError,
-  type GlideClient
+  type GlideClient,
+  type GlideClusterClient
 } from "@valkey/valkey-glide"
 import {
   VALKEY,
@@ -12,19 +12,12 @@ import {
   parseLabelStats,
   type CardinalityQuery
 } from "valkey-common"
-import { type Deps, safeSend, withDeps } from "./utils"
+import { type Deps, runIndexCommand, safeSend, withDeps } from "./utils"
 
 type CardinalityPayload = {
   connectionId: string
   query: CardinalityQuery
 }
-
-// TS.LABELSTATS and TS.CARD read the module's series index rather than a key, so in
-// cluster mode any node can answer; valkey-timeseries fans the query out across shards.
-const runIndexCommand = (client: GlideClient | GlideClusterClient, args: string[]) =>
-  client instanceof GlideClusterClient
-    ? client.customCommand(args, { route: "randomNode" })
-    : client.customCommand(args)
 
 export async function getCardinality(
   client: GlideClient | GlideClusterClient,
