@@ -20,7 +20,7 @@ import {
   metricsReadinessRetryEpic,
   clusterDataPollingEpic
 } from "./valkeyEpics"
-import { keyBrowserEpic } from "./keyBrowserEpic"
+import { keyBrowserEpic, timeSeriesRangeEpic } from "./keyBrowserEpic"
 import type { Store } from "@reduxjs/toolkit"
 
 export const registerEpics = (store: Store) => {
@@ -40,6 +40,7 @@ export const registerEpics = (store: Store) => {
     getCommandLogsEpic(),
     updateConfigEpic(),
     keyBrowserEpic(),
+    timeSeriesRangeEpic(store),
     getCpuUsageEpic(),
     getMemoryUsageEpic(),
     monitorEpic(),
