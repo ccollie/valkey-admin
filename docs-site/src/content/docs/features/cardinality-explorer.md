@@ -22,7 +22,7 @@ The page opens with the totals for the database:
 - **Share of all series** — shown with a selector: the matching series as a percentage of every series in the database.
 - **Label names** and **Label=value pairs** — the number of distinct label names and label/value combinations among those series.
 
-Below the totals, tables rank the entries with the most series. Each table can be switched to a bar chart, and collapsed.
+Below the totals, tables rank the entries with the most series. Each table can be collapsed.
 
 | Table | What it shows |
 | --- | --- |
