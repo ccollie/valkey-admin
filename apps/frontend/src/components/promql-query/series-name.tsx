@@ -1,4 +1,3 @@
-import { toast } from "sonner"
 import {
   escapePromqlString,
   formatSeries,
@@ -6,17 +5,7 @@ import {
   metricContainsExtendedCharset,
   type PromqlLabels
 } from "@common/src/timeseries-promql"
-
-const copyMatcher = (matcher: string) => {
-  if (!("clipboard" in navigator)) {
-    toast.error("Clipboard is not available here (most likely because the page is not served over HTTPS).")
-    return
-  }
-  navigator.clipboard
-    .writeText(matcher)
-    .then(() => toast.success(`Copied label matcher ${matcher}`))
-    .catch(() => toast.error("Label matcher could not be copied to the clipboard."))
-}
+import { copyMatcher } from "./copy-matcher"
 
 interface SeriesNameProps {
   // null for a scalar.
