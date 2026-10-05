@@ -57,7 +57,21 @@ The **Graph** tab runs a range query and plots each series.
 | Resolution | The query step: automatic (low, medium, or high detail for the range), a fixed step, or a custom duration. A query is refused above 11,000 points per series. |
 | Unstacked / Stacked | Draws the series as lines or as stacked areas. |
 
-Click a series in the legend to hide or show it. At most 100 series are graphed; NaN and infinite values appear as gaps.
+At most 100 series are graphed; NaN and infinite values appear as gaps.
+
+### Legend
+
+The legend lists each series with its min, median, max, range (max − min), and last value over the graphed range, largest median first. Click a series to show only that series; click it again (or any shown series) to bring the rest back. Hold Ctrl or Cmd while clicking to hide or show just that series. Click a label matcher such as `instance="node-1"` to copy it.
+
+| Control | What it does |
+| --- | --- |
+| Table view | Lists the series as a table with a column per label. |
+| Hide common labels | Leaves out labels every series in a group shares and lists them once above the group. |
+| Hide statistics | Leaves out each series' statistics. |
+| Group by | Groups the series by a label's value instead of listing them all under the query. Groups of more than 50 series start collapsed. |
+| Legend format | Names series by a template such as `{{instance}} ({{job}})`; applied on Enter or when leaving the field. |
+
+The legend settings belong to the panel, so they stay as you change the query or switch tabs.
 
 ## JSON
 
