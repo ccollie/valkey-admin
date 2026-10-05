@@ -1,21 +1,12 @@
 import { useState } from "react"
 import { ChevronDown, ChevronUp } from "lucide-react"
 import { Typography } from "../ui/typography"
-import { TabGroup, type TabOption } from "../ui/tab-group"
 import { TooltipIcon } from "../ui/tooltip-icon"
 import { Button } from "../ui/button"
 import { CardinalityTable } from "./cardinality-table"
-import { CardinalityBarChart } from "./cardinality-bar-chart"
 import type { CardinalitySection as CardinalitySectionId } from "@common/src/timeseries-cardinality"
 import type { CardinalitySectionView } from "@/state/valkey-features/cardinality/cardinalitySlice"
 import { cn } from "@/lib/utils"
-
-type View = "table" | "chart"
-
-const VIEW_TABS: TabOption<View>[] = [
-  { id: "table", label: "Table" },
-  { id: "chart", label: "Chart" },
-]
 
 interface SectionCopy {
   title: (focusLabel: string) => string
@@ -58,7 +49,6 @@ interface CardinalitySectionProps {
 }
 
 export function CardinalitySection({ section, focusLabel, onSelect }: CardinalitySectionProps) {
-  const [view, setView] = useState<View>("table")
   const [isExpanded, setIsExpanded] = useState(true)
   const { title, description, nameLabel } = SECTION_COPY[section.id]
   const handleSelect = (name: string) => onSelect(section.id, name)
@@ -71,34 +61,26 @@ export function CardinalitySection({ section, focusLabel, onSelect }: Cardinalit
           {title(focusLabel)}
           <TooltipIcon description={description} size={14} />
         </Typography>
-        <div className="flex items-center gap-2">
-          {isExpanded && section.rows.length > 0 && (
-            <TabGroup activeTab={view} className="border-b-0" onChange={setView} tabs={VIEW_TABS} />
-          )}
-          <Button
-            aria-expanded={isExpanded}
-            aria-label={toggleLabel}
-            onClick={() => setIsExpanded((expanded) => !expanded)}
-            size="icon"
-            title={toggleLabel}
-            variant="ghost"
-          >
-            {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          </Button>
-        </div>
+        <Button
+          aria-expanded={isExpanded}
+          aria-label={toggleLabel}
+          onClick={() => setIsExpanded((expanded) => !expanded)}
+          size="icon"
+          title={toggleLabel}
+          variant="ghost"
+        >
+          {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+        </Button>
       </header>
       {isExpanded && section.rows.length === 0 && (
         <Typography className="px-4 py-6 text-center text-muted-foreground" variant="bodySm">
           No entries for this selection
         </Typography>
       )}
-      {isExpanded && section.rows.length > 0 && view === "table" && (
+      {isExpanded && section.rows.length > 0 && (
         <div className="flex max-h-96 flex-col">
           <CardinalityTable countLabel="Series" nameLabel={nameLabel} onSelect={handleSelect} rows={section.rows} />
         </div>
-      )}
-      {isExpanded && section.rows.length > 0 && view === "chart" && (
-        <CardinalityBarChart countLabel="Series" onSelect={handleSelect} rows={section.rows} />
       )}
     </section>
   )
