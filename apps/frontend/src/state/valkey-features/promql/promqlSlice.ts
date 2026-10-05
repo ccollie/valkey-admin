@@ -8,7 +8,19 @@ type PromqlStatus = typeof PENDING | typeof FULFILLED | typeof ERROR
 
 export type PromqlTab = "table" | "graph" | "json"
 export type GraphDisplayMode = "lines" | "stacked"
+export type GraphLegendView = "lines" | "table"
 export type QueryKind = PromqlQuery["kind"]
+
+export interface GraphLegendSettings {
+  view: GraphLegendView
+  // Leaves out labels every series shares, listing them once in the group header instead.
+  hideCommonLabels: boolean
+  hideStats: boolean
+  // Names series by a template such as "{{instance}}"; empty shows the full series name.
+  format: string
+  // Groups series by this label's value; empty puts them all under the query.
+  groupBy: string
+}
 
 export type GraphResolution =
   | { type: "auto"; density: "low" | "medium" | "high" }
@@ -26,6 +38,7 @@ export interface PromqlPanel {
   range: number
   resolution: GraphResolution
   displayMode: GraphDisplayMode
+  legend: GraphLegendSettings
   // Shows the expression's syntax tree, each node with its own result.
   showTree: boolean
   // Bumped by each Execute, so re-running an unchanged expression queries again.
@@ -81,6 +94,7 @@ export const newPromqlPanel = (id: string): PromqlPanel => ({
   range: 60 * 60 * 1000,
   resolution: { type: "auto", density: "medium" },
   displayMode: "lines",
+  legend: { view: "lines", hideCommonLabels: false, hideStats: false, format: "", groupBy: "" },
   showTree: false,
   runCount: 0,
 })

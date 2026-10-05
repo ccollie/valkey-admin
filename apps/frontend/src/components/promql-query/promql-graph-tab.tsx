@@ -4,15 +4,15 @@ import { Area, AreaChart, CartesianGrid, Line, LineChart, ResponsiveContainer, T
 import { Typography } from "../ui/typography"
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert"
 import { ButtonGroup } from "../ui/button-group"
-import { Button } from "../ui/button"
 import { axisTimeFormatter, formatAxisValue, formatSampleTime, formatSampleValue } from "../key-browser/key-details/timeseries/format"
 import { EmptyResult, PromqlResultView, QueryStats } from "./promql-result-view"
 import { RangeInput, ResolutionInput, TimeInput } from "./promql-time-controls"
 import { buildGraphData, type GraphData, type GraphSeries } from "./promql-graph-data"
+import { GraphLegend } from "./promql-graph-legend"
+import { nextHiddenSeries } from "./promql-legend-data"
 import { usePanelQuery } from "./use-panel-query"
 import type { PromqlMatrixSeries, PromqlRangeQuery } from "@common/src/timeseries-promql"
-import type { GraphDisplayMode, PromqlPanel } from "@/state/valkey-features/promql/promqlSlice"
-import { cn } from "@/lib/utils"
+import type { GraphDisplayMode, GraphLegendSettings, PromqlPanel } from "@/state/valkey-features/promql/promqlSlice"
 
 const CHART_HEIGHT = 360
 // Most series listed in the tooltip, highest values first.
@@ -52,48 +52,15 @@ function GraphTooltip({ active, label, payload, seriesByKey }: GraphTooltipProps
   )
 }
 
-interface GraphLegendProps {
-  series: GraphSeries[]
-  hidden: Set<string>
-  onToggle: (key: string) => void
-  onShowAll: () => void
-}
-
-function GraphLegend({ series, hidden, onToggle, onShowAll }: GraphLegendProps) {
-  return (
-    <div className="flex flex-col gap-1">
-      <ul className="flex max-h-48 flex-col gap-0.5 overflow-y-auto">
-        {series.map((s) => (
-          <li key={s.key}>
-            <button
-              className={cn(
-                "flex w-full cursor-pointer items-center gap-2 rounded-sm px-1 py-0.5 text-left hover:bg-muted",
-                hidden.has(s.key) && "opacity-40",
-              )}
-              onClick={() => onToggle(s.key)}
-              title={hidden.has(s.key) ? "Show series" : "Hide series"}
-              type="button"
-            >
-              <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
-              <Typography className="break-all" variant="code">{s.name}</Typography>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {hidden.size > 0 && (
-        <Button className="self-start" onClick={onShowAll} size="sm" variant="link">Show all series</Button>
-      )}
-    </div>
-  )
-}
-
 interface PromqlGraphProps {
   data: GraphData
   query: PromqlRangeQuery
   displayMode: GraphDisplayMode
+  legend: GraphLegendSettings
+  onChangeLegend: (changes: Partial<GraphLegendSettings>) => void
 }
 
-function PromqlGraph({ data, query, displayMode }: PromqlGraphProps) {
+function PromqlGraph({ data, query, displayMode, legend, onChangeLegend }: PromqlGraphProps) {
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   const seriesByKey = useMemo(() => new Map(data.series.map((s) => [s.key, s])), [data.series])
   const formatTick = axisTimeFormatter(query.end - query.start)
@@ -101,13 +68,8 @@ function PromqlGraph({ data, query, displayMode }: PromqlGraphProps) {
   const stacked = displayMode === "stacked"
   const Chart = stacked ? AreaChart : LineChart
 
-  const toggle = (key: string) =>
-    setHidden((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
+  const allKeys = data.series.map((s) => s.key)
+  const clickSeries = (key: string, toggleOnly: boolean) => setHidden((prev) => nextHiddenSeries(prev, key, allKeys, toggleOnly))
 
   return (
     <>
@@ -174,26 +136,45 @@ function PromqlGraph({ data, query, displayMode }: PromqlGraphProps) {
           </Chart>
         </ResponsiveContainer>
       </figure>
-      <GraphLegend hidden={hidden} onShowAll={() => setHidden(new Set())} onToggle={toggle} series={data.series} />
+      <GraphLegend
+        expr={query.expr}
+        hidden={hidden}
+        onChangeSettings={onChangeLegend}
+        onClickSeries={clickSeries}
+        onShowAll={() => setHidden(new Set())}
+        series={data.series}
+        settings={legend}
+      />
     </>
   )
 }
 
-function GraphResult({ matrix, query, displayMode }: {
+function GraphResult({ matrix, query, displayMode, legend, onChangeLegend }: {
   matrix: PromqlMatrixSeries[]
   query: PromqlRangeQuery
   displayMode: GraphDisplayMode
+  legend: GraphLegendSettings
+  onChangeLegend: (changes: Partial<GraphLegendSettings>) => void
 }) {
   const data = useMemo(() => buildGraphData(matrix), [matrix])
   if (data.series.length === 0) return <EmptyResult />
   // Remounts on a new result so hidden series do not carry over to unrelated lines.
-  return <PromqlGraph data={data} displayMode={displayMode} key={JSON.stringify(query)} query={query} />
+  return (
+    <PromqlGraph
+      data={data}
+      displayMode={displayMode}
+      key={JSON.stringify(query)}
+      legend={legend}
+      onChangeLegend={onChangeLegend}
+      query={query}
+    />
+  )
 }
 
 interface PromqlGraphTabProps {
   connectionId: string
   panel: PromqlPanel
-  onChange: (changes: Partial<Pick<PromqlPanel, "endTime" | "range" | "resolution" | "displayMode">>) => void
+  onChange: (changes: Partial<Pick<PromqlPanel, "endTime" | "range" | "resolution" | "displayMode" | "legend">>) => void
 }
 
 export function PromqlGraphTab({ connectionId, panel, onChange }: PromqlGraphTabProps) {
@@ -224,7 +205,13 @@ export function PromqlGraphTab({ connectionId, panel, onChange }: PromqlGraphTab
       <PromqlResultView query={query}>
         {(result) =>
           result.resultType === "matrix" && query?.query.kind === "range" ? (
-            <GraphResult displayMode={panel.displayMode} matrix={result.result} query={query.query} />
+            <GraphResult
+              displayMode={panel.displayMode}
+              legend={panel.legend}
+              matrix={result.result}
+              onChangeLegend={(changes) => onChange({ legend: { ...panel.legend, ...changes } })}
+              query={query.query}
+            />
           ) : (
             <Alert variant="destructive">
               <AlertTitle>Unexpected result</AlertTitle>
