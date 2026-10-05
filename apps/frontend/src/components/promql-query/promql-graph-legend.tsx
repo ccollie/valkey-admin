@@ -35,8 +35,9 @@ const copyOnClick = (text: string) => (e: MouseEvent) => {
 const seriesClick = (key: string, onClickSeries: OnClickSeries) => (e: MouseEvent) =>
   onClickSeries(key, e.ctrlKey || e.metaKey)
 
+// Inline-block so it keeps its size in a table cell as well as in the lines view's grid.
 function Marker({ color }: { color: string }) {
-  return <span aria-hidden className="mt-0.5 size-3 shrink-0 rounded-xs" style={{ backgroundColor: color }} />
+  return <span aria-hidden className="mt-0.5 inline-block size-3 shrink-0 rounded-xs align-middle" style={{ backgroundColor: color }} />
 }
 
 interface SettingToggleProps {
@@ -223,7 +224,7 @@ function LegendTable({ series, hidden, settings, omitLabels, onClickSeries }: Le
       <table className="w-full text-xs">
         <thead>
           <tr className="border-b border-border">
-            <th className={headerClass}><span className="sr-only">Color</span></th>
+            <th className={cn(headerClass, "w-0 pr-0")}><span className="sr-only">Color</span></th>
             {columns.map((name) => <th className={headerClass} key={name}>{name}</th>)}
             {stats.map((stat) => <th className={cn(headerClass, "text-right")} key={stat}>{stat}</th>)}
           </tr>
@@ -236,7 +237,7 @@ function LegendTable({ series, hidden, settings, omitLabels, onClickSeries }: Le
               onClick={seriesClick(s.key, onClickSeries)}
               title="Click to show only this series; Ctrl or Cmd click to hide or show it"
             >
-              <td className="px-2 py-1"><Marker color={s.color} /></td>
+              <td className="w-0 py-1 pr-0 pl-2 leading-none"><Marker color={s.color} /></td>
               {columns.map((name) => (
                 <td className="max-w-64 truncate px-2 py-1 font-mono" key={name} title={s.labels[name]}>{s.labels[name] ?? ""}</td>
               ))}
