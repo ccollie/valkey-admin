@@ -24,13 +24,15 @@ The editor highlights PromQL syntax, flags syntax errors, and completes:
 
 Press **Enter** (or click **Execute**) to run the expression and **Shift+Enter** for a new line. Each query is limited to 4.5 seconds on the server.
 
-**Format expression** (the align button beside the editor) rewrites the expression in canonical form, splitting it over indented lines where it is longer than 100 characters. If the expression does not parse, a message says where.
+The history, favorite, and format buttons sit at the right edge of the editor; the tree view button and **Execute** follow it, and the **⋯** menu after **Execute** holds the actions for the query panel itself.
 
-A page can hold several queries: **Add query** appends one, and the buttons beside the editor duplicate or remove it. Queries and their results are kept per connection while you move around the app.
+**Format expression** (the align button in the editor) rewrites the expression in canonical form, splitting it over indented lines where it is longer than 100 characters. If the expression does not parse, a message says where.
+
+A page can hold several queries: **Add query** appends one, and **Duplicate query** and **Remove query** in the **⋯** menu copy or remove it. Queries and their results are kept per connection while you move around the app.
 
 ## Query history and favorites
 
-Every executed expression is recorded against the connection it ran on. The history button (the clock beside the editor) opens three lists, most recent first:
+Every executed expression is recorded against the connection it ran on. The history button (the clock in the editor) opens three lists, most recent first:
 
 | List | What it holds | How long it is kept |
 | --- | --- | --- |
@@ -38,13 +40,13 @@ Every executed expression is recorded against the connection it ran on. The hist
 | Saved history | The last 100 queries run on the connection | Until the connection is deleted |
 | Favorites | Queries you starred | Until the connection is deleted |
 
-Each query can be run in the panel the list was opened from, copied, starred, or removed from the history; the filter box narrows the list. **Clear** empties the session or saved history after you confirm. The star button beside the editor adds the expression being edited to the favorites, or removes it.
+Each query can be run in the panel the list was opened from, copied, starred, or removed from the history; the filter box narrows the list. **Clear** empties the session or saved history after you confirm. The star button in the editor adds the expression being edited to the favorites, or removes it.
 
 Saved history and favorites are stored with the connection in the browser, so deleting the connection deletes them. Editing a connection keeps them, even when the new host, port, or database gives it a new identity.
 
 ## Tree view
 
-The tree button beside the editor shows the executed expression as its syntax tree. Each node runs its own subexpression once the nodes below it have succeeded, and reports the number of results, how long it took, and the labels its series carry; hover over a label to see its most common values. A node whose query fails marks the nodes above it as blocked, which pins down the part of an expression that returns nothing or errors.
+The tree button after the editor shows the executed expression as its syntax tree. Each node runs its own subexpression once the nodes below it have succeeded, and reports the number of results, how long it took, and the labels its series carry; hover over a label to see its most common values. A node whose query fails marks the nodes above it as blocked, which pins down the part of an expression that returns nothing or errors.
 
 Range selectors are run as `last_over_time()` of themselves, which returns the same series without fetching every sample in the range.
 
