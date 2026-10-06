@@ -10,14 +10,19 @@ import { AlignLeft, Copy, ListTree, LoaderCircle, Play, Terminal, Trash2 } from 
 import { toast } from "sonner"
 import { Button } from "../ui/button"
 import { HistoryCompleteStrategy, ValkeyPrometheusClient, promqlEditorTheme, promqlHighlightStyle } from "./promql-codemirror"
+import { PromqlFavoriteButton } from "./promql-favorite-button"
+import { PromqlQueryHistory } from "./promql-query-history"
 import type { PromqlNameLookup } from "@common/src/timeseries-promql"
 import { cn } from "@/lib/utils"
 import { errorPosition, parsePromql, PromqlParseError } from "@/lib/promql/parse"
 import { formatExpression } from "@/lib/promql/serialize"
 
 interface PromqlExpressionInputProps {
+  connectionId: string
   // The last executed expression; the editor keeps its own draft until Execute.
   initialExpr: string
+  // Resets the draft on every run, even of an unchanged expression, such as one from the history.
+  runCount: number
   metricNames: string[]
   queryHistory: string[]
   pending: boolean
@@ -30,7 +35,9 @@ interface PromqlExpressionInputProps {
 }
 
 export function PromqlExpressionInput({
+  connectionId,
   initialExpr,
+  runCount,
   metricNames,
   queryHistory,
   pending,
@@ -42,7 +49,7 @@ export function PromqlExpressionInput({
   removePanel,
 }: PromqlExpressionInputProps) {
   const [expr, setExpr] = useState(initialExpr)
-  useEffect(() => setExpr(initialExpr), [initialExpr])
+  useEffect(() => setExpr(initialExpr), [initialExpr, runCount])
 
   // Rewrites the draft in canonical form, broken over lines where it is long.
   const formatDraft = () => {
@@ -138,6 +145,8 @@ export function PromqlExpressionInput({
           value={expr}
         />
       </div>
+      <PromqlQueryHistory connectionId={connectionId} onRun={executeQuery} />
+      <PromqlFavoriteButton connectionId={connectionId} expr={expr} />
       <Button
         aria-label="Format expression"
         className="text-muted-foreground hover:text-primary"
