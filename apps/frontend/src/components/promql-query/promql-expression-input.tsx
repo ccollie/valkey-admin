@@ -6,9 +6,10 @@ import { bracketMatching, indentOnInput, syntaxHighlighting } from "@codemirror/
 import { lintKeymap } from "@codemirror/lint"
 import { highlightSelectionMatches } from "@codemirror/search"
 import { PromQLExtension, newCompleteStrategy } from "@prometheus-io/codemirror-promql"
-import { AlignLeft, Copy, ListTree, LoaderCircle, Play, Terminal, Trash2 } from "lucide-react"
+import { AlignLeft, Copy, Ellipsis, ListTree, LoaderCircle, Play, Terminal, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "../ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu"
 import { HistoryCompleteStrategy, ValkeyPrometheusClient, promqlEditorTheme, promqlHighlightStyle } from "./promql-codemirror"
 import { PromqlFavoriteButton } from "./promql-favorite-button"
 import { PromqlQueryHistory } from "./promql-query-history"
@@ -125,6 +126,9 @@ export function PromqlExpressionInput({
     [promqlExtension],
   )
 
+  // The expression's own actions sit inside the field, at the top so they stay put as it wraps.
+  const fieldAction = "size-7 text-muted-foreground hover:text-primary [&_svg]:size-3.5"
+
   return (
     <div className="flex items-start gap-2">
       <div
@@ -144,20 +148,22 @@ export function PromqlExpressionInput({
           theme="none"
           value={expr}
         />
+        <div className="-mr-2 flex shrink-0 items-center gap-0.5 self-start border-l border-input py-1 pl-1">
+          <PromqlQueryHistory className={fieldAction} connectionId={connectionId} onRun={executeQuery} />
+          <PromqlFavoriteButton className={fieldAction} connectionId={connectionId} expr={expr} />
+          <Button
+            aria-label="Format expression"
+            className={fieldAction}
+            disabled={expr.trim() === ""}
+            onClick={formatDraft}
+            size="icon"
+            title="Format expression"
+            variant="ghost"
+          >
+            <AlignLeft />
+          </Button>
+        </div>
       </div>
-      <PromqlQueryHistory connectionId={connectionId} onRun={executeQuery} />
-      <PromqlFavoriteButton connectionId={connectionId} expr={expr} />
-      <Button
-        aria-label="Format expression"
-        className="text-muted-foreground hover:text-primary"
-        disabled={expr.trim() === ""}
-        onClick={formatDraft}
-        size="icon"
-        title="Format expression"
-        variant="ghost"
-      >
-        <AlignLeft size={16} />
-      </Button>
       <Button
         aria-label={treeShown ? "Hide tree view" : "Show tree view"}
         aria-pressed={treeShown}
@@ -169,29 +175,33 @@ export function PromqlExpressionInput({
       >
         <ListTree size={16} />
       </Button>
-      <Button
-        aria-label="Duplicate query"
-        className="text-muted-foreground hover:text-primary"
-        onClick={() => duplicatePanel(expr)}
-        size="icon"
-        title="Duplicate query"
-        variant="ghost"
-      >
-        <Copy size={16} />
-      </Button>
-      <Button
-        aria-label="Remove query"
-        onClick={removePanel}
-        size="icon"
-        title="Remove query"
-        variant="destructiveGhost"
-      >
-        <Trash2 size={16} />
-      </Button>
       <Button className="shrink-0" onClick={() => executeQuery(expr)}>
         {pending ? <LoaderCircle className="animate-spin" size={15} /> : <Play size={15} />}
         Execute
       </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            aria-label="More query actions"
+            className="w-7 text-muted-foreground hover:text-primary"
+            size="icon"
+            title="More query actions"
+            variant="ghost"
+          >
+            <Ellipsis size={16} />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem onSelect={() => duplicatePanel(expr)}>
+            <Copy size={14} />
+            Duplicate query
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={removePanel} variant="destructive">
+            <Trash2 size={14} />
+            Remove query
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 }
