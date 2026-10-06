@@ -74,7 +74,7 @@ How often the metrics eviction sweep runs. The default of one day is appropriate
 
 ### `LOCAL_STORAGE.VALKEY_CONNECTIONS`
 
-The browser `localStorage` key under which the frontend persists saved connections. Only worth changing if you are running two builds of Valkey Admin against the same origin and need them to keep separate connection lists.
+The browser `localStorage` key under which the frontend persists saved connections. Each connection's entry also holds its [PromQL Query](/features/promql-query/#query-history-and-favorites) saved history and favorites, so they are removed along with the connection. Only worth changing if you are running two builds of Valkey Admin against the same origin and need them to keep separate connection lists.
 
 - **Default:** `"VALKEY_CONNECTIONS"`
 

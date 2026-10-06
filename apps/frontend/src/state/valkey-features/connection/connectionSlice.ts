@@ -207,6 +207,8 @@ const connectionSlice = createSlice({
         isPasswordEncrypted?: boolean;
         autoConnect?: boolean;
         preservedHistory?: ConnectionHistoryEntry[];
+        // The id an edit replaces, so data kept per connection can follow it.
+        previousConnectionId?: string;
       }>,
     ) => {
       const {

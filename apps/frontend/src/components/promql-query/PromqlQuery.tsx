@@ -16,11 +16,11 @@ import {
   namesRequested,
   pageOpened,
   panelAdded,
-  selectPromqlHistory,
   selectPromqlMetricNames,
   selectPromqlMetricNamesError,
   selectPromqlMetricNamesStatus,
-  selectPromqlPanels
+  selectPromqlPanels,
+  selectPromqlQueryLists
 } from "@/state/valkey-features/promql/promqlSlice"
 import { cn } from "@/lib/utils"
 
@@ -32,7 +32,8 @@ export const PromqlQuery = () => {
   const metricNames = useSelector(selectPromqlMetricNames(connectionId))
   const metricNamesStatus = useSelector(selectPromqlMetricNamesStatus(connectionId))
   const metricNamesError = useSelector(selectPromqlMetricNamesError(connectionId))
-  const queryHistory = useSelector(selectPromqlHistory)
+  // Autocompletion offers the connection's saved history, which holds the session's queries too.
+  const { saved: queryHistory } = useSelector(selectPromqlQueryLists(connectionId))
   const timeSeriesPath = useTimeSeriesPath()
   const loadingNames = metricNamesStatus === PENDING
 

@@ -39,10 +39,14 @@ import { hotKeysRequested } from "../valkey-features/hotkeys/hotKeysSlice.ts"
 import { bigKeysRequested } from "../valkey-features/bigkeys/bigKeysSlice.ts"
 import { cardinalityRequested } from "../valkey-features/cardinality/cardinalitySlice.ts"
 import {
-  PROMQL_HISTORY_STORAGE_KEY,
+  favoriteToggled as promqlFavoriteToggled,
   namesRequested as promqlNamesRequested,
   queryExecuted as promqlQueryExecuted,
+  queryListCleared as promqlQueryListCleared,
+  queryListEntryRemoved as promqlQueryListEntryRemoved,
   queryRequested as promqlQueryRequested,
+  selectPersistedPromqlQueries,
+  selectPromqlSessionHistory,
   subexpressionQueryRequested as promqlSubexpressionQueryRequested
 } from "../valkey-features/promql/promqlSlice.ts"
 import {
@@ -118,6 +122,8 @@ export const connectionEpic = (store: Store) =>
             connectionHistory: connection?.connectionHistory ?? [],
             searchableText: connection?.searchableText ?? "",
             isPasswordEncrypted: connection?.isPasswordEncrypted,
+            // Read from the store rather than the old record, which an edit has already removed.
+            promqlQueries: selectPersistedPromqlQueries(payload.connectionId)(state),
           }
 
           currentConnections[payload.connectionId] = connectionToSave
@@ -633,18 +639,33 @@ export const getPromqlEpic = () =>
     ),
   ).pipe(ignoreElements())
 
-export const persistPromqlHistoryEpic = (store: Store) =>
-  action$.pipe(
-    select(promqlQueryExecuted),
-    tap(() => {
-      try {
-        localStorage.setItem(PROMQL_HISTORY_STORAGE_KEY, JSON.stringify(store.getState()[VALKEY.PROMQL.name].history))
-      } catch (e) {
-        console.error("Could not persist PromQL query history:", e)
-      }
-    }),
-    ignoreElements(),
-  )
+export const persistPromqlQueriesEpic = (store: Store) =>
+  merge(
+    action$.pipe(
+      selectMany(promqlQueryExecuted, promqlQueryListCleared, promqlQueryListEntryRemoved, connectPending, deleteConnection),
+      tap(() => {
+        try {
+          sessionStorage.setItem(SESSION_STORAGE.PROMQL_HISTORY, JSON.stringify(selectPromqlSessionHistory(store.getState())))
+        } catch (e) {
+          console.error("Could not persist PromQL session history:", e)
+        }
+      }),
+    ),
+    // The saved history and favorites live in the connection's record, so deleting it deletes them.
+    action$.pipe(
+      selectMany(promqlQueryExecuted, promqlFavoriteToggled, promqlQueryListCleared, promqlQueryListEntryRemoved),
+      tap(({ payload: { connectionId } }) => {
+        try {
+          const currentConnections = getCurrentConnections()
+          if (!currentConnections[connectionId]) return
+          currentConnections[connectionId].promqlQueries = selectPersistedPromqlQueries(connectionId)(store.getState())
+          persistConnections(currentConnections)
+        } catch (e) {
+          console.error("Could not persist PromQL query history:", e)
+        }
+      }),
+    ),
+  ).pipe(ignoreElements())
 
 // Manual refreshes and string pool requests go straight to the server.
 export const getTimeSeriesDashboardEpic = () =>

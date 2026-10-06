@@ -1,7 +1,10 @@
 import { describe, it, expect } from "vitest"
 import { ERROR, FULFILLED, PENDING } from "@common/src/constants"
+import { connectPending, deleteConnection, type ConnectionDetails } from "../connection/connectionSlice"
 import promqlReducer, {
+  PROMQL_QUERY_LIST_LIMITS,
   buildPanelQuery,
+  favoriteToggled,
   getEffectiveResolution,
   namesFailed,
   namesFulfilled,
@@ -16,6 +19,8 @@ import promqlReducer, {
   queryExecuted,
   queryFailed,
   queryFulfilled,
+  queryListCleared,
+  queryListEntryRemoved,
   queryRequested
 } from "./promqlSlice"
 import type { PromqlResult } from "@common/src/timeseries-promql"
@@ -23,7 +28,7 @@ import type { PromqlResult } from "@common/src/timeseries-promql"
 const C = "c1"
 type State = ReturnType<typeof promqlReducer>
 
-const opened = (): State => promqlReducer({ connections: {}, history: [] }, pageOpened({ connectionId: C }))
+const opened = (): State => promqlReducer({ connections: {}, queryLists: {} }, pageOpened({ connectionId: C }))
 const panelIdOf = (state: State, idx = 0) => state.connections[C].panels[idx].id
 
 const vector: PromqlResult = { resultType: "vector", result: [{ metric: { __name__: "up" }, value: [1000, "1"] }] }
@@ -50,14 +55,85 @@ describe("promqlSlice panels", () => {
     expect(state.connections[C].panels.map((p) => p.id)).not.toContain(first)
   })
 
-  it("records executed expressions in the history, most recent first and without duplicates", () => {
+  it("runs the executed expression again on every Execute", () => {
     let state = opened()
     const panelId = panelIdOf(state)
     state = promqlReducer(state, queryExecuted({ connectionId: C, panelId, expr: "up" }))
-    state = promqlReducer(state, queryExecuted({ connectionId: C, panelId, expr: "rate(x[5m])" }))
     state = promqlReducer(state, queryExecuted({ connectionId: C, panelId, expr: "up" }))
-    expect(state.history).toEqual(["up", "rate(x[5m])"])
-    expect(state.connections[C].panels[0]).toMatchObject({ expr: "up", runCount: 3 })
+    expect(state.connections[C].panels[0]).toMatchObject({ expr: "up", runCount: 2 })
+  })
+})
+
+describe("promqlSlice query history", () => {
+  const executed = (...exprs: string[]): State => {
+    let state = opened()
+    const panelId = panelIdOf(state)
+    for (const expr of exprs) state = promqlReducer(state, queryExecuted({ connectionId: C, panelId, expr }))
+    return state
+  }
+
+  it("records executed expressions per connection, most recent first and without duplicates", () => {
+    const state = executed("up", " rate(x[5m]) ", "up", "  ")
+    expect(state.queryLists[C]).toEqual({ session: ["up", "rate(x[5m])"], saved: ["up", "rate(x[5m])"], favorites: [] })
+    expect(state.queryLists.other).toBeUndefined()
+  })
+
+  it("drops the oldest queries past each list's limit", () => {
+    const exprs = Array.from({ length: PROMQL_QUERY_LIST_LIMITS.saved + 1 }, (_, i) => `q${i}`)
+    const { session, saved } = executed(...exprs).queryLists[C]
+    expect(session).toHaveLength(PROMQL_QUERY_LIST_LIMITS.session)
+    expect(saved).toHaveLength(PROMQL_QUERY_LIST_LIMITS.saved)
+    expect(saved[0]).toBe(exprs.at(-1))
+    expect(saved).not.toContain("q0")
+  })
+
+  it("toggles favorites, newest first", () => {
+    let state = promqlReducer(opened(), favoriteToggled({ connectionId: C, expr: "up" }))
+    state = promqlReducer(state, favoriteToggled({ connectionId: C, expr: " sum(x) " }))
+    expect(state.queryLists[C].favorites).toEqual(["sum(x)", "up"])
+    state = promqlReducer(state, favoriteToggled({ connectionId: C, expr: "up" }))
+    expect(state.queryLists[C].favorites).toEqual(["sum(x)"])
+    expect(promqlReducer(state, favoriteToggled({ connectionId: C, expr: " " }))).toBe(state)
+  })
+
+  it("removes single entries and clears one list at a time", () => {
+    let state = executed("up", "sum(x)")
+    state = promqlReducer(state, queryListEntryRemoved({ connectionId: C, list: "saved", expr: "up" }))
+    expect(state.queryLists[C]).toMatchObject({ session: ["sum(x)", "up"], saved: ["sum(x)"] })
+    state = promqlReducer(state, queryListCleared({ connectionId: C, list: "session" }))
+    expect(state.queryLists[C]).toMatchObject({ session: [], saved: ["sum(x)"] })
+  })
+
+  it("deletes the lists and panels with the connection, but not on the silent delete of an edit", () => {
+    const state = executed("up")
+    expect(promqlReducer(state, deleteConnection({ connectionId: C, silent: true }))).toBe(state)
+    const deleted = promqlReducer(state, deleteConnection({ connectionId: C }))
+    expect(deleted.queryLists[C]).toBeUndefined()
+    expect(deleted.connections[C]).toBeUndefined()
+  })
+
+  describe("when an edit changes the connection id", () => {
+    const details = { host: "h", port: "6380", tls: false, verifyTlsCertificate: false, endpointType: "node", db: 0 } as ConnectionDetails
+    const editedTo = (connectionId: string) =>
+      connectPending({ connectionId, connectionDetails: details, isEdit: true, previousConnectionId: C })
+
+    it("moves the lists to the new id", () => {
+      const state = promqlReducer(executed("up"), editedTo("c2"))
+      expect(state.queryLists.c2.saved).toEqual(["up"])
+      expect(state.queryLists[C]).toBeUndefined()
+    })
+
+    it("merges them with lists the new id already has", () => {
+      let state = promqlReducer(executed("up", "sum(x)"), favoriteToggled({ connectionId: "c2", expr: "up" }))
+      state = promqlReducer(state, favoriteToggled({ connectionId: C, expr: "sum(x)" }))
+      state = promqlReducer(state, editedTo("c2"))
+      expect(state.queryLists.c2).toEqual({ session: ["sum(x)", "up"], saved: ["sum(x)", "up"], favorites: ["sum(x)", "up"] })
+    })
+
+    it("leaves them alone on a plain connect", () => {
+      const state = executed("up")
+      expect(promqlReducer(state, connectPending({ connectionId: C, connectionDetails: details }))).toBe(state)
+    })
   })
 })
 
