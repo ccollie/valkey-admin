@@ -89,6 +89,7 @@ export function PromqlPanel({ connectionId, panel, metricNames, queryHistory }: 
   return (
     <section aria-label="PromQL query" className="flex flex-col gap-3 rounded-md border border-input p-4 shadow-xs">
       <PromqlExpressionInput
+        connectionId={connectionId}
         duplicatePanel={(expr) => dispatch(panelDuplicated({ connectionId, panelId, expr }))}
         executeQuery={(expr) => dispatch(queryExecuted({ connectionId, panelId, expr }))}
         initialExpr={panel.expr}
@@ -97,6 +98,7 @@ export function PromqlPanel({ connectionId, panel, metricNames, queryHistory }: 
         pending={activeQuery?.status === PENDING}
         queryHistory={queryHistory}
         removePanel={() => dispatch(panelRemoved({ connectionId, panelId }))}
+        runCount={panel.runCount}
         toggleTree={() => update({ showTree: !panel.showTree })}
         treeShown={panel.showTree}
       />

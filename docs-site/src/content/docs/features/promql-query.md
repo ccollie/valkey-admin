@@ -20,13 +20,27 @@ The editor highlights PromQL syntax, flags syntax errors, and completes:
 
 - function names, aggregation operators, and keywords,
 - metric names, label names, and label values from the connected server,
-- past queries, offered when the cursor is at the start of the expression.
+- past queries on this connection, offered when the cursor is at the start of the expression.
 
 Press **Enter** (or click **Execute**) to run the expression and **Shift+Enter** for a new line. Each query is limited to 4.5 seconds on the server.
 
 **Format expression** (the align button beside the editor) rewrites the expression in canonical form, splitting it over indented lines where it is longer than 100 characters. If the expression does not parse, a message says where.
 
-A page can hold several queries: **Add query** appends one, and the buttons beside the editor duplicate or remove it. Queries and their results are kept per connection while you move around the app, and the query history is saved in the browser.
+A page can hold several queries: **Add query** appends one, and the buttons beside the editor duplicate or remove it. Queries and their results are kept per connection while you move around the app.
+
+## Query history and favorites
+
+Every executed expression is recorded against the connection it ran on. The history button (the clock beside the editor) opens three lists, most recent first:
+
+| List | What it holds | How long it is kept |
+| --- | --- | --- |
+| Session history | The last 50 queries run in this browser session | Until the browser tab (or the desktop app window) is closed |
+| Saved history | The last 100 queries run on the connection | Until the connection is deleted |
+| Favorites | Queries you starred | Until the connection is deleted |
+
+Each query can be run in the panel the list was opened from, copied, starred, or removed from the history; the filter box narrows the list. **Clear** empties the session or saved history after you confirm. The star button beside the editor adds the expression being edited to the favorites, or removes it.
+
+Saved history and favorites are stored with the connection in the browser, so deleting the connection deletes them. Editing a connection keeps them, even when the new host, port, or database gives it a new identity.
 
 ## Tree view
 

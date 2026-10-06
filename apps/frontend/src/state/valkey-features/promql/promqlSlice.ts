@@ -1,8 +1,9 @@
 import { createAction, createSlice, nanoid, type PayloadAction } from "@reduxjs/toolkit"
 import * as R from "ramda"
-import { ERROR, FULFILLED, PENDING, VALKEY } from "@common/src/constants.ts"
+import { ERROR, FULFILLED, LOCAL_STORAGE, PENDING, SESSION_STORAGE, VALKEY } from "@common/src/constants.ts"
 import type { PromqlNameLookup, PromqlQuery, PromqlResult } from "@common/src/timeseries-promql"
 import type { RootState } from "@/store.ts"
+import { connectPending, deleteConnection } from "@/state/valkey-features/connection/connectionSlice.ts"
 
 type PromqlStatus = typeof PENDING | typeof FULFILLED | typeof ERROR
 
@@ -76,15 +77,21 @@ interface PromqlEntry {
   metricNames: MetricNamesEntry
 }
 
+// Executed and starred expressions, most recent first. The session list lasts as long as the
+// browser session; the saved list and favorites are kept in the connection's stored record.
+export type PromqlQueryList = "session" | "saved" | "favorites"
+export type PromqlQueryLists = Record<PromqlQueryList, string[]>
+export type PersistedPromqlQueries = Pick<PromqlQueryLists, "saved" | "favorites">
+
 interface PromqlState {
   // Keyed by connectionId: series are per logical database.
   connections: Record<string, PromqlEntry>
-  // Shared by every connection, most recent first.
-  history: string[]
+  // Keyed by connectionId, and deleted along with the connection.
+  queryLists: Record<string, PromqlQueryLists>
 }
 
-export const PROMQL_HISTORY_STORAGE_KEY = "promqlQueryHistory"
-export const MAX_PROMQL_HISTORY = 50
+// Favorites are only added by hand, so they are never evicted.
+export const PROMQL_QUERY_LIST_LIMITS: Record<PromqlQueryList, number> = { session: 50, saved: 100, favorites: Infinity }
 
 export const newPromqlPanel = (id: string): PromqlPanel => ({
   id,
@@ -125,13 +132,41 @@ export function buildPanelQuery(panel: PromqlPanel, kind: QueryKind, now: number
   return { kind, expr: panel.expr, start: end - panel.range, end, step: getEffectiveResolution(panel.resolution, panel.range) }
 }
 
-const loadHistory = (): string[] => {
+const emptyQueryLists = (): PromqlQueryLists => ({ session: [], saved: [], favorites: [] })
+
+const queryList = (value: unknown, list: PromqlQueryList): string[] =>
+  Array.isArray(value)
+    ? value.filter((q): q is string => typeof q === "string" && q.trim() !== "").slice(0, PROMQL_QUERY_LIST_LIMITS[list])
+    : []
+
+const readStoredObject = (storage: Storage, key: string): Record<string, unknown> => {
   try {
-    const stored = JSON.parse(localStorage.getItem(PROMQL_HISTORY_STORAGE_KEY) ?? "[]")
-    return Array.isArray(stored) ? stored.filter((q): q is string => typeof q === "string").slice(0, MAX_PROMQL_HISTORY) : []
-  } catch {
-    return []
+    const parsed: unknown = JSON.parse(storage.getItem(key) ?? "{}")
+    return parsed !== null && typeof parsed === "object" ? parsed as Record<string, unknown> : {}
+  } catch (e) {
+    console.error("Could not restore PromQL query history:", e)
+    return {}
   }
+}
+
+// Only stored connections get lists, so nothing outlives the connection it was run on.
+const loadQueryLists = (): Record<string, PromqlQueryLists> => {
+  const records = readStoredObject(localStorage, LOCAL_STORAGE.VALKEY_CONNECTIONS)
+  const sessions = readStoredObject(sessionStorage, SESSION_STORAGE.PROMQL_HISTORY)
+  const lists = Object.keys(records).map((connectionId): [string, PromqlQueryLists] => {
+    const persisted = R.pathOr<Partial<PersistedPromqlQueries>>({}, [connectionId, "promqlQueries"], records)
+    return [connectionId, {
+      session: queryList(sessions[connectionId], "session"),
+      saved: queryList(persisted.saved, "saved"),
+      favorites: queryList(persisted.favorites, "favorites"),
+    }]
+  })
+  return Object.fromEntries(lists.filter(([, l]) => l.session.length + l.saved.length + l.favorites.length > 0))
+}
+
+// Moves the expression to the front, dropping the oldest past the list's limit.
+const recordQuery = (lists: PromqlQueryLists, list: PromqlQueryList, expr: string) => {
+  lists[list] = [expr, ...lists[list].filter((q) => q !== expr)].slice(0, PROMQL_QUERY_LIST_LIMITS[list])
 }
 
 const NO_PANELS: PromqlPanel[] = []
@@ -157,7 +192,19 @@ export const selectPromqlMetricNamesError = (connectionId: string) => (state: Ro
 export const selectPromqlMetricNamesStatus = (connectionId: string) => (state: RootState) =>
   R.path<PromqlStatus>([...entryPath(connectionId), "metricNames", "status"], state)
 
-export const selectPromqlHistory = (state: RootState) => state[VALKEY.PROMQL.name].history
+const NO_QUERY_LISTS: PromqlQueryLists = emptyQueryLists()
+
+export const selectPromqlQueryLists = (connectionId: string) => (state: RootState) =>
+  state[VALKEY.PROMQL.name].queryLists[connectionId] ?? NO_QUERY_LISTS
+
+// What the connection's stored record keeps; undefined when there is nothing to keep.
+export const selectPersistedPromqlQueries = (connectionId: string) => (state: RootState): PersistedPromqlQueries | undefined => {
+  const lists = state[VALKEY.PROMQL.name].queryLists[connectionId]
+  return lists && { saved: lists.saved, favorites: lists.favorites }
+}
+
+export const selectPromqlSessionHistory = (state: RootState) =>
+  R.map((lists) => lists.session, state[VALKEY.PROMQL.name].queryLists)
 
 // Finds the result a reply belongs to; replies for superseded requests find nothing.
 function findResult(entry: PromqlEntry | undefined, requestId: string): PromqlQueryResult | undefined {
@@ -179,7 +226,7 @@ export const subexpressionQueryRequested = createAction(
 
 const promqlSlice = createSlice({
   name: VALKEY.PROMQL.name,
-  initialState: { connections: {}, history: loadHistory() } as PromqlState,
+  initialState: { connections: {}, queryLists: loadQueryLists() } as PromqlState,
   reducers: {
     // Gives a connection its first, empty panel.
     pageOpened: {
@@ -231,9 +278,28 @@ const promqlSlice = createSlice({
       panel.expr = expr
       panel.runCount += 1
       const trimmed = expr.trim()
-      if (trimmed) {
-        state.history = [trimmed, ...state.history.filter((q) => q !== trimmed)].slice(0, MAX_PROMQL_HISTORY)
-      }
+      if (!trimmed) return
+      const lists = (state.queryLists[connectionId] ??= emptyQueryLists())
+      recordQuery(lists, "session", trimmed)
+      recordQuery(lists, "saved", trimmed)
+    },
+    favoriteToggled: (state, action: ConnectionPayload<{ expr: string }>) => {
+      const { connectionId } = action.payload
+      const expr = action.payload.expr.trim()
+      if (!expr) return
+      const lists = (state.queryLists[connectionId] ??= emptyQueryLists())
+      if (lists.favorites.includes(expr)) lists.favorites = lists.favorites.filter((q) => q !== expr)
+      else recordQuery(lists, "favorites", expr)
+    },
+    queryListCleared: (state, action: ConnectionPayload<{ list: PromqlQueryList }>) => {
+      const { connectionId, list } = action.payload
+      const lists = state.queryLists[connectionId]
+      if (lists) lists[list] = []
+    },
+    queryListEntryRemoved: (state, action: ConnectionPayload<{ list: PromqlQueryList; expr: string }>) => {
+      const { connectionId, list, expr } = action.payload
+      const lists = state.queryLists[connectionId]
+      if (lists) lists[list] = lists[list].filter((q) => q !== expr)
     },
     queryRequested: {
       reducer: (state, action: ConnectionPayload<{ panelId: string; key: string; query: PromqlQuery; requestId: string }>) => {
@@ -306,6 +372,26 @@ const promqlSlice = createSlice({
       metricNames.error = { message: error, unsupported }
     },
   },
+  extraReducers: (builder) => {
+    builder
+      // A silent delete is the first half of an edit, whose connect below carries the lists over.
+      .addCase(deleteConnection, (state, { payload: { connectionId, silent } }) => {
+        if (silent) return
+        delete state.connections[connectionId]
+        delete state.queryLists[connectionId]
+      })
+      // An edit that changes the host, port, or database changes the connection id.
+      .addCase(connectPending, (state, { payload: { connectionId, previousConnectionId } }) => {
+        const previous = previousConnectionId && state.queryLists[previousConnectionId]
+        if (!previous || previousConnectionId === connectionId) return
+        const current = state.queryLists[connectionId] ?? emptyQueryLists()
+        state.queryLists[connectionId] = R.mapObjIndexed(
+          (queries, list) => R.uniq([...queries, ...current[list]]).slice(0, PROMQL_QUERY_LIST_LIMITS[list]),
+          previous,
+        )
+        delete state.queryLists[previousConnectionId]
+      })
+  },
 })
 
 export default promqlSlice.reducer
@@ -316,6 +402,9 @@ export const {
   panelRemoved,
   panelUpdated,
   queryExecuted,
+  favoriteToggled,
+  queryListCleared,
+  queryListEntryRemoved,
   queryRequested,
   queryFulfilled,
   queryFailed,
