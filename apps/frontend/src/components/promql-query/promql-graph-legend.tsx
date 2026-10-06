@@ -6,6 +6,7 @@ import { Button } from "../ui/button"
 import { Input } from "../ui/input"
 import { Label } from "../ui/label"
 import { Select } from "../ui/select"
+import { Switch } from "../ui/switch"
 import { copyMatcher } from "./copy-matcher"
 import {
   LEGEND_COLLAPSE_SERIES_LIMIT,
@@ -50,12 +51,7 @@ interface SettingToggleProps {
 function SettingToggle({ label, info, checked, onChange }: SettingToggleProps) {
   return (
     <Label className="cursor-pointer font-normal" title={info}>
-      <input
-        checked={checked}
-        className="size-4 cursor-pointer accent-primary"
-        onChange={(e) => onChange(e.currentTarget.checked)}
-        type="checkbox"
-      />
+      <Switch checked={checked} onCheckedChange={onChange} />
       {label}
     </Label>
   )
