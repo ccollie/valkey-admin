@@ -10,6 +10,7 @@ import { Typography } from "../ui/typography"
 import { copyToClipboard } from "./copy-matcher"
 import { PromqlFavoriteButton } from "./promql-favorite-button"
 import { useAppDispatch } from "@/hooks/hooks"
+import { cn } from "@/lib/utils"
 import {
   queryListCleared,
   queryListEntryRemoved,
@@ -199,15 +200,17 @@ interface PromqlQueryHistoryProps {
   connectionId: string
   // Puts the expression in the panel and runs it.
   onRun: (expr: string) => void
+  // Styles the trigger button.
+  className?: string
 }
 
-export function PromqlQueryHistory({ connectionId, onRun }: PromqlQueryHistoryProps) {
+export function PromqlQueryHistory({ connectionId, onRun, className }: PromqlQueryHistoryProps) {
   return (
     <Dialog.Root>
       <Dialog.Trigger asChild>
         <Button
           aria-label="Show query history"
-          className="text-muted-foreground hover:text-primary"
+          className={cn("text-muted-foreground hover:text-primary", className)}
           size="icon"
           title="Show query history"
           variant="ghost"

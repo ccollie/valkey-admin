@@ -8,9 +8,10 @@ import { cn } from "@/lib/utils"
 interface PromqlFavoriteButtonProps {
   connectionId: string
   expr: string
+  className?: string
 }
 
-export function PromqlFavoriteButton({ connectionId, expr }: PromqlFavoriteButtonProps) {
+export function PromqlFavoriteButton({ connectionId, expr, className }: PromqlFavoriteButtonProps) {
   const dispatch = useAppDispatch()
   const { favorites } = useSelector(selectPromqlQueryLists(connectionId))
   const trimmed = expr.trim()
@@ -21,7 +22,7 @@ export function PromqlFavoriteButton({ connectionId, expr }: PromqlFavoriteButto
     <Button
       aria-label={label}
       aria-pressed={favorite}
-      className={cn("text-muted-foreground hover:text-primary", favorite && "text-amber-500 hover:text-amber-600")}
+      className={cn("text-muted-foreground hover:text-primary", favorite && "text-amber-500 hover:text-amber-600", className)}
       disabled={trimmed === ""}
       onClick={() => dispatch(favoriteToggled({ connectionId, expr: trimmed }))}
       size="icon"
