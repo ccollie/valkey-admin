@@ -6,7 +6,7 @@ import { bracketMatching, indentOnInput, syntaxHighlighting } from "@codemirror/
 import { lintKeymap } from "@codemirror/lint"
 import { highlightSelectionMatches } from "@codemirror/search"
 import { PromQLExtension, newCompleteStrategy } from "@prometheus-io/codemirror-promql"
-import {AlignLeft, Copy, Ellipsis, FolderTree, LoaderCircle, Play, Terminal, Trash2} from "lucide-react"
+import { AlignLeft, Copy, Ellipsis, FolderTree, LoaderCircle, Play, Terminal, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "../ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu"
