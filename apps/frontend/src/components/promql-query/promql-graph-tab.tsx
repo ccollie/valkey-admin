@@ -60,7 +60,7 @@ interface PromqlGraphProps {
   onChangeLegend: (changes: Partial<GraphLegendSettings>) => void
 }
 
-function PromqlGraph({ data, query, displayMode, legend, onChangeLegend }: PromqlGraphProps) {
+function  PromqlGraph({ data, query, displayMode, legend, onChangeLegend }: PromqlGraphProps) {
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   const seriesByKey = useMemo(() => new Map(data.series.map((s) => [s.key, s])), [data.series])
   const formatTick = axisTimeFormatter(query.end - query.start)

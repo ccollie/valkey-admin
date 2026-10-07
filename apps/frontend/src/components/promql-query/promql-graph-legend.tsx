@@ -223,6 +223,8 @@ function LegendTable({ series, hidden, settings, omitLabels, onClickSeries }: Le
             <th className={cn(headerClass, "w-0 pr-0")}><span className="sr-only">Color</span></th>
             {columns.map((name) => <th className={headerClass} key={name}>{name}</th>)}
             {stats.map((stat) => <th className={cn(headerClass, "text-right")} key={stat}>{stat}</th>)}
+            {/* Takes the spare width, so the other columns fit their content and rows still span the legend. */}
+            <th aria-hidden className={cn(headerClass, "w-full p-0")} />
           </tr>
         </thead>
         <tbody>
@@ -235,11 +237,16 @@ function LegendTable({ series, hidden, settings, omitLabels, onClickSeries }: Le
             >
               <td className="w-0 py-1 pr-0 pl-2 leading-none"><Marker color={s.color} /></td>
               {columns.map((name) => (
-                <td className="max-w-64 truncate px-2 py-1 font-mono" key={name} title={s.labels[name]}>{s.labels[name] ?? ""}</td>
+                <td className="px-2 py-1 font-mono" key={name} title={s.labels[name]}>
+                  <span className="block max-w-64 truncate">{s.labels[name] ?? ""}</span>
+                </td>
               ))}
               {stats.map((stat) => (
-                <td className="px-2 py-1 text-right font-mono tabular-nums" key={stat}>{formatStat(s.stats[stat], s.stats)}</td>
+                <td className="px-2 py-1 text-right font-mono whitespace-nowrap tabular-nums" key={stat}>
+                  {formatStat(s.stats[stat], s.stats)}
+                </td>
               ))}
+              <td aria-hidden className="w-full p-0" />
             </tr>
           ))}
         </tbody>
