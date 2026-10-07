@@ -6,7 +6,7 @@ import { bracketMatching, indentOnInput, syntaxHighlighting } from "@codemirror/
 import { lintKeymap } from "@codemirror/lint"
 import { highlightSelectionMatches } from "@codemirror/search"
 import { PromQLExtension, newCompleteStrategy } from "@prometheus-io/codemirror-promql"
-import { AlignLeft, Copy, Ellipsis, ListTree, LoaderCircle, Play, Terminal, Trash2 } from "lucide-react"
+import {AlignLeft, Copy, Ellipsis, FolderTree, LoaderCircle, Play, Terminal, Trash2} from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "../ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu"
@@ -126,7 +126,7 @@ export function PromqlExpressionInput({
     [promqlExtension],
   )
 
-  // The expression's own actions sit inside the field, at the top so they stay put as it wraps.
+  // The expression's own actions sit inside the field, at the top, so they stay put as it wraps.
   const fieldAction = "size-7 text-muted-foreground hover:text-primary [&_svg]:size-3.5"
 
   return (
@@ -173,7 +173,7 @@ export function PromqlExpressionInput({
         title={treeShown ? "Hide tree view" : "Show tree view"}
         variant="ghost"
       >
-        <ListTree size={16} />
+        <FolderTree size={16} />
       </Button>
       <Button className="shrink-0" onClick={() => executeQuery(expr)}>
         {pending ? <LoaderCircle className="animate-spin" size={15} /> : <Play size={15} />}
