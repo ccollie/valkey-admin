@@ -1,9 +1,11 @@
 import { useState } from "react"
-import { ChevronDown, ChevronRight, Copy, Ellipsis, Eye, EyeOff, LoaderCircle, Play, Trash2 } from "lucide-react"
-import { validateMrangeCommand, type MrangeRange } from "@common/src/timeseries-mrange"
+import { ChevronDown, ChevronRight, ClipboardCopy, Copy, Ellipsis, Eye, EyeOff, LoaderCircle, Play, Trash2 } from "lucide-react"
+import { buildMrangeArgs, resolveRange, validateMrangeCommand, type MrangeRange } from "@common/src/timeseries-mrange"
+import { formatCommandLine } from "@common/src/command-restrictions"
 import { Button } from "../ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu"
 import { SeriesFilterInput } from "../series-filter/series-filter-input"
+import { copyToClipboard } from "../timeseries-chart/copy-matcher"
 import { MrangeQueryFields } from "./mrange-query-fields"
 import { MrangeSeriesTable } from "./mrange-series-table"
 import { countSeries, describeQuery, toMrangeCommand } from "./mrange-chart-data"
@@ -65,6 +67,15 @@ export function MrangeQueryRow({
   const firstSelector = query.filter.trim().split("\n")[0] || "no filter"
   const iconButton = "size-8 text-muted-foreground hover:text-primary"
 
+  // The command Run would send now, on one line for Send Command: line breaks inside a selector
+  // are only whitespace to the server.
+  const copyCommand = () => {
+    const command = toMrangeCommand(query)
+    const filters = command.filters.map((f) => f.replace(/\s*\n\s*/g, " "))
+    const args = buildMrangeArgs({ ...command, filters }, resolveRange(range, Date.now()), { cluster })
+    copyToClipboard(formatCommandLine(args), "TS.MRANGE command")
+  }
+
   return (
     <section
       aria-label={`Query ${query.ref}`}
@@ -95,6 +106,17 @@ export function MrangeQueryRow({
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={query.filter}>
           {firstSelector} · {describeQuery(query)}
         </span>
+        <Button
+          aria-label={`Copy query ${query.ref} as a TS.MRANGE command`}
+          className={iconButton}
+          disabled={invalid}
+          onClick={copyCommand}
+          size="icon"
+          title="Copy as a TS.MRANGE command for Send Command"
+          variant="ghost"
+        >
+          <ClipboardCopy size={16} />
+        </Button>
         <Button aria-label={`Run query ${query.ref}`} disabled={invalid} onClick={onRun} size="sm" title="Run (Mod-Enter in the filter)">
           {run?.status === "pending" ? <LoaderCircle className="animate-spin" size={14} /> : <Play size={14} />}
           Run

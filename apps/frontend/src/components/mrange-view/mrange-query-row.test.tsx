@@ -49,6 +49,7 @@ describe("MrangeQueryRow", () => {
   it("disables Run and explains what is missing", () => {
     renderRow(query({ aggregation: { aggregator: "avg", condition: null, bucket: "" } }))
     expect(screen.getByRole("button", { name: "Run query A" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Copy query A as a TS.MRANGE command" })).toBeDisabled()
     expect(screen.getByRole("alert")).toHaveTextContent("Enter a bucket such as 1m, 30s, or 60000")
   })
 
@@ -88,6 +89,16 @@ describe("MrangeQueryRow", () => {
     const swatch = (name: string) => screen.getByText(name).closest("tr")?.querySelector<HTMLElement>("[data-slot=series-color]")
     expect(swatch("cpu:1")?.style.backgroundColor).toBe("red")
     expect(swatch("cpu:2")).toHaveAttribute("title", "Not on the chart")
+  })
+
+  it("copies the query as one TS.MRANGE command line for Send Command", async () => {
+    const props = renderProps(query({ filter: "region=us\n{env=\"prod\",\n  zone=\"a\"}" }))
+    render(<MrangeQueryRow {...props} range={{ kind: "all" }} />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole("button", { name: "Copy query A as a TS.MRANGE command" }))
+    await expect(navigator.clipboard.readText()).resolves.toBe(
+      "TS.MRANGE - + WITHLABELS FILTER region=us \"{env=\\\"prod\\\", zone=\\\"a\\\"}\"",
+    )
   })
 
   it("hides the body when collapsed and toggles visibility on the chart", async () => {

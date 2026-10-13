@@ -54,6 +54,14 @@ export const parseCommandArgs = (command: string): string[] => {
   return args
 }
 
+// One argument as parseCommandArgs reads it back: bare when it can be, double-quoted otherwise.
+// An unquoted token ends at whitespace or a quote, and a backslash escapes inside quotes.
+const formatCommandArg = (arg: string): string =>
+  arg !== "" && !/[\s"'\\]/.test(arg) ? arg : `"${arg.replace(/[\\"]/g, "\\$&")}"`
+
+// A command line that parseCommandArgs (and so Send Command) parses back into exactly these arguments.
+export const formatCommandLine = (args: string[]): string => args.map(formatCommandArg).join(" ")
+
 // Block server-destructive commands and changes to the shared connection's state.
 export const BLOCKED_COMMANDS: CommandRestriction[] = [
   { pattern: ["SELECT"], reason: "SELECT changes the selected database on the shared connection." },

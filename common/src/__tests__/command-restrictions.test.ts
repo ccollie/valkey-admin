@@ -1,6 +1,6 @@
 import { describe, it } from "node:test"
 import assert from "node:assert"
-import { findBlockedCommand, findConfirmCommand, parseCommandArgs } from "../command-restrictions"
+import { findBlockedCommand, findConfirmCommand, formatCommandLine, parseCommandArgs } from "../command-restrictions"
 
 describe("command restrictions", () => {
   describe("findBlockedCommand", () => {
@@ -87,5 +87,24 @@ describe("command restrictions", () => {
     it("does not confirm normal commands", () => {
       assert.strictEqual(findConfirmCommand(parseCommandArgs("GET mykey")), undefined)
     })
+  })
+})
+
+describe("formatCommandLine", () => {
+  it("leaves plain arguments bare", () => {
+    assert.strictEqual(
+      formatCommandLine(["TS.MRANGE", "-", "+", "WITHLABELS", "FILTER", "region=us-east-1", "countif>5"]),
+      "TS.MRANGE - + WITHLABELS FILTER region=us-east-1 countif>5",
+    )
+  })
+
+  it("quotes arguments the Send Command parser would split or unescape", () => {
+    assert.strictEqual(formatCommandLine(["FILTER", "{env=\"prod\"}"]), "FILTER \"{env=\\\"prod\\\"}\"")
+    assert.strictEqual(formatCommandLine(["a b", "", "it's"]), "\"a b\" \"\" \"it's\"")
+  })
+
+  it("round-trips through parseCommandArgs", () => {
+    const args = ["TS.MRANGE", "1000", "2000", "FILTER", "{city=~\"NY.*\", a='x'}", "back\\slash", "", "two words", "x=\"\""]
+    assert.deepStrictEqual(parseCommandArgs(formatCommandLine(args)), args)
   })
 })
