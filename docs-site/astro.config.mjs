@@ -76,6 +76,7 @@ export default defineConfig({
 						{ label: 'License', slug: 'reference/license' },
 						{ label: 'Troubleshooting', slug: 'reference/troubleshooting' },
 						{ label: 'Limitations', slug: 'reference/limitations' },
+						{ label: 'Series Selectors', slug: 'reference/series-selectors' },
 						{ label: 'Security', slug: 'reference/security' },
 					],
 				},
