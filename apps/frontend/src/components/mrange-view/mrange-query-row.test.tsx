@@ -77,7 +77,7 @@ describe("MrangeQueryRow", () => {
     const { user, onIsolate } = renderRow(q, fulfilled(q))
     await user.click(screen.getByRole("button", { name: "Show series" }))
     await user.click(screen.getByText("cpu:2"))
-    expect(onIsolate).toHaveBeenCalledWith("A:1")
+    expect(onIsolate).toHaveBeenCalledWith("A:cpu:2")
   })
 
   it("hides the body when collapsed and toggles visibility on the chart", async () => {

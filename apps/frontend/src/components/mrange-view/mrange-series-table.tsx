@@ -14,7 +14,7 @@ const formatLabels = (labels: Record<string, string>) =>
   Object.entries(labels).map(([k, v]) => `${k}=${v}`).join(", ")
 
 interface MrangeSeriesTableProps {
-  // The query's letter; series keys on the chart are "<ref>:<index>".
+  // The query's letter; series keys on the chart are "<ref>:<series name>".
   queryRef: string
   series: MrangeSeries[]
   onIsolate: (key: string) => void
@@ -40,7 +40,7 @@ export function MrangeSeriesTable({ queryRef, series, onIsolate }: MrangeSeriesT
               <tr
                 className="cursor-pointer hover:bg-muted"
                 key={`${s.name}-${idx}`}
-                onClick={() => onIsolate(`${queryRef}:${idx}`)}
+                onClick={() => onIsolate(`${queryRef}:${s.name}`)}
                 title="Click to show only this series on the chart"
               >
                 <td className="px-2 py-1 font-mono whitespace-nowrap">{s.name}</td>

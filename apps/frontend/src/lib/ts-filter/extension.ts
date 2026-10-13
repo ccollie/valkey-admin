@@ -30,10 +30,23 @@ export function seriesFilter({ multiline = false, names, lint = true }: SeriesFi
 }
 
 // The FILTER arguments a filter's text stands for: the whole text as one argument, or with
-// `multiline` one per selector.
+// `multiline` one per selector. Text between selectors that does not parse is sent as it is, so
+// the server rejects it rather than the query quietly running with fewer filters.
 export function filterTextArgs(doc: string, multiline = false): string[] {
   if (!multiline) return doc.trim() ? [doc.trim()] : []
-  return selectorsOf(filterParserFor(true).parse(doc)).map((node) => doc.slice(node.from, node.to))
+  const args: string[] = []
+  let pos = 0
+  const keepUnparsed = (to: number) => {
+    const text = doc.slice(pos, to).trim()
+    if (text) args.push(text)
+  }
+  for (const node of selectorsOf(filterParserFor(true).parse(doc))) {
+    keepUnparsed(node.from)
+    args.push(doc.slice(node.from, node.to))
+    pos = node.to
+  }
+  keepUnparsed(doc.length)
+  return args
 }
 
 export const filterArgs = (state: EditorState, multiline = false): string[] => filterTextArgs(state.doc.toString(), multiline)

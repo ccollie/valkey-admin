@@ -174,6 +174,7 @@ describe("validateMrangeCommand", () => {
 
   it("checks the advanced fields", () => {
     const errors = validateMrangeCommand(command({
+      aggregation: { aggregator: "avg", condition: null, bucket: "1m" },
       advanced: advanced({
         filterByValue: { min: "5", max: "1" },
         filterByTs: "1,two",
@@ -189,10 +190,16 @@ describe("validateMrangeCommand", () => {
     assert.ok(validateMrangeCommand(command({ advanced: advanced({ filterByTs }) }), relative).filterByTs)
   })
 
+  it("ignores align without an aggregation, as the command leaves it out", () => {
+    assert.deepStrictEqual(validateMrangeCommand(command({ advanced: advanced({ align: "start" }) }), { kind: "all" }), {})
+    assert.deepStrictEqual(validateMrangeCommand(command({ advanced: advanced({ align: "foo" }) }), relative), {})
+  })
+
   it("rejects align start or end with all data, which has no fixed ends", () => {
-    const errors = validateMrangeCommand(command({ advanced: advanced({ align: "start" }) }), { kind: "all" })
+    const avg = { aggregator: "avg" as const, condition: null, bucket: "1m" }
+    const errors = validateMrangeCommand(command({ aggregation: avg, advanced: advanced({ align: "start" }) }), { kind: "all" })
     assert.match(errors.align ?? "", /fixed start time/)
-    assert.deepStrictEqual(validateMrangeCommand(command({ advanced: advanced({ align: "1h" }) }), { kind: "all" }), {})
+    assert.deepStrictEqual(validateMrangeCommand(command({ aggregation: avg, advanced: advanced({ align: "1h" }) }), { kind: "all" }), {})
   })
 })
 

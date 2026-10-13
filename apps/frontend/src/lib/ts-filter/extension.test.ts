@@ -26,6 +26,11 @@ describe("filterTextArgs", () => {
 })
 
 describe("seriesFilter", () => {
+  it("keeps text it cannot parse as its own argument, so the server reports it", () => {
+    expect(filterTextArgs("!!!\nregion=us", true)).toEqual(["!!!", "region=us"])
+    expect(filterTextArgs("region=us\n  ## \n", true)).toEqual(["region=us", "##"])
+  })
+
   it("parses newlines as whitespace in a single-selector editor and as separators when multiline", () => {
     const selectors = (state: EditorState) => syntaxTree(state).topNode.getChildren("Selector").length
     expect(selectors(stateOf("cpu{} or\nmem{}"))).toBe(1)
