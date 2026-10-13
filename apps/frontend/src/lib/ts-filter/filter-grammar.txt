@@ -1,0 +1,171 @@
+# Basic equality
+
+region=us-east-1
+
+==>
+
+FilterList(Selector(Alternative(BasicMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(Identifier)))))
+
+# Basic inequality with a value list
+
+region!=(us-east-1, "us west")
+
+==>
+
+FilterList(Selector(Alternative(BasicMatcher(LabelName(Identifier),MatchOp(Neq),MatchValue(ValueList("(",Identifier,",",String,")"))))))
+
+# Basic matcher without a value
+
+region=
+
+==>
+
+FilterList(Selector(Alternative(BasicMatcher(LabelName(Identifier),MatchOp(Eq)))))
+
+# Basic matchers joined by or
+
+a=1 OR b=2
+
+==>
+
+FilterList(Selector(Alternative(BasicMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(Number))),Or,Alternative(BasicMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(Number)))))
+
+# Metric name only
+
+temperature
+
+==>
+
+FilterList(Selector(Alternative(SeriesSelector(MetricName(Identifier)))))
+
+# Quoted metric name
+
+"my.metric"{a="b"}
+
+==>
+
+FilterList(Selector(Alternative(SeriesSelector(MetricName(String),LabelMatchers("{",MatcherGroup(LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(String))),"}")))))
+
+# Metric name with label matchers
+
+temperature{city="NYC",sensor!='outdoor', zone=`a`}
+
+==>
+
+FilterList(Selector(Alternative(SeriesSelector(MetricName(Identifier),LabelMatchers("{",MatcherGroup(LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(String)),",",LabelMatcher(LabelName(Identifier),MatchOp(Neq),MatchValue(String)),",",LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(String))),"}")))))
+
+# Label matchers only
+
+{city=~"NY.*", type!~"x"}
+
+==>
+
+FilterList(Selector(Alternative(SeriesSelector(LabelMatchers("{",MatcherGroup(LabelMatcher(LabelName(Identifier),MatchOp(EqRegex),MatchValue(String)),",",LabelMatcher(LabelName(Identifier),MatchOp(NeqRegex),MatchValue(String))),"}")))))
+
+# Empty braces
+
+metric_name{}
+
+==>
+
+FilterList(Selector(Alternative(SeriesSelector(MetricName(Identifier),LabelMatchers("{","}")))))
+
+# Value lists in braces
+
+{service=(api,worker), env!=dev}
+
+==>
+
+FilterList(Selector(Alternative(SeriesSelector(LabelMatchers("{",MatcherGroup(LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(ValueList("(",Identifier,",",Identifier,")"))),",",LabelMatcher(LabelName(Identifier),MatchOp(Neq),MatchValue(Identifier))),"}")))))
+
+# Metric name shorthand inside braces
+
+{"my.metric", a="b"}
+
+==>
+
+FilterList(Selector(Alternative(SeriesSelector(LabelMatchers("{",MatcherGroup(LabelMatcher(LabelName(String)),",",LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(String))),"}")))))
+
+# Or inside braces
+
+http_requests{status="400" or method="POST"}
+
+==>
+
+FilterList(Selector(Alternative(SeriesSelector(MetricName(Identifier),LabelMatchers("{",MatcherGroup(LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(String))),Or,MatcherGroup(LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(String))),"}")))))
+
+# Or between selectors
+
+cpu{} or {__name__="mem"}
+
+==>
+
+FilterList(Selector(Alternative(SeriesSelector(MetricName(Identifier),LabelMatchers("{","}"))),Or,Alternative(SeriesSelector(LabelMatchers("{",MatcherGroup(LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(String))),"}")))))
+
+# Identifiers with dots, colons and dashes
+
+node.cpu:rate-5m{host=web-1}
+
+==>
+
+FilterList(Selector(Alternative(SeriesSelector(MetricName(Identifier),LabelMatchers("{",MatcherGroup(LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(Identifier))),"}")))))
+
+# Numbers
+
+{a=-1.5e3, b=0x1F, c=1_000}
+
+==>
+
+FilterList(Selector(Alternative(SeriesSelector(LabelMatchers("{",MatcherGroup(LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(Number)),",",LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(Number)),",",LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(Number))),"}")))))
+
+# One selector per line
+
+region=
+foo{a="b",
+  c="d"}
+
+{e="f"}
+
+==>
+
+FilterList(Selector(Alternative(BasicMatcher(LabelName(Identifier),MatchOp(Eq)))),Selector(Alternative(SeriesSelector(MetricName(Identifier),LabelMatchers("{",MatcherGroup(LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(String)),",",LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(String))),"}")))),Selector(Alternative(SeriesSelector(LabelMatchers("{",MatcherGroup(LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(String))),"}")))))
+
+# Two selectors on one line
+
+a=1 b=2
+
+==>
+
+FilterList(Selector(Alternative(BasicMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(Number))),⚠,Alternative(BasicMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(Number)))))
+
+# Trailing comma
+
+{a="b",}
+
+==>
+
+FilterList(Selector(Alternative(SeriesSelector(LabelMatchers("{",MatcherGroup(LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(String)),",",⚠),"}")))))
+
+# Missing value in braces
+
+{a=}
+
+==>
+
+FilterList(Selector(Alternative(SeriesSelector(LabelMatchers("{",MatcherGroup(LabelMatcher(LabelName(Identifier),MatchOp(Eq),⚠)),"}")))))
+
+# Unclosed braces
+
+foo{a="b"
+
+==>
+
+FilterList(Selector(Alternative(SeriesSelector(MetricName(Identifier),LabelMatchers("{",MatcherGroup(LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(String))),⚠)))))
+
+# Unterminated string
+
+{a="x}
+
+==>
+
+FilterList(Selector(Alternative(SeriesSelector(LabelMatchers("{",MatcherGroup(LabelMatcher(LabelName(Identifier),MatchOp(Eq),⚠,MatchValue(Identifier))),"}")))))
