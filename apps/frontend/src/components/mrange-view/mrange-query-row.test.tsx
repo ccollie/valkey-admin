@@ -36,6 +36,7 @@ const renderProps = (q: MrangeQuery, run?: MrangeRun) => ({
   onRemove: vi.fn(),
   onIsolate: vi.fn(),
   lookupNames: async () => [],
+  colors: new Map([["A:cpu:1", "red"]]),
 })
 
 const renderRow = (q: MrangeQuery, run?: MrangeRun) => {
@@ -78,6 +79,15 @@ describe("MrangeQueryRow", () => {
     await user.click(screen.getByRole("button", { name: "Show series" }))
     await user.click(screen.getByText("cpu:2"))
     expect(onIsolate).toHaveBeenCalledWith("A:cpu:2")
+  })
+
+  it("marks each series with its chart color, or as not on the chart", async () => {
+    const q = query()
+    const { user } = renderRow(q, fulfilled(q))
+    await user.click(screen.getByRole("button", { name: "Show series" }))
+    const swatch = (name: string) => screen.getByText(name).closest("tr")?.querySelector<HTMLElement>("[data-slot=series-color]")
+    expect(swatch("cpu:1")?.style.backgroundColor).toBe("red")
+    expect(swatch("cpu:2")).toHaveAttribute("title", "Not on the chart")
   })
 
   it("hides the body when collapsed and toggles visibility on the chart", async () => {
