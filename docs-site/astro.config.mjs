@@ -41,6 +41,7 @@ export default defineConfig({
 						{ label: 'TimeSeries', slug: 'features/timeseries' },
 						{ label: 'Cardinality Explorer', slug: 'features/cardinality-explorer' },
 						{ label: 'PromQL Query', slug: 'features/promql-query' },
+						{ label: 'MRANGE', slug: 'features/mrange' },
 					],
 				},
 				{
