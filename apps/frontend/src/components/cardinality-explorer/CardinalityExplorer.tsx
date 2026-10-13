@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useSelector } from "react-redux"
 import { useParams } from "react-router"
 import { ChartBarDecreasing, Lightbulb, RefreshCcw } from "lucide-react"
@@ -15,6 +15,7 @@ import { CardinalityQueryForm } from "./cardinality-query-form"
 import { CardinalityTotals } from "./cardinality-totals"
 import { CardinalityTips } from "./cardinality-tips"
 import { CardinalitySection } from "./cardinality-section"
+import type { PromqlNameLookup } from "@common/src/timeseries-promql"
 import { useAppDispatch } from "@/hooks/hooks"
 import {
   cardinalityRequested,
@@ -25,6 +26,7 @@ import {
   selectCardinalityStatus,
   selectCardinalityTotals
 } from "@/state/valkey-features/cardinality/cardinalitySlice"
+import { requestPromqlNames } from "@/state/valkey-features/promql/promqlRequests"
 import { cn } from "@/lib/utils"
 
 export const CardinalityExplorer = () => {
@@ -41,6 +43,12 @@ export const CardinalityExplorer = () => {
   const pending = status === PENDING
 
   const run = (next: CardinalityQuery) => dispatch(cardinalityRequested({ connectionId, query: next }))
+
+  // Completion for the selector editor, answered by TS.METRICNAMES / TS.LABELNAMES / TS.LABELVALUES.
+  const lookupNames = useCallback(
+    (lookup: PromqlNameLookup) => requestPromqlNames(dispatch, connectionId, lookup),
+    [dispatch, connectionId],
+  )
 
   // Loaded on the first visit; later visits keep the last result until it is refreshed.
   useEffect(() => {
@@ -108,7 +116,7 @@ export const CardinalityExplorer = () => {
         title="Cardinality Explorer"
       />
       {/* Remounts with the new query when it changes outside the form (drill-down, reset). */}
-      <CardinalityQueryForm key={JSON.stringify(query)} onRun={run} pending={pending} query={query} />
+      <CardinalityQueryForm key={JSON.stringify(query)} lookupNames={lookupNames} onRun={run} pending={pending} query={query} />
       <div className="flex items-center justify-between gap-3">
         <Typography variant="bodyXs">
           {pending
