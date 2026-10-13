@@ -98,6 +98,11 @@ export const VALKEY = {
     namesFulfilled: "namesFulfilled",
     namesFailed: "namesFailed",
   }),
+  MRANGE: makeNamespace("mrange", {
+    queryRequested: "queryRequested",
+    queryFulfilled: "queryFulfilled",
+    queryFailed: "queryFailed",
+  }),
   TIMESERIES_DASHBOARD: makeNamespace("timeSeriesDashboard", {
     statsRequested: "statsRequested",
     statsFulfilled: "statsFulfilled",
