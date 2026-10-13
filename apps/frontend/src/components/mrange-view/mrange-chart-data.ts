@@ -1,0 +1,63 @@
+import { aggregatorToken, type MrangeCommand } from "@common/src/timeseries-mrange"
+import { seriesColor, seriesStats, type GraphSeries } from "../timeseries-chart/chart-data"
+import { applyLegendFormat } from "../timeseries-chart/legend-data"
+import type { MrangeQuery, MrangeRun } from "@/state/valkey-features/mrange/mrangeSlice"
+import { filterTextArgs } from "@/lib/ts-filter"
+
+// Beyond this many lines the shared chart is unreadable and slow; the rest are held back with a notice.
+export const MAX_CHART_SERIES = 200
+
+// A query's command: its filter split into one FILTER argument per line.
+export const toMrangeCommand = (query: MrangeQuery): MrangeCommand => ({
+  filters: filterTextArgs(query.filter, true),
+  aggregation: query.aggregation,
+  empty: query.empty,
+  groupBy: query.groupBy,
+  advanced: query.advanced,
+})
+
+// "avg 1m · by host", or "raw" without aggregation or grouping.
+export function describeQuery(query: MrangeQuery): string {
+  const parts: string[] = []
+  const { aggregation, groupBy } = query
+  parts.push(aggregation ? `${aggregatorToken(aggregation.aggregator, aggregation.condition)} ${aggregation.bucket.trim()}` : "raw")
+  if (groupBy) parts.push(`by ${groupBy.label.trim()} (${aggregatorToken(groupBy.reducer, groupBy.condition)})`)
+  return parts.join(" · ")
+}
+
+// "12 series", or "100 of 340 series" when the server sent only some.
+export const countSeries = (run: Pick<MrangeRun, "series" | "totalSeries">): string =>
+  run.series.length === run.totalSeries
+    ? `${run.totalSeries.toLocaleString()} series`
+    : `${run.series.length.toLocaleString()} of ${run.totalSeries.toLocaleString()} series`
+
+export interface MrangeChart {
+  series: GraphSeries[]
+  // Series the queries returned to the page, drawn or not.
+  totalSeries: number
+}
+
+// Every enabled query's latest series on one chart, in row order. Series are keyed by query
+// ("A:0"), grouped by query in the legend, and named by the query's template when it has one.
+export function buildMrangeChart(queries: MrangeQuery[], runs: Record<string, MrangeRun>, maxSeries = MAX_CHART_SERIES): MrangeChart {
+  const all: GraphSeries[] = []
+  for (const query of queries) {
+    const run = runs[query.id]
+    if (!query.enabled || !run || run.series.length === 0) continue
+    const group = `${query.ref} · ${describeQuery(query)} · ${countSeries(run)}`
+    run.series.forEach((s, idx) => {
+      const templated = query.legend ? applyLegendFormat(s.labels, query.legend) : ""
+      all.push({
+        key: `${query.ref}:${idx}`,
+        name: templated || `${query.ref}: ${s.name}`,
+        labels: s.labels,
+        color: seriesColor(all.length),
+        stats: seriesStats(s.samples.map(([, v]) => v ?? NaN)),
+        points: s.samples.map(([t, v]) => ({ t, v })),
+        group,
+        legendName: templated || undefined,
+      })
+    })
+  }
+  return { series: all.slice(0, maxSeries), totalSeries: all.length }
+}
