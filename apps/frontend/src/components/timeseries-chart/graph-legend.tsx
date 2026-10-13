@@ -17,9 +17,9 @@ import {
   groupLegendSeries,
   labelNames,
   type LegendGroup
-} from "./promql-legend-data"
-import type { GraphSeries } from "./promql-graph-data"
-import type { GraphLegendSettings } from "@/state/valkey-features/promql/promqlSlice"
+} from "./legend-data"
+import type { GraphSeries } from "./chart-data"
+import type { GraphLegendSettings } from "./legend-settings"
 import { cn } from "@/lib/utils"
 
 type OnClickSeries = (key: string, toggleOnly: boolean) => void
@@ -143,6 +143,7 @@ interface SeriesLabelProps {
 
 function SeriesLabel({ series, format, omitLabels }: SeriesLabelProps) {
   if (format) return <>{applyLegendFormat(series.labels, format) || series.name}</>
+  if (series.legendName) return <>{series.legendName}</>
 
   const fields = Object.entries(series.labels).filter(([name]) => name !== "__name__" && !omitLabels.includes(name))
   return (
@@ -316,8 +317,6 @@ function LegendGroupSection({ group, groupBy, hidden, settings, onClickSeries }:
 
 interface GraphLegendProps {
   series: GraphSeries[]
-  // The panel's expression, which names the group when not grouping by a label.
-  expr: string
   hidden: ReadonlySet<string>
   settings: GraphLegendSettings
   onChangeSettings: (changes: Partial<GraphLegendSettings>) => void
@@ -325,8 +324,8 @@ interface GraphLegendProps {
   onShowAll: () => void
 }
 
-export function GraphLegend({ series, expr, hidden, settings, onChangeSettings, onClickSeries, onShowAll }: GraphLegendProps) {
-  const groups = groupLegendSeries(series, settings.groupBy, expr)
+export function GraphLegend({ series, hidden, settings, onChangeSettings, onClickSeries, onShowAll }: GraphLegendProps) {
+  const groups = groupLegendSeries(series, settings.groupBy)
   // Keeps a label chosen for an earlier result selectable even when this result lacks it.
   const groupByOptions = [...new Set([...labelNames(series), settings.groupBy].filter(Boolean))]
 
