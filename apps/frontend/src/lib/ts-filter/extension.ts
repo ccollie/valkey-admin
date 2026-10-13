@@ -1,7 +1,7 @@
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language"
 import { linter } from "@codemirror/lint"
 import { filterCompletionSource, type FilterNameSource } from "./complete"
-import { seriesFilterLanguage } from "./language"
+import { filterParserFor, seriesFilterLanguage } from "./language"
 import { lintFilter } from "./lint"
 import { selectorsOf } from "./syntax"
 import type { EditorState, Extension } from "@codemirror/state"
@@ -29,10 +29,11 @@ export function seriesFilter({ multiline = false, names, lint = true }: SeriesFi
   return extensions
 }
 
-// The FILTER arguments an editor's text stands for: the whole text as one argument, or with
+// The FILTER arguments a filter's text stands for: the whole text as one argument, or with
 // `multiline` one per selector.
-export function filterArgs(state: EditorState, multiline = false): string[] {
-  const doc = state.doc.toString()
+export function filterTextArgs(doc: string, multiline = false): string[] {
   if (!multiline) return doc.trim() ? [doc.trim()] : []
-  return selectorsOf(treeOf(state)).map((node) => doc.slice(node.from, node.to))
+  return selectorsOf(filterParserFor(true).parse(doc)).map((node) => doc.slice(node.from, node.to))
 }
+
+export const filterArgs = (state: EditorState, multiline = false): string[] => filterTextArgs(state.doc.toString(), multiline)

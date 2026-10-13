@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { EditorState } from "@codemirror/state"
 import { syntaxTree } from "@codemirror/language"
-import { seriesFilter, filterArgs } from "./extension"
+import { seriesFilter, filterArgs, filterTextArgs } from "./extension"
 
 const stateOf = (doc: string, multiline = false) => EditorState.create({ doc, extensions: seriesFilter({ multiline }) })
 
@@ -14,6 +14,14 @@ describe("filterArgs", () => {
   it("sends each selector of a multiline editor as its own argument", () => {
     const doc = "\nregion=us-east-1\n\nfoo{a=\"b\",\n  c=\"d\"}\n"
     expect(filterArgs(stateOf(doc, true), true)).toEqual(["region=us-east-1", "foo{a=\"b\",\n  c=\"d\"}"])
+  })
+})
+
+describe("filterTextArgs", () => {
+  it("splits filter text into FILTER arguments without an editor", () => {
+    expect(filterTextArgs("region=us\n\nfoo{a=\"b\",\n c=\"d\"}\n", true)).toEqual(["region=us", "foo{a=\"b\",\n c=\"d\"}"])
+    expect(filterTextArgs("  cpu{} or\nmem{} ")).toEqual(["cpu{} or\nmem{}"])
+    expect(filterTextArgs("\n", true)).toEqual([])
   })
 })
 
