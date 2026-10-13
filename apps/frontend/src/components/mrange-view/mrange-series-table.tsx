@@ -17,10 +17,25 @@ interface MrangeSeriesTableProps {
   // The query's letter; series keys on the chart are "<ref>:<series name>".
   queryRef: string
   series: MrangeSeries[]
+  // The color of each series drawn on the chart, by key; series left off it have none.
+  colors: ReadonlyMap<string, string>
   onIsolate: (key: string) => void
 }
 
-export function MrangeSeriesTable({ queryRef, series, onIsolate }: MrangeSeriesTableProps) {
+// The series' line color, as in the chart legend; hollow when the series is not on the chart.
+function Swatch({ color }: { color: string | undefined }) {
+  return (
+    <span
+      aria-hidden={color !== undefined}
+      className="mr-2 inline-block size-3 shrink-0 rounded-xs border align-middle"
+      data-slot="series-color"
+      style={color ? { backgroundColor: color, borderColor: color } : { borderColor: "var(--muted-foreground)" }}
+      title={color ? undefined : "Not on the chart"}
+    />
+  )
+}
+
+export function MrangeSeriesTable({ queryRef, series, colors, onIsolate }: MrangeSeriesTableProps) {
   const headerClass = "sticky top-0 bg-background px-2 py-1 text-left font-semibold whitespace-nowrap"
   return (
     <div className="max-h-64 overflow-auto rounded-md border border-border">
@@ -36,14 +51,18 @@ export function MrangeSeriesTable({ queryRef, series, onIsolate }: MrangeSeriesT
         <tbody>
           {series.map((s, idx) => {
             const last = lastValue(s)
+            const key = `${queryRef}:${s.name}`
             return (
               <tr
                 className="cursor-pointer hover:bg-muted"
                 key={`${s.name}-${idx}`}
-                onClick={() => onIsolate(`${queryRef}:${s.name}`)}
+                onClick={() => onIsolate(key)}
                 title="Click to show only this series on the chart"
               >
-                <td className="px-2 py-1 font-mono whitespace-nowrap">{s.name}</td>
+                <td className="px-2 py-1 font-mono whitespace-nowrap">
+                  <Swatch color={colors.get(key)} />
+                  {s.name}
+                </td>
                 <td className="px-2 py-1 font-mono">
                   <span className="block max-w-xl truncate" title={formatLabels(s.labels)}>{formatLabels(s.labels)}</span>
                 </td>

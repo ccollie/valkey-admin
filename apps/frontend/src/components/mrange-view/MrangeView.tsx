@@ -51,6 +51,11 @@ export const MrangeView = () => {
   const queries = entry?.queries
   const runs = entry?.runs
   const chart = useMemo(() => buildMrangeChart(queries ?? [], runs ?? {}), [queries, runs])
+  // Series currently drawn, with their line colors, for each query's series table.
+  const colors = useMemo(
+    () => new Map(chart.series.filter((s) => !hidden.has(s.key)).map((s) => [s.key, s.color])),
+    [chart.series, hidden],
+  )
 
   if (!entry) return null
 
@@ -128,6 +133,7 @@ export const MrangeView = () => {
           entry.queries.map((query) => (
             <MrangeQueryRow
               cluster={clusterId !== undefined}
+              colors={colors}
               key={query.id}
               lookupNames={lookupNames}
               onChange={(changes) => dispatch(queryChanged({ connectionId, queryId: query.id, changes }))}
