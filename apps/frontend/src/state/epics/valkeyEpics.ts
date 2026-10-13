@@ -49,6 +49,7 @@ import {
   selectPromqlSessionHistory,
   subexpressionQueryRequested as promqlSubexpressionQueryRequested
 } from "../valkey-features/promql/promqlSlice.ts"
+import { queryRequested as mrangeQueryRequested } from "../valkey-features/mrange/mrangeSlice.ts"
 import {
   metricsResetFulfilled as tsMetricsResetFulfilled,
   metricsResetRequested as tsMetricsResetRequested,
@@ -640,6 +641,20 @@ export const getPromqlEpic = () =>
       }),
     ),
   ).pipe(ignoreElements())
+
+// Sends what the server needs to run one MRANGE query; the chart's window stays in the store.
+export const getMrangeEpic = () =>
+  action$.pipe(
+    select(mrangeQueryRequested),
+    tap(({ type, payload: { connectionId, queryId, requestId, command, window } }) => {
+      try {
+        getSocket().next({ type, payload: { connectionId, queryId, requestId, command, window: { from: window.from, to: window.to } } })
+      } catch (error) {
+        console.error("[getMrangeEpic] Error sending action:", error)
+      }
+    }),
+    ignoreElements(),
+  )
 
 export const persistPromqlQueriesEpic = (store: Store) =>
   merge(
