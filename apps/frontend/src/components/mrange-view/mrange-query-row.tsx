@@ -22,6 +22,8 @@ interface MrangeQueryRowProps {
   onRemove: () => void
   onIsolate: (key: string) => void
   lookupNames: (lookup: PromqlNameLookup) => Promise<string[]>
+  // The color of each series shown on the chart, by key, for the series table.
+  colors: ReadonlyMap<string, string>
 }
 
 function RunStatus({ query, run }: { query: MrangeQuery; run: MrangeRun | undefined }) {
@@ -55,6 +57,7 @@ export function MrangeQueryRow({
   onRemove,
   onIsolate,
   lookupNames,
+  colors,
 }: MrangeQueryRowProps) {
   const [showSeries, setShowSeries] = useState(false)
   const errors = validateMrangeCommand(toMrangeCommand(query), range)
@@ -141,7 +144,7 @@ export function MrangeQueryRow({
           )}
         </div>
         {showSeries && run?.status === "fulfilled" && (
-          <MrangeSeriesTable onIsolate={onIsolate} queryRef={query.ref} series={run.series} />
+          <MrangeSeriesTable colors={colors} onIsolate={onIsolate} queryRef={query.ref} series={run.series} />
         )}
       </footer>
     </section>
