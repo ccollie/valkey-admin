@@ -1,4 +1,4 @@
-import { quote } from "./strings"
+import { invalidEscape, quote } from "./strings"
 import { errorsOf, nameOf, readMatcher, selectorsOf, textOf, type Matcher } from "./syntax"
 import type { SyntaxNode, Tree } from "@lezer/common"
 import type { Diagnostic } from "@codemirror/lint"
@@ -161,14 +161,19 @@ export function lintFilter(tree: Tree, doc: string, { multiline }: FilterLintOpt
     })
   }
 
-  if (!multiline) {
-    for (const extra of selectors.slice(1)) {
-      out.push(diagnostic(extra, "error", "Only one selector is allowed here; join alternatives with 'or'"))
-    }
-  }
-
   const valid = selectors.filter((s) => !reported.has(s))
   for (const selector of valid) {
+    tree.iterate({
+      from: selector.from,
+      to: selector.to,
+      enter: (node) => {
+        const escape = node.name === "String" ? invalidEscape(textOf(doc, node.node)) : null
+        if (escape) {
+          out.push(diagnostic(node.node, "error", `Unknown escape '${escape}': write '\\${escape}' or use a backtick-quoted raw string`))
+        }
+      },
+    })
+
     const alternatives = selector.getChildren("Alternative")
     alternatives.forEach((alternative, i) => {
       const last = i === alternatives.length - 1

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { filterParser } from "./language"
+import { filterParserFor } from "./language"
 import { lintFilter } from "./lint"
 
 const lint = (doc: string, multiline = false) =>
-  lintFilter(filterParser.parse(doc), doc, { multiline }).map(({ from, to, severity, message }) => ({
+  lintFilter(filterParserFor(multiline).parse(doc), doc, { multiline }).map(({ from, to, severity, message }) => ({
     text: doc.slice(from, to),
     severity,
     message,
@@ -75,11 +75,12 @@ describe("lintFilter", () => {
   })
 
   describe("selectors per editor", () => {
-    it("allows one selector unless multiline", () => {
-      expect(lint("a=1\nb=2")).toEqual([
-        { text: "b=2", severity: "error", message: "Only one selector is allowed here; join alternatives with 'or'" },
-      ])
+    it("reads newlines as whitespace unless multiline, as the server does", () => {
+      expect(lint("cpu{} or\nmem{}")).toEqual([])
+      expect(lint("{a=\"1\"}\nor {b=\"2\"}")).toEqual([])
+      expect(messages("a=1\nb=2")).toEqual(["To AND these filters in one selector, write {a=\"1\", b=\"2\"}; to OR them, join with 'or'"])
       expect(lint("a=1\nb=2", true)).toEqual([])
+      expect(messages("cpu{} or\nmem{}", true)).toEqual(["Expected a selector after 'or'"])
     })
 
     it("keeps newlines inside braces within one selector", () => {
@@ -98,6 +99,17 @@ describe("lintFilter", () => {
 
     it("accepts Rust regex syntax that JavaScript lacks", () => {
       expect(lint("{a=~\"(?i)prod\", b=~\"(?P<x>a)b\"}")).toEqual([])
+    })
+
+    it("rejects escapes the server does not know", () => {
+      expect(lint(String.raw`{host=~"web\.example"}`)).toEqual([
+        {
+          text: String.raw`"web\.example"`,
+          severity: "error",
+          message: String.raw`Unknown escape '\.': write '\\.' or use a backtick-quoted raw string`,
+        },
+      ])
+      expect(lint(String.raw`{a=~"\\d+", b=~` + "`\\d+`}")).toEqual([])
     })
 
     it("warns about patterns that do not compile", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { escapeFor, escapeRegex, isBareValue, isBareWord, nameLiteral, quote, unquote } from "./strings"
+import { escapeFor, escapeRegex, invalidEscape, isBareValue, isBareWord, nameLiteral, quote, unquote } from "./strings"
 
 describe("unquote", () => {
   it("reads each quote style", () => {
@@ -14,6 +14,10 @@ describe("unquote", () => {
     expect(unquote(String.raw`"\x41é\101"`)).toBe("AéA")
   })
 
+  it("reads 8-digit unicode escapes", () => {
+    expect(unquote(String.raw`"\U0001F600"`)).toBe("😀")
+  })
+
   it("keeps backslashes in raw strings", () => {
     expect(unquote("`a\\nb`")).toBe("a\\nb")
   })
@@ -21,6 +25,19 @@ describe("unquote", () => {
   it("tolerates a missing closing quote", () => {
     expect(unquote("\"us-ea")).toBe("us-ea")
     expect(unquote("\"")).toBe("")
+  })
+})
+
+describe("invalidEscape", () => {
+  it("finds escapes the server does not know", () => {
+    expect(invalidEscape(String.raw`"web\.example"`)).toBe(String.raw`\.`)
+    expect(invalidEscape(String.raw`'\d+'`)).toBe(String.raw`\d`)
+    expect(invalidEscape(String.raw`"\x4"`)).toBe(String.raw`\x`)
+  })
+
+  it("accepts the escapes the server knows, and raw strings", () => {
+    const known = [String.raw`"a\\.b"`, String.raw`"\a\b\f\n\r\t\v\"\'"`, String.raw`"\101\x41\u00e9\U0001F600"`, "`\\d+`"]
+    for (const literal of known) expect(invalidEscape(literal)).toBeNull()
   })
 })
 

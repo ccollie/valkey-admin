@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { filterParser } from "./language"
+import { filterParser, filterParserFor } from "./language"
 import { errorsOf, metricOf, readMatcher, selectorsOf } from "./syntax"
 
 const matchersIn = (doc: string) => {
@@ -49,7 +49,7 @@ describe("metricOf", () => {
 describe("selectorsOf and errorsOf", () => {
   it("lists one selector per line and the error nodes", () => {
     const doc = "a=1\nb=2 c=3"
-    const tree = filterParser.parse(doc)
+    const tree = filterParserFor(true).parse(doc)
     expect(selectorsOf(tree).map((n) => doc.slice(n.from, n.to))).toEqual(["a=1", "b=2 c=3"])
     expect(errorsOf(tree).map((n) => n.from)).toEqual([8])
   })

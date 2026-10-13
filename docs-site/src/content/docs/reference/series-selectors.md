@@ -28,6 +28,7 @@ Inside braces, a bare name is shorthand for the metric name: `{"my.metric", env=
 ## Values
 
 - Quote with `"…"`, `'…'` or `` `…` ``. Double and single quotes take backslash escapes, and backticks are raw.
+- Only standard escapes are allowed (`\n`, `\t`, `\\`, `\"`, `\'`, `\xHH`, `\uHHHH`, …), so `"\d+"` or `"web\.example"` is an error. Write `"\\d+"`, or use a raw string: `` `\d+` ``.
 - Unquoted values must be a single word (`[_a-zA-Z][_a-zA-Z0-9:.-]*`) or a number. Quote anything else, such as `"10.0.0.1"`, `"5m"` or `"1.2.3"`.
 - Lists match any member: `env=(prod,staging)`, `{env=("prod","staging")}`.
 - In the label-matcher form, leaving the value off at the end tests presence: `region=` matches series without `region`, and `region!=` matches series that have it.
@@ -49,4 +50,4 @@ Inside braces, a bare name is shorthand for the metric name: `{"my.metric", env=
 
 - **Completion** offers metric names, label names (for the metric being filtered) and label values, fetched from the server. It opens as you type after `{`, `,`, an operator or `(`. Press Ctrl-Space to open it anywhere.
 - **Inline errors** underline what the server would reject, with a fix in the tooltip. Regex checks are a best effort, since the server uses Rust's regex dialect.
-- **Enter** runs the query (it picks the highlighted completion when the list is open), and **Shift+Enter** inserts a line break.
+- **Enter** runs the query (it picks the highlighted completion when the list is open), and **Shift+Enter** inserts a line break, which counts as a space.
