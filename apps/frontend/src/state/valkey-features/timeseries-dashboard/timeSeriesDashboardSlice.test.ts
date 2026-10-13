@@ -4,10 +4,14 @@ import {
   TS_DASHBOARD,
   aggregateTsModuleStats,
   parseTsModuleStats,
-  type TsDashboardSnapshot
+  type TsDashboardSnapshot,
+  type TsMetric
 } from "@common/src/timeseries-dashboard"
 import reducer, {
   computeTsDashboardRates,
+  computeTsMetricRates,
+  metricsResetFailed,
+  metricsResetRequested,
   pollingStarted,
   pollingStopped,
   statsFailed,
@@ -27,7 +31,13 @@ const node = (nodeId: string, { adds = 0, ranges = 0, rejected = 0, series = 1 }
   }),
 })
 
-const snapshot = (takenAt: number, nodes = [node("n1")]): TsDashboardSnapshot => ({ nodes, config: {}, takenAt })
+const snapshot = (takenAt: number, nodes = [node("n1")], metrics: TsMetric[] | null = null): TsDashboardSnapshot => ({
+  cluster: false,
+  nodes,
+  config: {},
+  debug: { metrics, inflight: null, configParams: null, error: null },
+  takenAt,
+})
 const withTotals = (s: TsDashboardSnapshot) => ({ snapshot: s, totals: aggregateTsModuleStats(s.nodes) })
 
 describe("computeTsDashboardRates", () => {
@@ -57,6 +67,37 @@ describe("computeTsDashboardRates", () => {
       withTotals(snapshot(0, [node("n1")])),
       withTotals(snapshot(1000, [node("n2")])),
     )).toBeNull()
+  })
+})
+
+describe("computeTsMetricRates", () => {
+  const metrics = (ops: number, observations: number, queued = 0): TsMetric[] => [
+    { name: "fanout_operations_total", section: "fanout", description: "", kind: "counter", value: ops },
+    { name: "exec_fanout_queued", section: "exec", description: "", kind: "gauge", value: queued },
+    {
+      name: "fanout_duration_seconds",
+      section: "fanout",
+      description: "",
+      kind: "histogram",
+      value: { count: observations, sum: observations * 0.001, buckets: [{ le: 0.001, count: observations }] },
+    },
+  ]
+
+  it("rates counters and histograms but not gauges", () => {
+    const rates = computeTsMetricRates(snapshot(0, undefined, metrics(10, 4)), snapshot(2000, undefined, metrics(30, 10, 3)))
+    expect(rates?.fanout_operations_total).toEqual({ perSec: 10, interval: null })
+    expect(rates?.fanout_duration_seconds.perSec).toBe(3)
+    expect(rates?.fanout_duration_seconds.interval?.buckets).toEqual([{ le: 0.001, count: 6 }])
+    expect(rates).not.toHaveProperty("exec_fanout_queued")
+  })
+
+  it("leaves out metrics that went backwards after STATS RESET", () => {
+    const rates = computeTsMetricRates(snapshot(0, undefined, metrics(10, 4)), snapshot(1000, undefined, metrics(2, 1)))
+    expect(rates).toEqual({})
+  })
+
+  it("has nothing to compare without metrics on both sides", () => {
+    expect(computeTsMetricRates(snapshot(0), snapshot(1000, undefined, metrics(1, 1)))).toBeNull()
   })
 })
 
@@ -102,11 +143,31 @@ describe("timeSeriesDashboardSlice", () => {
   })
 
   it("drops string pool replies for a replaced top-k", () => {
-    let state = reducer({}, stringPoolRequested({ connectionId: "c1", topK: 10 }))
-    state = reducer(state, stringPoolRequested({ connectionId: "c1", topK: 50 }))
+    let state = reducer({}, stringPoolRequested({ connectionId: "c1", topK: 10, target: null }))
+    state = reducer(state, stringPoolRequested({ connectionId: "c1", topK: 50, target: null }))
     const stale = reducer(state, stringPoolFulfilled({ connectionId: "c1", topK: 10, nodes: [] }))
     expect(stale["c1"].stringPool.status).toBe(PENDING)
     const fresh = reducer(state, stringPoolFulfilled({ connectionId: "c1", topK: 50, nodes: [] }))
     expect(fresh["c1"].stringPool.status).toBe(FULFILLED)
+  })
+
+  it("keeps each string pool target's result until the top-k changes", () => {
+    const stats = (key: number) => ({ nodeId: "", stats: { total: { count: key } } }) as never
+    const result = (nodeId: string) => ({ ...(stats(1) as object), nodeId }) as never
+    let state = reducer({}, stringPoolRequested({ connectionId: "c1", topK: 10, target: "cluster" }))
+    state = reducer(state, stringPoolFulfilled({ connectionId: "c1", topK: 10, nodes: [result("cluster")] }))
+    state = reducer(state, stringPoolRequested({ connectionId: "c1", topK: 10, target: "10.0.0.1:6379" }))
+    state = reducer(state, stringPoolFulfilled({ connectionId: "c1", topK: 10, nodes: [result("10.0.0.1:6379")] }))
+    expect(state["c1"].stringPool.nodes.map((n) => n.nodeId)).toEqual(["cluster", "10.0.0.1:6379"])
+
+    state = reducer(state, stringPoolRequested({ connectionId: "c1", topK: 20, target: "cluster" }))
+    expect(state["c1"].stringPool.nodes).toEqual([])
+  })
+
+  it("tracks a metrics reset", () => {
+    let state = reducer({}, metricsResetRequested({ connectionId: "c1" }))
+    expect(state["c1"].metricsReset.status).toBe(PENDING)
+    state = reducer(state, metricsResetFailed({ connectionId: "c1", error: "NOPERM", unsupported: false }))
+    expect(state["c1"].metricsReset).toEqual({ status: ERROR, error: { message: "NOPERM", unsupported: false } })
   })
 })

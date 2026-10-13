@@ -31,10 +31,33 @@ export const clampStringPoolTopK = (topK: number): number =>
     ? Math.min(Math.max(Math.trunc(topK), 0), TS_DASHBOARD.MAX_STRING_POOL_TOP_K)
     : TS_DASHBOARD.DEFAULT_STRING_POOL_TOP_K
 
-// TS._DEBUG STRINGPOOLSTATS walks the whole pool and reads only the node it runs on. The module
-// refuses every TS._DEBUG subcommand unless `ts.debug-mode` is on.
-export const buildStringPoolStatsArgs = (topK: number): string[] =>
-  ["TS._DEBUG", "STRINGPOOLSTATS", String(clampStringPoolTopK(topK))]
+// The module refuses every TS._DEBUG subcommand unless `ts.debug-mode` is on. Each reads the node
+// it runs on; the CLUSTER keyword (an error on a standalone server) fans out and combines nodes.
+const clusterArg = (cluster: boolean) => (cluster ? ["CLUSTER"] : [])
+
+// STRINGPOOLSTATS walks the whole pool. With CLUSTER it sums one primary per shard.
+export const buildStringPoolStatsArgs = (topK: number, cluster = false): string[] =>
+  ["TS._DEBUG", "STRINGPOOLSTATS", String(clampStringPoolTopK(topK)), ...clusterArg(cluster)]
+
+// Counters and histograms are summed over every node, replicas included; gauges come per node.
+export const buildDebugStatsArgs = (cluster: boolean): string[] =>
+  ["TS._DEBUG", "STATS", "VERBOSE", ...clusterArg(cluster)]
+
+// Restarts counters and histograms from zero (gauges are left alone) for every reader.
+export const buildDebugStatsResetArgs = (cluster: boolean): string[] =>
+  ["TS._DEBUG", "STATS", "RESET", ...clusterArg(cluster)]
+
+export const TS_DEBUG_INFLIGHT_ARGS = ["TS._DEBUG", "INFLIGHT"]
+export const TS_DEBUG_LIST_CONFIGS_ARGS = ["TS._DEBUG", "LIST_CONFIGS", "VERBOSE"]
+
+// A command or TS._DEBUG subcommand this server lacks. Glide splits an error reply at its first
+// word into a code and a message, so a module reply without an error code ("Unknown subcommand:
+// STATS ...") arrives as "Unknown: subcommand: STATS ...".
+export const isUnknownCommandError = (message: string): boolean =>
+  /unknown:?\s+(sub)?command|invalid subcommand/i.test(message)
+
+// String pool target meaning "every primary, summed by the module".
+export const STRING_POOL_CLUSTER_TARGET = "cluster"
 
 export interface TsIndexMemory {
   totalBytes: number
@@ -48,6 +71,9 @@ export interface TsIndexMemory {
 }
 
 export interface TsPromqlPool {
+  // False when INFO ts_promql is empty: a build of the module without TS.QUERY / TS.QUERYRANGE.
+  // The counts are then zeros that describe nothing.
+  available: boolean
   running: number
   queued: number
   // Since startup: queries refused on arrival because the backlog was full.
@@ -80,10 +106,23 @@ export interface TsNodeStats extends TsModuleStats {
   nodeId: string
 }
 
+// The TS._DEBUG reads polled with the INFO sections. Each is null when it was not read: debug
+// mode is off, the user lacks the admin ACL category, or the module predates the subcommand.
+export interface TsDebugSnapshot {
+  metrics: TsMetric[] | null
+  // Cluster only: a standalone server never has a request in flight.
+  inflight: TsInflightRequest[] | null
+  configParams: TsConfigParam[] | null
+  // The first refusal, for explaining the missing sections.
+  error: string | null
+}
+
 export interface TsDashboardSnapshot {
+  cluster: boolean
   nodes: TsNodeStats[]
   // CONFIG GET ts.* from one node, keyed by the full config name.
   config: Record<string, string>
+  debug: TsDebugSnapshot
   takenAt: number
 }
 
@@ -150,6 +189,7 @@ export function parseTsModuleStats(fields: Record<string, string>): TsModuleStat
     internedStrings: n("interned_strings"),
     internedStringsBytes: n("interned_strings_bytes"),
     promql: {
+      available: ["queries_running", "queries_queued", "queries_rejected"].some((name) => `ts_${name}` in fields),
       running: n("queries_running"),
       queued: n("queries_queued"),
       rejected: n("queries_rejected"),
@@ -202,6 +242,7 @@ export function aggregateTsModuleStats(nodes: TsModuleStats[]): TsModuleStats {
     internedStrings: sumBy(nodes, (node) => node.internedStrings),
     internedStringsBytes: sumBy(nodes, (node) => node.internedStringsBytes),
     promql: {
+      available: nodes.some((node) => node.promql.available),
       running: sumBy(nodes, (node) => node.promql.running),
       queued: sumBy(nodes, (node) => node.promql.queued),
       rejected: sumBy(nodes, (node) => node.promql.rejected),
@@ -219,7 +260,7 @@ export interface StringPoolBucket {
   allocated: number
   avgAllocated: number
   // Percentage of allocated bytes holding string data.
-  utilization: number
+  utilizationPct: number
 }
 
 export interface StringPoolBucketBy {
@@ -271,7 +312,8 @@ function parseBucket(reply: unknown): StringPoolBucket {
     avgSize: toCount(f.get("avgSize")),
     allocated: toCount(f.get("allocated")),
     avgAllocated: toCount(f.get("avgAllocated")),
-    utilization: toCount(f.get("utilization")),
+    // Named `utilization` before the module settled on a `Pct` suffix for percentages.
+    utilizationPct: toCount(f.get("utilizationPct") ?? f.get("utilization")),
   }
 }
 
@@ -317,3 +359,127 @@ export function parseStringPoolStats(reply: unknown): StringPoolStats {
     topBySize: parseEntries(parts[5]),
   }
 }
+
+// --- TS._DEBUG STATS VERBOSE -----------------------------------------------------------------
+
+export type TsMetricKind = "counter" | "gauge" | "histogram"
+
+export interface TsHistogram {
+  count: number
+  // In the metric's unit: seconds for durations.
+  sum: number
+  // Finite bounds only, ascending. Counts are cumulative; the +Inf bucket's count is `count`.
+  buckets: { le: number; count: number }[]
+}
+
+interface TsMetricBase {
+  // An OpenMetrics name that starts with its section: "fanout_operations_total".
+  name: string
+  section: string
+  description: string
+}
+
+export type TsMetric = TsMetricBase & (
+  | { kind: "counter"; value: number }
+  // With CLUSTER a gauge holds one value per node address, since summing would hide which node
+  // a refresh interval or queue depth describes.
+  | { kind: "gauge"; value: number | Record<string, number> }
+  | { kind: "histogram"; value: TsHistogram }
+)
+
+const isScalar = (x: unknown) => x == null || typeof x === "number" || typeof x === "string" || typeof x === "bigint"
+
+function parseHistogramValue(reply: unknown): TsHistogram {
+  const f = fieldMap(reply)
+  const buckets = (Array.isArray(f.get("buckets")) ? f.get("buckets") as unknown[] : [])
+    .filter((pair): pair is [unknown, unknown] => Array.isArray(pair) && pair.length === 2)
+    .map(([le, count]) => ({ le: toCount(le), count: toCount(count) }))
+    .sort((a, b) => a.le - b.le)
+  return { count: toCount(f.get("count")), sum: toCount(f.get("sum")), buckets }
+}
+
+function parseMetric(reply: unknown): TsMetric | null {
+  const f = fieldMap(reply)
+  const name = String(f.get("name") ?? "")
+  if (!name) return null
+  const base = { name, section: String(f.get("section") ?? ""), description: String(f.get("description") ?? "") }
+  const value = f.get("value")
+  switch (String(f.get("kind") ?? "")) {
+    case "counter":
+      return { ...base, kind: "counter", value: toCount(value) }
+    case "histogram":
+      return { ...base, kind: "histogram", value: parseHistogramValue(value) }
+    default:
+      return {
+        ...base,
+        kind: "gauge",
+        value: isScalar(value)
+          ? toCount(value)
+          : Object.fromEntries(toReplyEntries(value).map(([node, v]) => [node, toCount(v)])),
+      }
+  }
+}
+
+// An array with one map per metric, in the module's order: by section, then by name.
+export const parseTsMetrics = (reply: unknown): TsMetric[] =>
+  (Array.isArray(reply) ? reply : []).map(parseMetric).filter((m): m is TsMetric => m != null)
+
+// --- TS._DEBUG INFLIGHT ----------------------------------------------------------------------
+
+export interface TsInflightRequest {
+  // The coordinating node: a request is in flight only there.
+  nodeId: string
+  // A string, since ids span the full unsigned 64-bit range.
+  id: string
+  command: string
+  ageMs: number
+  remoteTargets: number
+  outstanding: number
+}
+
+export const parseTsInflight = (nodeId: string, reply: unknown): TsInflightRequest[] =>
+  (Array.isArray(reply) ? reply : []).map((entry) => {
+    const f = fieldMap(entry)
+    return {
+      nodeId,
+      id: String(f.get("id") ?? ""),
+      command: String(f.get("command") ?? ""),
+      ageMs: toCount(f.get("ageMs")),
+      remoteTargets: toCount(f.get("remoteTargets")),
+      outstanding: toCount(f.get("outstanding")),
+    }
+  })
+
+// --- TS._DEBUG LIST_CONFIGS VERBOSE ----------------------------------------------------------
+
+export interface TsConfigParam {
+  // Without the `ts.` prefix CONFIG GET and CONFIG SET use: "ts-encoding".
+  name: string
+  type: string
+  defaultValue: string
+  // "none" when unbounded.
+  min: string
+  max: string
+  value: string
+  description: string
+  mutable: boolean
+}
+
+const toText = (x: unknown) => (x == null ? "" : String(x))
+
+export const parseTsConfigParams = (reply: unknown): TsConfigParam[] =>
+  (Array.isArray(reply) ? reply : [])
+    .map((entry) => {
+      const f = fieldMap(entry)
+      return {
+        name: toText(f.get("name")),
+        type: toText(f.get("type")),
+        defaultValue: toText(f.get("default")),
+        min: toText(f.get("min")),
+        max: toText(f.get("max")),
+        value: toText(f.get("value")),
+        description: toText(f.get("description")),
+        mutable: /^(yes|true|1)$/i.test(toText(f.get("mutable"))),
+      }
+    })
+    .filter((param) => param.name !== "")

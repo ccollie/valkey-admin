@@ -50,6 +50,8 @@ import {
   subexpressionQueryRequested as promqlSubexpressionQueryRequested
 } from "../valkey-features/promql/promqlSlice.ts"
 import {
+  metricsResetFulfilled as tsMetricsResetFulfilled,
+  metricsResetRequested as tsMetricsResetRequested,
   pollingStarted as tsDashboardPollingStarted,
   pollingStopped as tsDashboardPollingStopped,
   statsRequested as tsDashboardStatsRequested,
@@ -667,15 +669,29 @@ export const persistPromqlQueriesEpic = (store: Store) =>
     ),
   ).pipe(ignoreElements())
 
-// Manual refreshes and string pool requests go straight to the server.
+// Manual refreshes, string pool requests and metric resets go straight to the server.
 export const getTimeSeriesDashboardEpic = () =>
   action$.pipe(
-    selectMany(tsDashboardStatsRequested, tsStringPoolRequested),
+    selectMany(tsDashboardStatsRequested, tsStringPoolRequested, tsMetricsResetRequested),
     tap((action) => {
       try {
         getSocket().next({ type: action.type, payload: action.payload })
       } catch (error) {
         console.error("[getTimeSeriesDashboardEpic] Error sending action:", error)
+      }
+    }),
+    ignoreElements(),
+  )
+
+// A reset shows its zeroed counters right away rather than at the next poll.
+export const timeSeriesMetricsResetEpic = () =>
+  action$.pipe(
+    select(tsMetricsResetFulfilled),
+    tap(({ payload: { connectionId } }) => {
+      try {
+        getSocket().next({ type: VALKEY.TIMESERIES_DASHBOARD.statsRequested, payload: { connectionId } })
+      } catch (error) {
+        console.error("[timeSeriesMetricsResetEpic] Error sending action:", error)
       }
     }),
     ignoreElements(),

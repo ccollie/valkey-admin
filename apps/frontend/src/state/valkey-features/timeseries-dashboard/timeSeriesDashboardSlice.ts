@@ -7,6 +7,7 @@ import {
   type StringPoolNodeStats,
   type TsCommandKind,
   type TsDashboardSnapshot,
+  type TsHistogram,
   type TsModuleStats
 } from "@common/src/timeseries-dashboard"
 import type { RootState } from "@/store.ts"
@@ -36,6 +37,13 @@ export interface TsDashboardRates {
   commands: TsCommandRate[]
 }
 
+export interface TsMetricRate {
+  // Increments per second for a counter, observations per second for a histogram.
+  perSec: number
+  // Histograms only: the observations made during the interval.
+  interval: TsHistogram | null
+}
+
 // One sample for the trend charts. Rates are null where the counters could not be compared.
 export interface TsDashboardPoint {
   t: number
@@ -59,6 +67,11 @@ interface StringPoolState {
   lastUpdatedAt: number | null
 }
 
+interface MetricsResetState {
+  status: Status | null
+  error: TsDashboardError | null
+}
+
 interface TsDashboardEntry {
   status: Status
   polling: boolean
@@ -66,10 +79,14 @@ interface TsDashboardEntry {
   // Summed over primaries.
   totals: TsModuleStats | null
   rates: TsDashboardRates | null
+  // TS._DEBUG STATS counters and histograms, keyed by metric name. A metric is missing where it
+  // could not be compared, such as right after STATS RESET.
+  metricRates: Record<string, TsMetricRate> | null
   history: TsDashboardPoint[]
   error: TsDashboardError | null
   lastUpdatedAt: number | null
   stringPool: StringPoolState
+  metricsReset: MetricsResetState
 }
 
 // Keyed by connectionId.
@@ -89,10 +106,12 @@ const emptyEntry = (): TsDashboardEntry => ({
   snapshot: null,
   totals: null,
   rates: null,
+  metricRates: null,
   history: [],
   error: null,
   lastUpdatedAt: null,
   stringPool: emptyStringPool(),
+  metricsReset: { status: null, error: null },
 })
 
 const sameNodes = (a: TsDashboardSnapshot, b: TsDashboardSnapshot) =>
@@ -138,6 +157,41 @@ export function computeTsDashboardRates(
   }
 }
 
+function intervalHistogram(prev: TsHistogram, next: TsHistogram): TsHistogram | null {
+  const count = next.count - prev.count
+  const sameBounds = prev.buckets.length === next.buckets.length &&
+    prev.buckets.every((bucket, i) => bucket.le === next.buckets[i].le)
+  if (count < 0 || !sameBounds) return null
+  const buckets = next.buckets.map((bucket, i) => ({ le: bucket.le, count: bucket.count - prev.buckets[i].count }))
+  if (buckets.some((bucket) => bucket.count < 0)) return null
+  return { count, sum: next.sum - prev.sum, buckets }
+}
+
+// Per-second rates for TS._DEBUG STATS between two snapshots, under the same conditions as
+// computeTsDashboardRates. Counters are compared one by one: STATS RESET rebases them without
+// touching commandstats, so only the metrics lose their rate for that interval.
+export function computeTsMetricRates(
+  prev: TsDashboardSnapshot,
+  next: TsDashboardSnapshot,
+): Record<string, TsMetricRate> | null {
+  const seconds = (next.takenAt - prev.takenAt) / 1000
+  const before = new Map(prev.debug?.metrics?.map((metric) => [metric.name, metric]))
+  if (seconds <= 0 || before.size === 0 || !next.debug?.metrics || !sameNodes(prev, next)) return null
+
+  const rates: Record<string, TsMetricRate> = {}
+  for (const metric of next.debug.metrics) {
+    const was = before.get(metric.name)
+    if (metric.kind === "counter" && was?.kind === "counter") {
+      const delta = metric.value - was.value
+      if (delta >= 0) rates[metric.name] = { perSec: delta / seconds, interval: null }
+    } else if (metric.kind === "histogram" && was?.kind === "histogram") {
+      const interval = intervalHistogram(was.value, metric.value)
+      if (interval) rates[metric.name] = { perSec: interval.count / seconds, interval }
+    }
+  }
+  return rates
+}
+
 const toPoint = (takenAt: number, totals: TsModuleStats, rates: TsDashboardRates | null): TsDashboardPoint => ({
   t: takenAt,
   series: totals.index.series,
@@ -169,6 +223,15 @@ export const selectTsDashboardTotals = (connectionId: string) => (state: RootSta
 
 export const selectTsDashboardRates = (connectionId: string) => (state: RootState) =>
   R.pathOr<TsDashboardRates | null>(null, path(connectionId, "rates"), state)
+
+export const selectTsMetricRates = (connectionId: string) => (state: RootState) =>
+  R.pathOr<Record<string, TsMetricRate> | null>(null, path(connectionId, "metricRates"), state)
+
+export const selectTsMetricsResetStatus = (connectionId: string) => (state: RootState) =>
+  R.pathOr<Status | null>(null, path(connectionId, "metricsReset", "status"), state)
+
+export const selectTsMetricsResetError = (connectionId: string) => (state: RootState) =>
+  R.pathOr<TsDashboardError | null>(null, path(connectionId, "metricsReset", "error"), state)
 
 export const selectTsDashboardHistory = (connectionId: string) => (state: RootState) =>
   R.pathOr<TsDashboardPoint[]>(NO_HISTORY, path(connectionId, "history"), state)
@@ -214,6 +277,7 @@ const timeSeriesDashboardSlice = createSlice({
         ? computeTsDashboardRates({ snapshot: entry.snapshot, totals: entry.totals }, { snapshot, totals })
         : null
       entry.status = FULFILLED
+      entry.metricRates = entry.snapshot ? computeTsMetricRates(entry.snapshot, snapshot) : null
       entry.snapshot = snapshot
       entry.totals = totals
       entry.rates = rates
@@ -234,6 +298,7 @@ const timeSeriesDashboardSlice = createSlice({
         entry.snapshot = null
         entry.totals = null
         entry.rates = null
+        entry.metricRates = null
         entry.history = []
       }
     },
@@ -244,9 +309,14 @@ const timeSeriesDashboardSlice = createSlice({
       const entry = state[action.payload.connectionId]
       if (entry) entry.polling = false
     },
-    stringPoolRequested: (state, action: PayloadAction<{ connectionId: string; topK: number }>) => {
+    stringPoolRequested: (
+      state,
+      action: PayloadAction<{ connectionId: string; topK: number; target: string | null }>,
+    ) => {
       const { connectionId, topK } = action.payload
       const pool = entryFor(state, connectionId).stringPool
+      // Results for other targets were listed with the old top-k.
+      if (pool.topK !== topK) pool.nodes = []
       pool.topK = topK
       pool.status = PENDING
       pool.error = null
@@ -260,7 +330,9 @@ const timeSeriesDashboardSlice = createSlice({
       // A reply for a top-k the user has since changed is dropped.
       if (!pool || pool.topK !== topK) return
       pool.status = FULFILLED
-      pool.nodes = nodes
+      // One target per request; earlier targets stay viewable.
+      const fresh = new Set(nodes.map((node) => node.nodeId))
+      pool.nodes = [...pool.nodes.filter((node) => !fresh.has(node.nodeId)), ...nodes]
       pool.error = null
       pool.lastUpdatedAt = Date.now()
     },
@@ -272,8 +344,22 @@ const timeSeriesDashboardSlice = createSlice({
       const pool = state[connectionId]?.stringPool
       if (!pool || pool.topK !== topK) return
       pool.status = ERROR
-      pool.nodes = []
       pool.error = { message: error, unsupported }
+    },
+    metricsResetRequested: (state, action: PayloadAction<{ connectionId: string }>) => {
+      entryFor(state, action.payload.connectionId).metricsReset = { status: PENDING, error: null }
+    },
+    metricsResetFulfilled: (state, action: PayloadAction<{ connectionId: string }>) => {
+      const entry = state[action.payload.connectionId]
+      if (entry) entry.metricsReset = { status: FULFILLED, error: null }
+    },
+    metricsResetFailed: (
+      state,
+      action: PayloadAction<{ connectionId: string; error: string; unsupported: boolean }>,
+    ) => {
+      const { connectionId, error, unsupported } = action.payload
+      const entry = state[connectionId]
+      if (entry) entry.metricsReset = { status: ERROR, error: { message: error, unsupported } }
     },
   },
 })
@@ -288,4 +374,7 @@ export const {
   stringPoolRequested,
   stringPoolFulfilled,
   stringPoolFailed,
+  metricsResetRequested,
+  metricsResetFulfilled,
+  metricsResetFailed,
 } = timeSeriesDashboardSlice.actions

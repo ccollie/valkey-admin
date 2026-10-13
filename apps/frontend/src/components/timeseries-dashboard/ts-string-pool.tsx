@@ -4,6 +4,11 @@ import { Link } from "react-router"
 import { ScanSearch } from "lucide-react"
 import { formatBytes } from "@common/src/bytes-conversion"
 import { ERROR, PENDING } from "@common/src/constants"
+import {
+  STRING_POOL_CLUSTER_TARGET,
+  type StringPoolEntry,
+  type StringPoolStats
+} from "@common/src/timeseries-dashboard"
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert"
 import { Button } from "../ui/button"
 import { Select } from "../ui/select"
@@ -20,7 +25,6 @@ import {
   type HistogramRow
 } from "./ts-dashboard-utils"
 import { useCardinalityPath } from "./use-cardinality-path"
-import type { StringPoolEntry, StringPoolStats } from "@common/src/timeseries-dashboard"
 import { useAppDispatch } from "@/hooks/hooks"
 import {
   selectTsStringPoolError,
@@ -68,7 +72,7 @@ const topColumns: TsColumn<StringPoolEntry>[] = [
   { id: "bytes", header: "Bytes", align: "right", className: "w-24", cell: (row) => formatBytes(row.bytes) },
 ]
 
-function PoolStats({ stats }: { stats: StringPoolStats }) {
+function PoolStats({ stats, clusterTotal }: { stats: StringPoolStats; clusterTotal: boolean }) {
   const [histogram, setHistogram] = useState<Histogram>("byRefCount")
   const [topList, setTopList] = useState<TopList>("topByRefCount")
   const rows = bucketPowersOfTwo(stats[histogram])
@@ -78,6 +82,13 @@ function PoolStats({ stats }: { stats: StringPoolStats }) {
 
   return (
     <div className="flex flex-col gap-4 p-4">
+      {clusterTotal && (
+        <Typography className="text-muted-foreground" variant="bodySm">
+          Summed over every primary, so a string interned on three primaries counts three times. Reference counts
+          are per node, and the most referenced list is approximate: a string just below the cut on every primary
+          can be missing.
+        </Typography>
+      )}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard
           label="Storage saved"
@@ -164,33 +175,38 @@ interface TsStringPoolProps {
   connectionId: string
   // From ts.debug-mode; null when CONFIG was unavailable.
   debugMode: boolean | null
+  cluster: boolean
+  // Node addresses, to analyze one primary's pool on its own.
+  primaries: string[]
 }
 
-export function TsStringPool({ connectionId, debugMode }: TsStringPoolProps) {
+export function TsStringPool({ connectionId, debugMode, cluster, primaries }: TsStringPoolProps) {
   const dispatch = useAppDispatch()
   const status = useSelector(selectTsStringPoolStatus(connectionId))
   const nodes = useSelector(selectTsStringPoolNodes(connectionId))
   const error = useSelector(selectTsStringPoolError(connectionId))
   const storedTopK = useSelector(selectTsStringPoolTopK(connectionId))
   const [topK, setTopK] = useState(storedTopK)
-  const [nodeId, setNodeId] = useState<string | null>(null)
+  // Each request walks only the chosen target: every primary summed by the module, or one primary.
+  const [target, setTarget] = useState(STRING_POOL_CLUSTER_TARGET)
   const pending = status === PENDING
-  const selected = nodes.find((node) => node.nodeId === nodeId) ?? nodes[0]
+  const selected = cluster ? nodes.find((node) => node.nodeId === target) : nodes[0]
 
-  const analyze = () => dispatch(stringPoolRequested({ connectionId, topK }))
+  const analyze = () => dispatch(stringPoolRequested({ connectionId, topK, target: cluster ? target : null }))
 
   return (
     <TsSection
       actions={
         <div className="flex items-center gap-2">
-          {nodes.length > 1 && (
+          {cluster && (
             <Select
-              aria-label="Primary"
+              aria-label="Pool to analyze"
               className="h-8 text-xs"
-              onChange={(e) => setNodeId(e.target.value)}
-              value={selected?.nodeId}
+              onChange={(e) => setTarget(e.target.value)}
+              value={target}
             >
-              {nodes.map((node) => <option key={node.nodeId} value={node.nodeId}>{node.nodeId}</option>)}
+              <option value={STRING_POOL_CLUSTER_TARGET}>All primaries</option>
+              {primaries.map((address) => <option key={address} value={address}>{address}</option>)}
             </Select>
           )}
           <Select
@@ -203,17 +219,18 @@ export function TsStringPool({ connectionId, debugMode }: TsStringPoolProps) {
           </Select>
           <Button disabled={pending} onClick={analyze} size="sm" variant="outline">
             <ScanSearch className={cn(pending && "animate-pulse")} size={15} />
-            {status == null ? "Analyze" : "Re-analyze"}
+            {selected ? "Re-analyze" : "Analyze"}
           </Button>
         </div>
       }
       description={
         "Label names and values are stored once and shared by every series that uses them. Analyzing walks the " +
-        "whole pool on every primary (TS._DEBUG STRINGPOOLSTATS), so it runs only on request."
+        "whole pool (TS._DEBUG STRINGPOOLSTATS), so it runs only on request. In a cluster, analyze every primary " +
+        "summed together, or pick one: each primary interns only its own series."
       }
       title="String interning"
     >
-      {status == null && debugMode === false && (
+      {!selected && status !== PENDING && status !== ERROR && debugMode === false && (
         <div className="p-4">
           <Alert>
             <AlertTitle>TS._DEBUG is disabled</AlertTitle>
@@ -221,7 +238,7 @@ export function TsStringPool({ connectionId, debugMode }: TsStringPoolProps) {
           </Alert>
         </div>
       )}
-      {status == null && debugMode !== false && (
+      {!selected && status !== PENDING && status !== ERROR && debugMode !== false && (
         <Typography className="px-4 py-6 text-center text-muted-foreground" variant="bodySm">
           Analyze the pool to see how well labels are shared, which strings are referenced most, and how many are
           unique to one series.
@@ -237,7 +254,7 @@ export function TsStringPool({ connectionId, debugMode }: TsStringPoolProps) {
       )}
       {selected && status !== ERROR && (
         <div className={cn(pending && "opacity-50 pointer-events-none")}>
-          <PoolStats stats={selected.stats} />
+          <PoolStats clusterTotal={selected.nodeId === STRING_POOL_CLUSTER_TARGET} stats={selected.stats} />
         </div>
       )}
       {pending && !selected && (

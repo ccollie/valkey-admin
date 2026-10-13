@@ -54,6 +54,20 @@ export function TsPromqlPool({ pool, rejectedPerSec, config, nodeCount }: TsProm
   }
   const overrun = (rejectedPerSec ?? 0) > 0
 
+  if (!pool.available) {
+    return (
+      <TsSection
+        description="Worker pool for TS.QUERY and TS.QUERYRANGE, from INFO ts_promql."
+        title="PromQL query pool"
+      >
+        <Typography className="px-4 py-6 text-center text-muted-foreground" variant="bodySm">
+          This build of valkey-timeseries does not include PromQL (TS.QUERY and TS.QUERYRANGE), so it reports no
+          query pool.
+        </Typography>
+      </TsSection>
+    )
+  }
+
   return (
     <TsSection
       description={

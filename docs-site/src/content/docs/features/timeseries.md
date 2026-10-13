@@ -10,7 +10,7 @@ The TimeSeries page is a dashboard for the valkey-timeseries module as a whole: 
 - The [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) module must be loaded. Figures come from the module's `INFO ts_memory` and `INFO ts_promql` sections, plus the `ts.*` entries of `INFO commandstats`.
 - In a cluster, every primary is queried and the figures are summed. A **Primaries** table shows each node's share.
 - The **Configuration** section uses `CONFIG GET ts.*`. If `CONFIG` is disabled or not permitted, the rest of the page still works.
-- **String interning** analysis uses `TS._DEBUG STRINGPOOLSTATS`, which is in the `admin` ACL category and is disabled until `ts.debug-mode` is enabled. See [String interning](#string-interning).
+- **Module metrics**, **In-flight fan-outs**, **String interning**, and the descriptions in **Configuration** use `TS._DEBUG`, which is in the `admin` ACL category and is disabled until `ts.debug-mode` is enabled. See [Enabling TS._DEBUG](#enabling-ts_debug). Without it, those sections explain what is missing and the rest of the page works as before.
 
 If the module is not loaded, the page explains that instead of showing an error.
 
@@ -19,6 +19,16 @@ If the module is not loaded, the page explains that instead of showing an error.
 The page refreshes every 10 seconds while it is open, and the refresh button reads immediately. Rates (calls per second, rejections per second) are computed between consecutive refreshes, so they appear from the second refresh onwards. A rate is left blank for an interval in which a counter went backwards (a node restarted or `CONFIG RESETSTAT` ran) or the set of primaries changed.
 
 The trend charts keep the last 60 refreshes (10 minutes), including after you navigate away and back. If a refresh fails, the last figures stay on screen with the error above them.
+
+## Enabling TS._DEBUG
+
+`TS._DEBUG` is disabled by default. Enable it on every node (replicas included, since cluster-wide metrics fan out to them), for example from [Send Command](/features/send-command/):
+
+```
+CONFIG SET ts.debug-mode yes
+```
+
+or at startup with the module load argument `debug-mode yes`. When `CONFIG GET` reports `ts.debug-mode` as `no`, the dashboard skips its `TS._DEBUG` reads instead of sending commands the module would refuse.
 
 ## Overview
 
@@ -55,21 +65,44 @@ The term dictionary and series ID map exclude their internal node overhead, so t
 - **Queued** compared with `ts.ts-promql-max-queued-queries`.
 - **Rejected**: queries refused because the queue was full, per second and since startup.
 
+A build of the module without PromQL leaves `INFO ts_promql` empty. The section then says the build has no query pool, and the **PromQL queued** figure shows a dash instead of zero.
+
 In a cluster, the limits shown are the per-node configuration multiplied by the number of primaries. A growing queue with rejections climbing means the pool is overrun: the queries are too slow, or there are too few workers for the load.
 
 ## Commands
 
 Every `ts.*` command from `INFO commandstats`, with calls per second, average latency, and failures per second for the last interval, plus total calls. Filter by ingest, read, or other write commands. For a command not called during the last interval, latency shows the lifetime average.
 
+## Module Metrics
+
+Events inside commands and background work that `INFO commandstats` cannot see, from `TS._DEBUG STATS VERBOSE`. Metrics are grouped by the module's sections:
+
+| Section | What it covers |
+| --- | --- |
+| `clustermap` | Rebuilds of the cluster map that fan-outs choose their targets from, and its age and refresh interval |
+| `cron` | Cron ticks that dispatch background tasks, and the time each takes |
+| `exec` | Jobs queued, running, and rejected on the fan-out and analysis worker lanes |
+| `fanout` | Cluster fan-out operations as coordinator, requests served as a peer, errors by kind, timeouts, and bytes sent |
+
+Each row shows the metric's OpenMetrics name (hover the help icon for its description), its kind, and its value:
+
+- **Counters** show their total and a per-second rate for the last refresh interval.
+- **Gauges** show their current value. In a cluster, each node's value is listed separately.
+- **Histograms** show their observation count, observations per second, and the average, p50, and p99 for the last interval (or since the last reset when the interval had none). Percentiles are bucket bounds, so they are accurate to within a factor of two.
+
+**Hide idle** (on by default) hides counters and histograms that are still at zero. Pick a section tab to narrow the list.
+
+In a cluster, the dashboard reads with `CLUSTER`: counters and histograms are summed over every node, replicas included, and every node must have debug mode enabled. That read is itself a fan-out, so each refresh adds a little to the `fanout` counters. On a standalone server, the `clustermap` and `fanout` metrics stay at zero.
+
+**Reset** runs `TS._DEBUG STATS RESET` (with `CLUSTER` in a cluster) after you confirm it. Counters and histograms start over from zero for everyone reading them, and gauges are left alone. Rates are left blank for the interval that contains the reset.
+
+## In-flight Fan-outs
+
+Cluster only. `TS._DEBUG INFLIGHT` from every node lists the fan-out requests each node is coordinating that still wait on peers, oldest first: the operation, its age, and how many peers have yet to answer. Requests normally finish within one refresh, so an entry that stays points at a slow or unreachable peer. A request leaves the list once its timeout fires.
+
 ## String Interning
 
-Label names and values are interned: each distinct string is stored once and shared by every series that uses it. Analysis walks the whole pool on every primary, so it runs only when you select **Analyze**.
-
-`TS._DEBUG` is disabled by default. Enable it on every primary first, for example from [Send Command](/features/send-command/):
-
-```
-CONFIG SET ts.debug-mode yes
-```
+Label names and values are interned: each distinct string is stored once and shared by every series that uses it. Analysis walks the whole pool, so it runs only when you select **Analyze**. It needs [TS._DEBUG enabled](#enabling-ts_debug).
 
 The results show:
 
@@ -80,8 +113,15 @@ The results show:
 
 When most strings have a single reference, they are label values unique to one series, which interning cannot share. The Cardinality Explorer shows which labels carry them.
 
-In a cluster, pick a primary to view its pool; each node interns only its own series.
+In a cluster, choose what to analyze before selecting **Analyze**:
+
+- **All primaries** runs `TS._DEBUG STRINGPOOLSTATS <k> CLUSTER`, which sums every primary's pool. A string interned on three primaries counts three times, reference counts are per node, and **Most referenced** is approximate: a string just below the cut on every primary can be missing. **Largest** is exact.
+- A primary's address analyzes that node's pool alone. Each primary interns only its own series.
+
+Each choice keeps its last result, so you can switch between them without analyzing again. Changing **Top** clears the kept results.
 
 ## Configuration
 
 The module's `ts.*` configuration from one node, grouped into general series defaults, PromQL, cluster fan-out, and index settings. The section is collapsed by default. Change values with `CONFIG SET` from Send Command.
+
+With debug mode on, `TS._DEBUG LIST_CONFIGS VERBOSE` adds detail to each parameter: a help icon with its description, type, default, and allowed range; values that differ from the default in bold, with the default beside them; and a lock on parameters that `CONFIG SET` cannot change at runtime. If `CONFIG GET` is unavailable, the values come from this listing instead.
