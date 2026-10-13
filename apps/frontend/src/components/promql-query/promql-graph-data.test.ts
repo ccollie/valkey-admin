@@ -21,6 +21,11 @@ describe("buildGraphData", () => {
     expect(data.series[0].points.map((p) => p.v)).toEqual([null, null, 3])
   })
 
+  it("breaks a line at steps where the series has no sample", () => {
+    const data = buildGraphData([{ metric: {}, values: [[0, "1"], [3000, "4"]] }], "x", undefined, { start: 0, end: 3000, step: 1000 })
+    expect(data.series[0].points).toEqual([{ t: 0, v: 1 }, { t: 1000, v: null }, { t: 2000, v: null }, { t: 3000, v: 4 }])
+  })
+
   it("draws at most the given number of series but counts them all", () => {
     const matrix = Array.from({ length: 5 }, (_, i) => ({ metric: { i: String(i) }, values: [[1000, "1"] as [number, string]] }))
     const data = buildGraphData(matrix, "x", 2)

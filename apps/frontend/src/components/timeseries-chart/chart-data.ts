@@ -115,12 +115,12 @@ export interface SeriesPoint {
   point: { t: number; v: number }
 }
 
-// Each series' sample nearest t, within its usual spacing, leaving out gaps: the values the
-// tooltip lists and the hover dots mark.
+// Each series' sample nearest t, within half its usual spacing, leaving out gaps: the values the
+// tooltip lists and the hover dots mark. Half a step keeps a series out where it has no sample.
 export function pointsAt(series: GraphSeries[], t: number, steps: ReadonlyMap<string, number>): SeriesPoint[] {
   const found: SeriesPoint[] = []
   for (const s of series) {
-    const point = nearestPoint(s.points, t, steps.get(s.key) ?? 0)
+    const point = nearestPoint(s.points, t, (steps.get(s.key) ?? 0) / 2)
     if (point && point.v !== null) found.push({ series: s, point: { t: point.t, v: point.v } })
   }
   return found

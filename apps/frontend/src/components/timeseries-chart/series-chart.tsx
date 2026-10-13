@@ -19,7 +19,7 @@ interface GraphTooltipProps {
   steps: Map<string, number>
 }
 
-// Lists each series' sample nearest the hovered time, within its usual spacing, so series
+// Lists each series' sample nearest the hovered time, within half its usual spacing, so series
 // sampled at different times still show up together.
 function GraphTooltip({ active, label, series, steps }: GraphTooltipProps) {
   if (!active || label === undefined) return null

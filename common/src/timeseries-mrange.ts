@@ -187,8 +187,9 @@ export function validateMrangeCommand(command: MrangeCommand, range: MrangeRange
     errors.count = "Enter a whole number above 0"
   }
 
+  // ALIGN is only sent with an aggregation.
   const align = advanced.align.trim()
-  if (align) {
+  if (aggregation && align) {
     if (range.kind === "all" && (align === "start" || align === "end")) {
       errors.align = `Align ${align} needs a fixed ${align} time; pick a time range other than All data`
     } else if (align !== "start" && align !== "end" && !isInteger(align) && parsePrometheusDuration(align) === null) {

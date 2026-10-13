@@ -37,18 +37,19 @@ export interface MrangeChart {
   totalSeries: number
 }
 
-// Every enabled query's latest series on one chart, in row order. Series are keyed by query
-// ("A:0"), grouped by query in the legend, and named by the query's template when it has one.
+// Every enabled query's latest series on one chart, in row order. Series are keyed by query and
+// series name ("A:cpu:1"), so a hidden series stays hidden across runs whatever order the reply
+// lists it in; they are grouped by query in the legend, and named by the query's template if any.
 export function buildMrangeChart(queries: MrangeQuery[], runs: Record<string, MrangeRun>, maxSeries = MAX_CHART_SERIES): MrangeChart {
   const all: GraphSeries[] = []
   for (const query of queries) {
     const run = runs[query.id]
     if (!query.enabled || !run || run.series.length === 0) continue
     const group = `${query.ref} · ${describeQuery(query)} · ${countSeries(run)}`
-    run.series.forEach((s, idx) => {
+    for (const s of run.series) {
       const templated = query.legend ? applyLegendFormat(s.labels, query.legend) : ""
       all.push({
-        key: `${query.ref}:${idx}`,
+        key: `${query.ref}:${s.name}`,
         name: templated || `${query.ref}: ${s.name}`,
         labels: s.labels,
         color: seriesColor(all.length),
@@ -57,7 +58,7 @@ export function buildMrangeChart(queries: MrangeQuery[], runs: Record<string, Mr
         group,
         legendName: templated || undefined,
       })
-    })
+    }
   }
   return { series: all.slice(0, maxSeries), totalSeries: all.length }
 }

@@ -1,5 +1,5 @@
 import { type WebSocket } from "ws"
-import { GlideClusterClient, type GlideClient } from "@valkey/valkey-glide"
+import { GlideClusterClient, TimeoutError, type GlideClient } from "@valkey/valkey-glide"
 import {
   MRANGE,
   VALKEY,
@@ -23,6 +23,7 @@ type MrangePayload = {
 }
 
 const CONNECTION_ERROR = "Error running TS.MRANGE - Valkey instance could be down"
+const TIMEOUT_ERROR = "The query timed out: narrow the filter, shorten the range, or aggregate"
 
 export async function runMrangeQuery(
   client: GlideClient | GlideClusterClient,
@@ -46,6 +47,14 @@ export async function runMrangeQuery(
       },
     }))
   } catch (err) {
+    // A slow query (a broad filter over all data) is that query's problem, not a lost connection.
+    if (err instanceof TimeoutError) {
+      safeSend(ws, JSON.stringify({
+        type: VALKEY.MRANGE.queryFailed,
+        payload: { connectionId, queryId, requestId, error: TIMEOUT_ERROR, unsupported: false, missingCommand: null },
+      }))
+      return
+    }
     const error = errorMessage(err)
     safeSend(ws, JSON.stringify({
       type: VALKEY.MRANGE.queryFailed,
