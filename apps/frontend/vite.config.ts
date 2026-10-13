@@ -3,6 +3,7 @@ import path from "path"
 import { readFileSync } from "fs"
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
+import { lezer } from "@lezer/generator/rollup"
 
 const rootPkg = JSON.parse(
   readFileSync(path.resolve(__dirname, "../../package.json"), "utf-8"),
@@ -11,7 +12,7 @@ const rootPkg = JSON.parse(
 // https://vite.dev/config/
 export default defineConfig({
   base: "./",
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), lezer()],
   define: {
     __APP_VERSION__: JSON.stringify(rootPkg.version),
   },
