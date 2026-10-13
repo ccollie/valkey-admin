@@ -1,6 +1,6 @@
 import { describe, it } from "node:test"
 import assert from "node:assert"
-import { findBlockedCommand, findConfirmCommand, parseCommandArgBytes, parseCommandArgs } from "../command-restrictions"
+import { findBlockedCommand, findConfirmCommand, formatCommandLine, parseCommandArgBytes, parseCommandArgs } from "../command-restrictions"
 
 // Parse a command (must be valid) and return its args (fails the test otherwise)
 const argsOf = (command: string): string[] => {
@@ -159,5 +159,24 @@ describe("command restrictions", () => {
     it("encodes typed non-ASCII text as UTF-8", () => {
       assert.deepStrictEqual(Array.from(parseCommandArgBytes("é")[0]), [0xc3, 0xa9])
     })
+  })
+})
+
+describe("formatCommandLine", () => {
+  it("leaves plain arguments bare", () => {
+    assert.strictEqual(
+      formatCommandLine(["TS.MRANGE", "-", "+", "WITHLABELS", "FILTER", "region=us-east-1", "countif>5"]),
+      "TS.MRANGE - + WITHLABELS FILTER region=us-east-1 countif>5",
+    )
+  })
+
+  it("quotes arguments the Send Command parser would split or unescape", () => {
+    assert.strictEqual(formatCommandLine(["FILTER", "{env=\"prod\"}"]), "FILTER \"{env=\\\"prod\\\"}\"")
+    assert.strictEqual(formatCommandLine(["a b", "", "it's"]), "\"a b\" \"\" \"it's\"")
+  })
+
+  it("round-trips through parseCommandArgs", () => {
+    const args = ["TS.MRANGE", "1000", "2000", "FILTER", "{city=~\"NY.*\", a='x'}", "back\\slash", "", "two words", "x=\"\""]
+    assert.deepStrictEqual(argsOf(formatCommandLine(args)), args)
   })
 })
