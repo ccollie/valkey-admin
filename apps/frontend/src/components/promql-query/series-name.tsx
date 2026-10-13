@@ -5,7 +5,7 @@ import {
   metricContainsExtendedCharset,
   type PromqlLabels
 } from "@common/src/timeseries-promql"
-import { copyMatcher } from "./copy-matcher"
+import { copyMatcher } from "../timeseries-chart/copy-matcher"
 
 interface SeriesNameProps {
   // null for a scalar.

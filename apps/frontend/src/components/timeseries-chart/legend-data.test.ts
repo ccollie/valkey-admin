@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { seriesStats, type GraphSeries } from "./promql-graph-data"
+import { seriesStats, type GraphSeries } from "./chart-data"
 import {
   applyLegendFormat,
   commonLabels,
@@ -7,10 +7,10 @@ import {
   groupLegendSeries,
   labelNames,
   nextHiddenSeries
-} from "./promql-legend-data"
+} from "./legend-data"
 
 const series = (key: string, labels: Record<string, string>, values: number[] = []): GraphSeries =>
-  ({ key, name: key, labels, color: "red", stats: seriesStats(values) })
+  ({ key, name: key, labels, color: "red", stats: seriesStats(values), points: [], group: "up" })
 
 describe("applyLegendFormat", () => {
   it("fills placeholders with label values and leaves missing labels empty", () => {
@@ -46,14 +46,14 @@ describe("groupLegendSeries", () => {
     series("mid", { zone: "x" }, [5]),
   ]
 
-  it("puts every series under the expression, largest median first", () => {
-    const groups = groupLegendSeries(s, "", "up")
+  it("puts every series under its query, largest median first", () => {
+    const groups = groupLegendSeries(s, "")
     expect(groups.map((g) => g.title)).toEqual(["up"])
     expect(groups[0].series.map((x) => x.key)).toEqual(["high", "mid", "low", "empty"])
   })
 
   it("groups by a label's value", () => {
-    const groups = groupLegendSeries(s, "zone", "up")
+    const groups = groupLegendSeries(s, "zone")
     expect(groups.map((g) => [g.title, g.series.map((x) => x.key)])).toEqual([
       ["zone=\"x\"", ["mid", "low", "empty"]],
       ["zone=\"y\"", ["high"]],

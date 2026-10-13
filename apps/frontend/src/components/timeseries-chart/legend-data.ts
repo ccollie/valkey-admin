@@ -1,5 +1,4 @@
-import type { PromqlLabels } from "@common/src/timeseries-promql"
-import type { GraphSeries, SeriesStats } from "./promql-graph-data"
+import type { GraphSeries, SeriesStats } from "./chart-data"
 
 export const STATS_ORDER: (keyof SeriesStats)[] = ["min", "median", "max", "range", "last"]
 
@@ -7,13 +6,13 @@ export const STATS_ORDER: (keyof SeriesStats)[] = ["min", "median", "max", "rang
 export const LEGEND_COLLAPSE_SERIES_LIMIT = 50
 
 export interface LegendGroup {
-  // The label matcher shared by the group, or the expression when grouping by query.
+  // The label matcher shared by the group, or the series' query when not grouping by a label.
   title: string
   series: GraphSeries[]
 }
 
 // Fills "{{label}}" placeholders with the series' label values; missing labels become empty.
-export const applyLegendFormat = (labels: PromqlLabels, format: string): string =>
+export const applyLegendFormat = (labels: Record<string, string>, format: string): string =>
   format.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, name: string) => labels[name] ?? "")
 
 // Labels whose value is the same on every series; none when there is only one series.
@@ -28,10 +27,10 @@ export const labelNames = (series: GraphSeries[]): string[] =>
   [...new Set(series.flatMap((s) => Object.keys(s.labels)))].sort()
 
 // Series in groups, each ordered by median with the largest first; series without values go last.
-export function groupLegendSeries(series: GraphSeries[], groupBy: string, expr: string): LegendGroup[] {
+export function groupLegendSeries(series: GraphSeries[], groupBy: string): LegendGroup[] {
   const groups = new Map<string, GraphSeries[]>()
   for (const s of series) {
-    const title = groupBy ? `${groupBy}="${s.labels[groupBy] ?? ""}"` : expr
+    const title = groupBy ? `${groupBy}="${s.labels[groupBy] ?? ""}"` : s.group
     const members = groups.get(title)
     if (members) members.push(s)
     else groups.set(title, [s])
