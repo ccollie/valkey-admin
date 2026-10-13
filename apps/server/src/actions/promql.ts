@@ -8,13 +8,16 @@ import {
 } from "@valkey/valkey-glide"
 import {
   VALKEY,
+  TS_DASHBOARD_INFO_ARGS,
   buildNameLookupArgs,
   buildPromqlQueryArgs,
+  hasTsModuleInfo,
   parseNameLookupReply,
   parsePromqlReply,
   type PromqlNameLookup,
   type PromqlQuery
 } from "valkey-common"
+import { parseInfo } from "../utils"
 import { type Deps, runIndexCommand, safeSend, withDeps } from "./utils"
 
 // Every request carries an id chosen by the client, echoed in the reply so a panel can tell
@@ -33,8 +36,31 @@ type PromqlNamesPayload = {
 
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
-// Servers without valkey-timeseries are expected; the UI explains instead of erroring.
-const isUnsupported = (error: string) => /unknown command/i.test(error)
+// "ERR unknown command 'TS.QUERY', with args beginning with: 'up'" → "TS.QUERY"
+const unknownCommand = (error: string): string | null => {
+  if (!/unknown command/i.test(error)) return null
+  return /unknown command '([^']+)'/i.exec(error)?.[1].toUpperCase() ?? ""
+}
+
+// INFO ts_memory is filled in by any build of the module, PromQL or not.
+async function hasTimeseriesModule(client: GlideClient | GlideClusterClient): Promise<boolean> {
+  try {
+    const reply = await runIndexCommand(client, TS_DASHBOARD_INFO_ARGS.slice(0, 2))
+    return hasTsModuleInfo(parseInfo(String(reply ?? "")))
+  } catch {
+    return false
+  }
+}
+
+// Servers without valkey-timeseries are expected; the UI explains instead of erroring. So are
+// builds of the module without PromQL: they answer TS.QUERY with "unknown command" too, and
+// missingCommand names the command so the UI does not claim the module is absent.
+async function classifyError(client: GlideClient | GlideClusterClient, error: string) {
+  const command = unknownCommand(error)
+  if (command == null) return { unsupported: false, missingCommand: null }
+  const moduleLoaded = await hasTimeseriesModule(client)
+  return { unsupported: true, missingCommand: moduleLoaded ? command || null : null }
+}
 
 function reportConnectionError(ws: WebSocket, connectionId: string, err: unknown) {
   if (err instanceof ConnectionError || err instanceof TimeoutError || err instanceof ClosingError) {
@@ -71,7 +97,7 @@ export async function runPromqlQuery(
     const error = errorMessage(err)
     safeSend(ws, JSON.stringify({
       type: VALKEY.PROMQL.queryFailed,
-      payload: { connectionId, requestId, error, unsupported: isUnsupported(error) },
+      payload: { connectionId, requestId, error, ...await classifyError(client, error) },
     }))
     reportConnectionError(ws, connectionId, err)
   }
@@ -92,14 +118,17 @@ export async function lookupPromqlNames(
     const error = errorMessage(err)
     safeSend(ws, JSON.stringify({
       type: VALKEY.PROMQL.namesFailed,
-      payload: { connectionId, requestId, lookup, error, unsupported: isUnsupported(error) },
+      payload: { connectionId, requestId, lookup, error, ...await classifyError(client, error) },
     }))
     reportConnectionError(ws, connectionId, err)
   }
 }
 
 const missingClient = (ws: WebSocket, type: string, payload: object) => {
-  safeSend(ws, JSON.stringify({ type, payload: { ...payload, error: "Invalid connection Id", unsupported: false } }))
+  safeSend(ws, JSON.stringify({
+    type,
+    payload: { ...payload, error: "Invalid connection Id", unsupported: false, missingCommand: null },
+  }))
 }
 
 export const promqlQueryRequested = withDeps<Deps, void>(

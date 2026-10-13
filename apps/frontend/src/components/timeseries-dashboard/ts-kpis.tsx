@@ -70,11 +70,13 @@ export function TsKpis({ totals, rates, nodeCount }: TsKpisProps) {
         label="PromQL queued"
         tooltip={
           <TooltipIcon
-            description={`${formatCount(totals.promql.running)} running. Queries waiting for a worker.`}
+            description={totals.promql.available
+              ? `${formatCount(totals.promql.running)} running. Queries waiting for a worker.`
+              : "This build of valkey-timeseries does not include PromQL."}
             size={14}
           />
         }
-        value={formatCount(totals.promql.queued)}
+        value={totals.promql.available ? formatCount(totals.promql.queued) : "—"}
       />
     </div>
   )

@@ -107,6 +107,9 @@ export const VALKEY = {
     stringPoolRequested: "stringPoolRequested",
     stringPoolFulfilled: "stringPoolFulfilled",
     stringPoolFailed: "stringPoolFailed",
+    metricsResetRequested: "metricsResetRequested",
+    metricsResetFulfilled: "metricsResetFulfilled",
+    metricsResetFailed: "metricsResetFailed",
   }),
   COMMANDLOGS: makeNamespace( "commandLogs",{
     commandLogsRequested: "commandLogsRequested",

@@ -3,10 +3,15 @@ import assert from "node:assert"
 import {
   TS_DASHBOARD,
   aggregateTsModuleStats,
+  buildDebugStatsArgs,
+  buildDebugStatsResetArgs,
   buildStringPoolStatsArgs,
   hasTsModuleInfo,
   parseStringPoolStats,
   parseTsConfig,
+  parseTsConfigParams,
+  parseTsInflight,
+  parseTsMetrics,
   parseTsModuleStats,
   tsCommandKind
 } from "../timeseries-dashboard"
@@ -48,7 +53,12 @@ describe("parseTsModuleStats", () => {
     })
     assert.strictEqual(stats.internedStrings, 30)
     assert.strictEqual(stats.internedStringsBytes, 2048)
-    assert.deepStrictEqual(stats.promql, { running: 1, queued: 2, rejected: 3 })
+    assert.deepStrictEqual(stats.promql, { available: true, running: 1, queued: 2, rejected: 3 })
+  })
+
+  it("marks the PromQL pool unavailable for a build without ts_promql", () => {
+    const fields = Object.fromEntries(Object.entries(infoFields()).filter(([key]) => !key.startsWith("ts_queries_")))
+    assert.strictEqual(parseTsModuleStats(fields).promql.available, false)
   })
 
   it("keeps only ts.* workload commandstats, sorted and classified", () => {
@@ -96,7 +106,7 @@ describe("aggregateTsModuleStats", () => {
     assert.strictEqual(total.index.series, 12)
     assert.strictEqual(total.index.databases, 3)
     assert.strictEqual(total.internedStringsBytes, 4096)
-    assert.deepStrictEqual(total.promql, { running: 2, queued: 4, rejected: 6 })
+    assert.deepStrictEqual(total.promql, { available: true, running: 2, queued: 4, rejected: 6 })
     assert.deepStrictEqual(
       total.commands.map(({ command, calls, usec }) => [command, calls, usec]),
       [["ts.add", 11, 105], ["ts.madd", 4, 40], ["ts.range", 2, 8]],
@@ -125,10 +135,16 @@ describe("buildStringPoolStatsArgs", () => {
     assert.strictEqual(buildStringPoolStatsArgs(1e9)[2], String(TS_DASHBOARD.MAX_STRING_POOL_TOP_K))
     assert.strictEqual(buildStringPoolStatsArgs(NaN)[2], String(TS_DASHBOARD.DEFAULT_STRING_POOL_TOP_K))
   })
+
+  it("adds CLUSTER only for a cluster", () => {
+    assert.deepStrictEqual(buildStringPoolStatsArgs(5, true), ["TS._DEBUG", "STRINGPOOLSTATS", "5", "CLUSTER"])
+    assert.deepStrictEqual(buildDebugStatsArgs(false), ["TS._DEBUG", "STATS", "VERBOSE"])
+    assert.deepStrictEqual(buildDebugStatsResetArgs(true), ["TS._DEBUG", "STATS", "RESET", "CLUSTER"])
+  })
 })
 
 const bucket = (count: number) => [
-  "count", count, "bytes", count * 10, "avgSize", 10, "allocated", count * 16, "avgAllocated", 16, "utilization", 62,
+  "count", count, "bytes", count * 10, "avgSize", 10, "allocated", count * 16, "avgAllocated", 16, "utilizationPct", 62,
 ]
 const entry = (value: string, refCount: number) => ["value", value, "refCount", refCount, "bytes", 4, "allocated", 8]
 
@@ -148,7 +164,7 @@ describe("parseStringPoolStats", () => {
   it("reads the positional sections", () => {
     const stats = parseStringPoolStats(reply)
     assert.deepStrictEqual(stats.total, {
-      count: 30, bytes: 300, avgSize: 10, allocated: 480, avgAllocated: 16, utilization: 62,
+      count: 30, bytes: 300, avgSize: 10, allocated: 480, avgAllocated: 16, utilizationPct: 62,
     })
     assert.deepStrictEqual(stats.byRefCount.map((b) => [b.key, b.bucket.count]), [[1, 20], [5, 10]])
     assert.deepStrictEqual(stats.bySize.map((b) => b.key), [8])
@@ -158,9 +174,74 @@ describe("parseStringPoolStats", () => {
     assert.strictEqual(stats.topBySize[0].value, "a-very-long-label-value")
   })
 
+  it("reads utilization from modules that predate the Pct suffix", () => {
+    const old = parseStringPoolStats([["count", 1, "utilization", 40], [], [], []])
+    assert.strictEqual(old.total.utilizationPct, 40)
+  })
+
   it("leaves top-k lists empty when not requested", () => {
     const stats = parseStringPoolStats(reply.slice(0, 4))
     assert.deepStrictEqual(stats.topByRefCount, [])
     assert.deepStrictEqual(stats.topBySize, [])
+  })
+})
+
+describe("parseTsMetrics", () => {
+  // RESP2: each metric a flat field list, doubles as bulk strings.
+  const resp2 = [
+    ["name", "cron_interval_seconds", "section", "cron", "kind", "gauge", "value", "0.1", "description", "Tick"],
+    [
+      "name", "cron_tick_duration_seconds", "section", "cron", "kind", "histogram",
+      "value", ["count", 3, "sum", "4.2e-4", "buckets", [["0.000002", 1], ["0.000001", 0]]],
+      "description", "Per tick",
+    ],
+    ["name", "cron_ticks_total", "section", "cron", "kind", "counter", "value", 1843, "description", "Ticks"],
+  ]
+
+  it("reads counters, gauges and histograms", () => {
+    const [gauge, histogram, counter] = parseTsMetrics(resp2)
+    assert.deepStrictEqual(gauge, { name: "cron_interval_seconds", section: "cron", description: "Tick", kind: "gauge", value: 0.1 })
+    assert.deepStrictEqual(histogram.value, {
+      count: 3,
+      sum: 4.2e-4,
+      buckets: [{ le: 0.000001, count: 0 }, { le: 0.000002, count: 1 }],
+    })
+    assert.deepStrictEqual(counter.value, 1843)
+  })
+
+  it("keeps a CLUSTER gauge's value per node", () => {
+    // RESP3 maps, as Glide decodes them.
+    const [gauge] = parseTsMetrics([{
+      name: "exec_fanout_queued",
+      section: "exec",
+      kind: "gauge",
+      value: [{ key: "10.0.0.1:6379", value: 2 }, { key: "10.0.0.2:6379", value: 0 }],
+      description: "",
+    }])
+    assert.deepStrictEqual(gauge.value, { "10.0.0.1:6379": 2, "10.0.0.2:6379": 0 })
+  })
+})
+
+describe("parseTsInflight", () => {
+  it("tags each request with its coordinator", () => {
+    const requests = parseTsInflight("10.0.0.1:6379", [
+      ["id", "18446744073709551615", "command", "mrange", "ageMs", 120, "remoteTargets", 3, "outstanding", 1],
+    ])
+    assert.deepStrictEqual(requests, [{
+      nodeId: "10.0.0.1:6379", id: "18446744073709551615", command: "mrange", ageMs: 120, remoteTargets: 3, outstanding: 1,
+    }])
+  })
+})
+
+describe("parseTsConfigParams", () => {
+  it("reads the verbose listing", () => {
+    const [param] = parseTsConfigParams([[
+      "name", "ts-chunk-size-bytes", "type", "integer", "default", 4096, "min", 48, "max", "none",
+      "value", 8192, "description", "Chunk size", "mutable", "yes",
+    ]])
+    assert.deepStrictEqual(param, {
+      name: "ts-chunk-size-bytes", type: "integer", defaultValue: "4096", min: "48", max: "none",
+      value: "8192", description: "Chunk size", mutable: true,
+    })
   })
 })

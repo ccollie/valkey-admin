@@ -48,9 +48,13 @@ export interface PromqlPanel {
 
 export interface PromqlError {
   message: string
-  // The server has no valkey-timeseries module.
+  // The server does not have the command: no valkey-timeseries module, or a build without it.
   unsupported: boolean
+  // Set when the module is loaded but this build lacks the command, such as "TS.QUERY".
+  missingCommand: string | null
 }
+
+type FailurePayload = { requestId: string; error: string; unsupported: boolean; missingCommand?: string | null }
 
 export interface PromqlQueryResult {
   requestId: string
@@ -334,13 +338,13 @@ const promqlSlice = createSlice({
       target.error = null
       target.elapsedMs = elapsedMs
     },
-    queryFailed: (state, action: ConnectionPayload<{ requestId: string; error: string; unsupported: boolean }>) => {
-      const { connectionId, requestId, error, unsupported } = action.payload
+    queryFailed: (state, action: ConnectionPayload<FailurePayload>) => {
+      const { connectionId, requestId, error, unsupported, missingCommand = null } = action.payload
       const target = findResult(state.connections[connectionId], requestId)
       if (!target) return
       target.status = ERROR
       target.result = null
-      target.error = { message: error, unsupported }
+      target.error = { message: error, unsupported, missingCommand }
     },
     // Only the page-wide metric name list is kept here; autocompletion lookups wait for
     // their reply directly (see promqlRequests.ts).
@@ -363,13 +367,13 @@ const promqlSlice = createSlice({
       metricNames.status = FULFILLED
       metricNames.names = [...names].sort()
     },
-    namesFailed: (state, action: ConnectionPayload<{ requestId: string; error: string; unsupported: boolean }>) => {
-      const { connectionId, requestId, error, unsupported } = action.payload
+    namesFailed: (state, action: ConnectionPayload<FailurePayload>) => {
+      const { connectionId, requestId, error, unsupported, missingCommand = null } = action.payload
       const metricNames = state.connections[connectionId]?.metricNames
       if (!metricNames || metricNames.requestId !== requestId) return
       metricNames.status = ERROR
       metricNames.names = []
-      metricNames.error = { message: error, unsupported }
+      metricNames.error = { message: error, unsupported, missingCommand }
     },
   },
   extraReducers: (builder) => {

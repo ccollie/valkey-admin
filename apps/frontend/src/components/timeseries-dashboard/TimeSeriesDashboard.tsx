@@ -20,6 +20,8 @@ import { TsCommandTable } from "./ts-command-table"
 import { TsStringPool } from "./ts-string-pool"
 import { TsNodeTable } from "./ts-node-table"
 import { TsConfigTable } from "./ts-config-table"
+import { TsMetrics } from "./ts-metrics"
+import { TsInflight } from "./ts-inflight"
 import { useCardinalityPath, usePromqlPath } from "./use-cardinality-path"
 import { formatBytesShort, formatCompact, formatCount, formatRate, moduleHeapBytes } from "./ts-dashboard-utils"
 import { useAppDispatch } from "@/hooks/hooks"
@@ -33,6 +35,7 @@ import {
   selectTsDashboardSnapshot,
   selectTsDashboardStatus,
   selectTsDashboardTotals,
+  selectTsMetricRates,
   statsRequested
 } from "@/state/valkey-features/timeseries-dashboard/timeSeriesDashboardSlice"
 import { cn } from "@/lib/utils"
@@ -51,6 +54,7 @@ export const TimeSeriesDashboard = () => {
   const totals = useSelector(selectTsDashboardTotals(connectionId))
   const rates = useSelector(selectTsDashboardRates(connectionId))
   const history = useSelector(selectTsDashboardHistory(connectionId))
+  const metricRates = useSelector(selectTsMetricRates(connectionId))
   const error = useSelector(selectTsDashboardError(connectionId))
   const lastUpdatedAt = useSelector(selectTsDashboardLastUpdatedAt(connectionId))
   const pending = status === PENDING
@@ -89,6 +93,7 @@ export const TimeSeriesDashboard = () => {
       )
     }
     const nodeCount = snapshot.nodes.length
+    const { debug } = snapshot
     return (
       <>
         {/* Polling keeps going after a failure, so stale figures stay visible with the error above them. */}
@@ -139,9 +144,22 @@ export const TimeSeriesDashboard = () => {
           />
         </div>
         <TsCommandTable commands={totals.commands} rates={rates} />
-        <TsStringPool connectionId={connectionId} debugMode={debugModeOf(snapshot.config)} />
+        <TsMetrics
+          cluster={snapshot.cluster}
+          connectionId={connectionId}
+          error={debug.error}
+          metrics={debug.metrics}
+          rates={metricRates}
+        />
+        {snapshot.cluster && <TsInflight error={debug.error} requests={debug.inflight} />}
+        <TsStringPool
+          cluster={snapshot.cluster}
+          connectionId={connectionId}
+          debugMode={debugModeOf(snapshot.config)}
+          primaries={snapshot.nodes.map((node) => node.nodeId)}
+        />
         {nodeCount > 1 && <TsNodeTable nodes={snapshot.nodes} />}
-        <TsConfigTable config={snapshot.config} />
+        <TsConfigTable config={snapshot.config} params={debug.configParams} />
       </>
     )
   }

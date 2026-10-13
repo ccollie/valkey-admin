@@ -19,7 +19,9 @@ const columns: TsColumn<NodeRow>[] = [
     header: "PromQL running / queued",
     align: "right",
     className: "w-44",
-    cell: (row) => `${formatCount(row.promql.running)} / ${formatCount(row.promql.queued)}`,
+    cell: (row) => row.promql.available
+      ? `${formatCount(row.promql.running)} / ${formatCount(row.promql.queued)}`
+      : "—",
   },
 ]
 

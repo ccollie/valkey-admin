@@ -32,14 +32,23 @@ export function PromqlResultView({ query, children }: PromqlResultViewProps) {
     )
   }
   if (query.status === ERROR && query.error) {
+    const { unsupported, missingCommand, message } = query.error
+    const [title, description] = missingCommand
+      ? [
+        "PromQL not available in this module build",
+        `The valkey-timeseries module is loaded, but this build does not include ${missingCommand}. PromQL needs ` +
+          "a build that provides TS.QUERY and TS.QUERYRANGE.",
+      ]
+      : unsupported
+        ? [
+          "TimeSeries module not available",
+          "PromQL queries are evaluated by the valkey-timeseries module, which is not loaded on this server.",
+        ]
+        : ["Error executing query", message]
     return (
       <Alert variant="destructive">
-        <AlertTitle>{query.error.unsupported ? "TimeSeries module not available" : "Error executing query"}</AlertTitle>
-        <AlertDescription className="break-all">
-          {query.error.unsupported
-            ? "PromQL queries are evaluated by the valkey-timeseries module, which is not loaded on this server."
-            : query.error.message}
-        </AlertDescription>
+        <AlertTitle>{title}</AlertTitle>
+        <AlertDescription className="break-all">{description}</AlertDescription>
       </Alert>
     )
   }
