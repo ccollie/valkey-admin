@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { EditorState } from "@codemirror/state"
+import { syntaxTree } from "@codemirror/language"
 import { seriesFilter, filterArgs } from "./extension"
 
 const stateOf = (doc: string, multiline = false) => EditorState.create({ doc, extensions: seriesFilter({ multiline }) })
@@ -17,10 +18,17 @@ describe("filterArgs", () => {
 })
 
 describe("seriesFilter", () => {
+  it("parses newlines as whitespace in a single-selector editor and as separators when multiline", () => {
+    const selectors = (state: EditorState) => syntaxTree(state).topNode.getChildren("Selector").length
+    expect(selectors(stateOf("cpu{} or\nmem{}"))).toBe(1)
+    expect(selectors(stateOf("a=1\nb=2", true))).toBe(2)
+  })
+
   it("registers completion only when given a name source", () => {
     const sources = (state: EditorState) => state.languageDataAt("autocomplete", 0)
     expect(sources(stateOf(""))).toEqual([])
     const names = { metricNames: async () => [], labelNames: async () => [], labelValues: async () => [] }
     expect(sources(EditorState.create({ extensions: seriesFilter({ names }) }))).toHaveLength(1)
+    expect(sources(EditorState.create({ extensions: seriesFilter({ names, multiline: true }) }))).toHaveLength(1)
   })
 })

@@ -24,13 +24,28 @@ export function unquote(literal: string): string {
   const closed = literal.length > 1 && literal.endsWith(quote)
   const body = literal.slice(1, closed ? -1 : undefined)
   if (quote === "`") return body
-  return body.replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|[0-7]{3}|[^])/g, (_, esc: string) => {
+  return body.replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|[0-7]{3}|[^])/g, (_, esc: string) => {
     if (esc.length > 1) {
-      const radix = esc[0] === "x" || esc[0] === "u" ? 16 : 8
-      return String.fromCharCode(parseInt(radix === 16 ? esc.slice(1) : esc, radix))
+      const hex = /^[xuU]/.test(esc)
+      return String.fromCodePoint(parseInt(hex ? esc.slice(1) : esc, hex ? 16 : 8))
     }
     return SIMPLE_ESCAPES[esc] ?? esc
   })
+}
+
+// The escapes the module's unquoting accepts; any other is a syntax error on the server.
+const KNOWN_ESCAPE = /^(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|[0-7]{3}|[abfnrtv\\"'`])/
+
+// The first escape in a "..." or '...' literal the server would reject, such as \. or \d.
+export function invalidEscape(literal: string): string | null {
+  if (literal[0] === "`") return null
+  const body = literal.slice(1)
+  for (let i = body.indexOf("\\"); i >= 0;) {
+    const known = KNOWN_ESCAPE.exec(body.slice(i + 1))
+    if (!known) return body.slice(i, i + 2)
+    i = body.indexOf("\\", i + 1 + known[0].length)
+  }
+  return null
 }
 
 // Escapes a value for the inside of a literal opened with `quote`. Raw strings cannot hold a
