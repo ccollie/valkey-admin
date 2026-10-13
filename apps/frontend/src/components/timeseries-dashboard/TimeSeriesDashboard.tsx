@@ -1,7 +1,7 @@
 import { useEffect } from "react"
 import { useSelector } from "react-redux"
 import { Link, useParams } from "react-router"
-import { ChartBarDecreasing, ChartSpline, RefreshCcw, SquareFunction } from "lucide-react"
+import { ChartBarDecreasing, ChartNoAxesCombined, ChartSpline, RefreshCcw, SquareFunction } from "lucide-react"
 import { formatBytes } from "@common/src/bytes-conversion"
 import { PENDING } from "@common/src/constants"
 import { TS_CONFIG, TS_DASHBOARD } from "@common/src/timeseries-dashboard"
@@ -22,7 +22,7 @@ import { TsNodeTable } from "./ts-node-table"
 import { TsConfigTable } from "./ts-config-table"
 import { TsMetrics } from "./ts-metrics"
 import { TsInflight } from "./ts-inflight"
-import { useCardinalityPath, usePromqlPath } from "./use-cardinality-path"
+import { useCardinalityPath, useMrangePath, usePromqlPath } from "./use-cardinality-path"
 import { formatBytesShort, formatCompact, formatCount, formatRate, moduleHeapBytes } from "./ts-dashboard-utils"
 import { useAppDispatch } from "@/hooks/hooks"
 import {
@@ -60,6 +60,7 @@ export const TimeSeriesDashboard = () => {
   const pending = status === PENDING
   const cardinalityPath = useCardinalityPath()
   const promqlPath = usePromqlPath()
+  const mrangePath = useMrangePath()
 
   // Refreshes while the page is open; history survives navigating away and back.
   useEffect(() => {
@@ -182,6 +183,12 @@ export const TimeSeriesDashboard = () => {
             <Link title="Evaluate PromQL expressions against this server's time series" to={promqlPath}>
               <SquareFunction size={15} />
               PromQL Query
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link title="Query several sets of series with TS.MRANGE and compare them on one chart" to={mrangePath}>
+              <ChartNoAxesCombined size={15} />
+              MRANGE
             </Link>
           </Button>
           <Button asChild size="sm" variant="outline">
