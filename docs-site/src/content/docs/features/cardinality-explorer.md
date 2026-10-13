@@ -35,11 +35,11 @@ Below the totals, tables rank the entries with the most series. Each table can b
 
 | Field | Description |
 | --- | --- |
-| Series selector | A series selector such as `{__name__="http_requests_total", env="prod"}`. Empty means every series. |
+| Series selector | A [series selector](/reference/series-selectors/) such as `{__name__="http_requests_total", env="prod"}`. The editor completes metric names, labels and values and underlines anything the server would reject. Empty means every series. |
 | Focus label | A label name whose values are broken down by series count. |
 | Limit entries | How many entries each table returns (1–1000, default 10). |
 
-Press **Run** (or Enter) to apply the fields, and **Reset** to return to the unfiltered view.
+Press **Run** (or Enter) to apply the fields, and **Reset** to return to the unfiltered view. While the completion list is open, Enter picks the highlighted entry instead.
 
 ## Drilling Down
 
