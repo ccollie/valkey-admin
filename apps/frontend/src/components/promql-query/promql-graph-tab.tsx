@@ -17,7 +17,7 @@ function GraphResult({ matrix, query, displayMode, legend, onChangeLegend }: {
   legend: GraphLegendSettings
   onChangeLegend: (changes: Partial<GraphLegendSettings>) => void
 }) {
-  const data = useMemo(() => buildGraphData(matrix, query.expr), [matrix, query.expr])
+  const data = useMemo(() => buildGraphData(matrix, query.expr, undefined, query), [matrix, query])
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   if (data.series.length === 0) return <EmptyResult />
   return (

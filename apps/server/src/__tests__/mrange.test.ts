@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, mock } from "node:test"
 import assert from "node:assert"
-import { ConnectionError } from "@valkey/valkey-glide"
+import { ConnectionError, TimeoutError } from "@valkey/valkey-glide"
 import { DEFAULT_MRANGE_ADVANCED, MRANGE, VALKEY, type MrangeCommand } from "valkey-common"
 import { runMrangeQuery } from "../actions/mrange"
 
@@ -106,6 +106,17 @@ describe("runMrangeQuery", () => {
     const [msg] = parse(messages)
     assert.strictEqual(msg.type, VALKEY.MRANGE.queryFailed)
     assert.match(msg.payload.error, /Invalid bucket/)
+  })
+
+  it("reports a slow query as a timeout without dropping the connection", async () => {
+    const { mockWs, messages } = createMockWs()
+    const client = createMockClient({ "TS.MRANGE": new TimeoutError("timed out") })
+
+    await runMrangeQuery(client as any, mockWs as any, payload)
+
+    const sent = parse(messages)
+    assert.deepStrictEqual(sent.map((m) => m.type), [VALKEY.MRANGE.queryFailed])
+    assert.match(sent[0].payload.error, /timed out/)
   })
 
   it("also reports a lost connection", async () => {

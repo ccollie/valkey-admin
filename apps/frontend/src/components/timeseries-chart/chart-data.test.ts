@@ -55,6 +55,16 @@ describe("pointsAt", () => {
   })
 })
 
+describe("pointsAt at a missing sample", () => {
+  it("leaves out a series with no sample near the hovered time", () => {
+    const b = series("b", [{ t: 0, v: 1 }, { t: 1000, v: 1 }, { t: 3000, v: 1 }, { t: 4000, v: 1 }])
+    const steps = new Map([["b", 1000]])
+    expect(pointsAt([b], 2000, steps)).toEqual([])
+    expect(pointsAt([b], 2400, steps)).toEqual([])
+    expect(pointsAt([b], 2600, steps).map((p) => p.point)).toEqual([{ t: 3000, v: 1 }])
+  })
+})
+
 describe("nearestPoint", () => {
   const points = [{ t: 0, v: 1 }, { t: 60, v: 2 }, { t: 120, v: 3 }]
 

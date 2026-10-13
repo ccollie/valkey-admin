@@ -43,9 +43,9 @@ describe("buildMrangeChart", () => {
     const queries = [query("a", "A"), query("b", "B", { aggregation: { aggregator: "avg", condition: null, bucket: "1m" } })]
     const chart = buildMrangeChart(queries, { a: run(["s1", "s2"]), b: run(["s3"], 40) })
     expect(chart.series.map((s) => [s.key, s.name, s.group])).toEqual([
-      ["A:0", "A: s1", "A · raw · 2 series"],
-      ["A:1", "A: s2", "A · raw · 2 series"],
-      ["B:0", "B: s3", "B · avg 1m · 1 of 40 series"],
+      ["A:s1", "A: s1", "A · raw · 2 series"],
+      ["A:s2", "A: s2", "A · raw · 2 series"],
+      ["B:s3", "B: s3", "B · avg 1m · 1 of 40 series"],
     ])
     expect(chart.series.map((s) => s.color)).toEqual(["var(--chart-1)", "var(--chart-2)", "var(--chart-3)"])
     expect(chart.series[0].points).toEqual([{ t: 1000, v: 0 }, { t: 2000, v: null }])
@@ -59,12 +59,12 @@ describe("buildMrangeChart", () => {
 
   it("leaves out disabled queries and queries without results", () => {
     const queries = [query("a", "A", { enabled: false }), query("b", "B"), query("c", "C")]
-    expect(buildMrangeChart(queries, { a: run(["s1"]), c: run(["s2"]) }).series.map((s) => s.key)).toEqual(["C:0"])
+    expect(buildMrangeChart(queries, { a: run(["s1"]), c: run(["s2"]) }).series.map((s) => s.key)).toEqual(["C:s2"])
   })
 
   it("draws at most the given number of series and counts the rest", () => {
     const chart = buildMrangeChart([query("a", "A"), query("b", "B")], { a: run(["1", "2"]), b: run(["3", "4"]) }, 3)
-    expect(chart.series.map((s) => s.key)).toEqual(["A:0", "A:1", "B:0"])
+    expect(chart.series.map((s) => s.key)).toEqual(["A:1", "A:2", "B:3"])
     expect(chart.totalSeries).toBe(4)
   })
 })
