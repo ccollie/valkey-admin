@@ -3,25 +3,14 @@ import * as R from "ramda"
 import { ERROR, FULFILLED, LOCAL_STORAGE, PENDING, SESSION_STORAGE, VALKEY } from "@common/src/constants.ts"
 import type { PromqlNameLookup, PromqlQuery, PromqlResult } from "@common/src/timeseries-promql"
 import type { RootState } from "@/store.ts"
+import type { GraphDisplayMode, GraphLegendSettings, GraphLegendView } from "@/components/timeseries-chart/legend-settings"
 import { connectPending, deleteConnection } from "@/state/valkey-features/connection/connectionSlice.ts"
 
 type PromqlStatus = typeof PENDING | typeof FULFILLED | typeof ERROR
 
 export type PromqlTab = "table" | "graph" | "json"
-export type GraphDisplayMode = "lines" | "stacked"
-export type GraphLegendView = "lines" | "table"
+export type { GraphDisplayMode, GraphLegendSettings, GraphLegendView }
 export type QueryKind = PromqlQuery["kind"]
-
-export interface GraphLegendSettings {
-  view: GraphLegendView
-  // Leaves out labels every series shares, listing them once in the group header instead.
-  hideCommonLabels: boolean
-  hideStats: boolean
-  // Names series by a template such as "{{instance}}"; empty shows the full series name.
-  format: string
-  // Groups series by this label's value; empty puts them all under the query.
-  groupBy: string
-}
 
 export type GraphResolution =
   | { type: "auto"; density: "low" | "medium" | "high" }

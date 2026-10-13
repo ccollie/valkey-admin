@@ -1,76 +1,25 @@
 import { useMemo, useState } from "react"
 import { ChartArea, ChartLine } from "lucide-react"
-import { Area, AreaChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
-import { Typography } from "../ui/typography"
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert"
 import { ButtonGroup } from "../ui/button-group"
-import { axisTimeFormatter, formatAxisValue, formatSampleTime, formatSampleValue } from "../key-browser/key-details/timeseries/format"
+import { SeriesChart } from "../timeseries-chart/series-chart"
 import { EmptyResult, PromqlResultView, QueryStats } from "./promql-result-view"
 import { RangeInput, ResolutionInput, TimeInput } from "./promql-time-controls"
-import { buildGraphData, type GraphData, type GraphSeries } from "./promql-graph-data"
-import { GraphLegend } from "./promql-graph-legend"
-import { nextHiddenSeries } from "./promql-legend-data"
+import { buildGraphData } from "./promql-graph-data"
 import { usePanelQuery } from "./use-panel-query"
 import type { PromqlMatrixSeries, PromqlRangeQuery } from "@common/src/timeseries-promql"
 import type { GraphDisplayMode, GraphLegendSettings, PromqlPanel } from "@/state/valkey-features/promql/promqlSlice"
 
-const CHART_HEIGHT = 360
-// Most series listed in the tooltip, highest values first.
-const MAX_TOOLTIP_SERIES = 10
-const tickStyle = { fill: "var(--muted-foreground)", fontSize: 12 }
-
-interface GraphTooltipProps {
-  active?: boolean
-  label?: string | number
-  payload?: ReadonlyArray<{ dataKey?: unknown; value?: unknown }>
-  seriesByKey: Map<string, GraphSeries>
-}
-
-function GraphTooltip({ active, label, payload, seriesByKey }: GraphTooltipProps) {
-  if (!active || !payload?.length) return null
-  const entries = payload
-    .filter((p) => typeof p.value === "number")
-    .map((p) => ({ series: seriesByKey.get(String(p.dataKey)), value: p.value as number }))
-    .filter((e): e is { series: GraphSeries; value: number } => e.series !== undefined)
-    .sort((a, b) => b.value - a.value)
-  return (
-    <div className="max-w-xl rounded-md border border-border bg-popover px-3 py-2 text-popover-foreground shadow-md">
-      <Typography variant="bodyXs">{formatSampleTime(Number(label))}</Typography>
-      {entries.slice(0, MAX_TOOLTIP_SERIES).map(({ series, value }) => (
-        <div className="flex items-center gap-2" key={series.key}>
-          <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: series.color }} />
-          <Typography className="truncate" variant="code">{series.name}</Typography>
-          <Typography className="ml-auto pl-3 tabular-nums" variant="code">{formatSampleValue(value)}</Typography>
-        </div>
-      ))}
-      {entries.length > MAX_TOOLTIP_SERIES && (
-        <Typography className="text-muted-foreground" variant="bodyXs">
-          and {entries.length - MAX_TOOLTIP_SERIES} more
-        </Typography>
-      )}
-    </div>
-  )
-}
-
-interface PromqlGraphProps {
-  data: GraphData
+function GraphResult({ matrix, query, displayMode, legend, onChangeLegend }: {
+  matrix: PromqlMatrixSeries[]
   query: PromqlRangeQuery
   displayMode: GraphDisplayMode
   legend: GraphLegendSettings
   onChangeLegend: (changes: Partial<GraphLegendSettings>) => void
-}
-
-function  PromqlGraph({ data, query, displayMode, legend, onChangeLegend }: PromqlGraphProps) {
+}) {
+  const data = useMemo(() => buildGraphData(matrix, query.expr), [matrix, query.expr])
   const [hidden, setHidden] = useState<Set<string>>(new Set())
-  const seriesByKey = useMemo(() => new Map(data.series.map((s) => [s.key, s])), [data.series])
-  const formatTick = axisTimeFormatter(query.end - query.start)
-  const visible = data.series.filter((s) => !hidden.has(s.key))
-  const stacked = displayMode === "stacked"
-  const Chart = stacked ? AreaChart : LineChart
-
-  const allKeys = data.series.map((s) => s.key)
-  const clickSeries = (key: string, toggleOnly: boolean) => setHidden((prev) => nextHiddenSeries(prev, key, allKeys, toggleOnly))
-
+  if (data.series.length === 0) return <EmptyResult />
   return (
     <>
       {data.totalSeries > data.series.length && (
@@ -81,93 +30,16 @@ function  PromqlGraph({ data, query, displayMode, legend, onChangeLegend }: Prom
           </AlertDescription>
         </Alert>
       )}
-      <figure aria-label={`Graph of ${data.series.length} series`} className="w-full" style={{ height: CHART_HEIGHT }}>
-        <ResponsiveContainer height="100%" width="100%">
-          <Chart data={data.rows} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
-            <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
-            <XAxis
-              allowDataOverflow
-              dataKey="t"
-              domain={[query.start, query.end]}
-              minTickGap={48}
-              scale="time"
-              stroke="var(--border)"
-              tick={tickStyle}
-              tickFormatter={formatTick}
-              type="number"
-            />
-            <YAxis domain={["auto", "auto"]} stroke="var(--border)" tick={tickStyle} tickFormatter={formatAxisValue} width={64} />
-            <Tooltip
-              content={({ active, payload, label }) => (
-                <GraphTooltip active={active} label={label} payload={payload} seriesByKey={seriesByKey} />
-              )}
-              cursor={{ stroke: "var(--muted-foreground)", strokeDasharray: "3 3" }}
-              isAnimationActive={false}
-            />
-            {visible.map((s) =>
-              stacked ? (
-                <Area
-                  dataKey={s.key}
-                  fill={s.color}
-                  fillOpacity={0.25}
-                  isAnimationActive={false}
-                  key={s.key}
-                  name={s.name}
-                  stackId="stack"
-                  stroke={s.color}
-                  strokeWidth={1.5}
-                  type="linear"
-                />
-              ) : (
-                <Line
-                  activeDot={{ r: 4, stroke: "var(--background)", strokeWidth: 2 }}
-                  connectNulls={false}
-                  dataKey={s.key}
-                  dot={false}
-                  isAnimationActive={false}
-                  key={s.key}
-                  name={s.name}
-                  stroke={s.color}
-                  strokeWidth={1.5}
-                  type="linear"
-                />
-              ),
-            )}
-          </Chart>
-        </ResponsiveContainer>
-      </figure>
-      <GraphLegend
-        expr={query.expr}
+      <SeriesChart
+        displayMode={displayMode}
+        domain={[query.start, query.end]}
         hidden={hidden}
-        onChangeSettings={onChangeLegend}
-        onClickSeries={clickSeries}
-        onShowAll={() => setHidden(new Set())}
+        legend={legend}
+        onChangeLegend={onChangeLegend}
+        onHiddenChange={setHidden}
         series={data.series}
-        settings={legend}
       />
     </>
-  )
-}
-
-function GraphResult({ matrix, query, displayMode, legend, onChangeLegend }: {
-  matrix: PromqlMatrixSeries[]
-  query: PromqlRangeQuery
-  displayMode: GraphDisplayMode
-  legend: GraphLegendSettings
-  onChangeLegend: (changes: Partial<GraphLegendSettings>) => void
-}) {
-  const data = useMemo(() => buildGraphData(matrix), [matrix])
-  if (data.series.length === 0) return <EmptyResult />
-  // Remounts on a new result so hidden series do not carry over to unrelated lines.
-  return (
-    <PromqlGraph
-      data={data}
-      displayMode={displayMode}
-      key={JSON.stringify(query)}
-      legend={legend}
-      onChangeLegend={onChangeLegend}
-      query={query}
-    />
   )
 }
 
@@ -207,6 +79,8 @@ export function PromqlGraphTab({ connectionId, panel, onChange }: PromqlGraphTab
           result.resultType === "matrix" && query?.query.kind === "range" ? (
             <GraphResult
               displayMode={panel.displayMode}
+              // Remounts on a new result so hidden series do not carry over to unrelated lines.
+              key={JSON.stringify(query.query)}
               legend={panel.legend}
               matrix={result.result}
               onChangeLegend={(changes) => onChange({ legend: { ...panel.legend, ...changes } })}
