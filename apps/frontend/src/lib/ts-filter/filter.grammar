@@ -3,8 +3,11 @@
 // filter-syntax doc describes: `or`, quoted metric names, and value lists in braces. The parser's
 // ^= / ^~ prefix operators and # comments are deliberately left out.
 //
-// Each line holds one selector, i.e. one FILTER argument; the server ANDs the arguments.
-// Inside braces and value lists, newlines are plain whitespace.
+// With the `lines` dialect, each line holds one selector, i.e. one FILTER argument; the server
+// ANDs the arguments. Without it, newlines are whitespace, as in the one argument the server reads.
+// Inside braces and value lists, newlines are always whitespace.
+
+@dialects { lines }
 
 @top FilterList { newline* (Selector (newline+ Selector)* newline*)? }
 
@@ -47,9 +50,11 @@ listValue { String | Identifier | Number }
 @skip { whitespace }
 
 @tokens {
-  whitespace { $[ \t\r\f]+ }
+  whitespace { $[ \t\r\f]+ | "\n" }
 
-  newline { "\n" }
+  newline[@dialect=lines] { "\n" }
+
+  @precedence { newline, whitespace }
 
   Identifier { $[_a-zA-Z] $[_a-zA-Z0-9:.\-]* }
 

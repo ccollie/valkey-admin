@@ -118,7 +118,7 @@ FilterList(Selector(Alternative(SeriesSelector(MetricName(Identifier),LabelMatch
 
 FilterList(Selector(Alternative(SeriesSelector(LabelMatchers("{",MatcherGroup(LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(Number)),",",LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(Number)),",",LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(Number))),"}")))))
 
-# One selector per line
+# One selector per line {"dialect":"lines"}
 
 region=
 foo{a="b",
@@ -129,6 +129,15 @@ foo{a="b",
 ==>
 
 FilterList(Selector(Alternative(BasicMatcher(LabelName(Identifier),MatchOp(Eq)))),Selector(Alternative(SeriesSelector(MetricName(Identifier),LabelMatchers("{",MatcherGroup(LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(String)),",",LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(String))),"}")))),Selector(Alternative(SeriesSelector(LabelMatchers("{",MatcherGroup(LabelMatcher(LabelName(Identifier),MatchOp(Eq),MatchValue(String))),"}")))))
+
+# Newlines are whitespace in a single selector
+
+cpu{} or
+mem{}
+
+==>
+
+FilterList(Selector(Alternative(SeriesSelector(MetricName(Identifier),LabelMatchers("{","}"))),Or,Alternative(SeriesSelector(MetricName(Identifier),LabelMatchers("{","}")))))
 
 # Two selectors on one line
 
