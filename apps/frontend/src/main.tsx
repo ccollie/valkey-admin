@@ -30,6 +30,14 @@ const promqlQuery = (
   </Suspense>
 )
 
+// The MRANGE view uses the same editor and charting, so it also loads on first visit.
+const MrangeView = lazy(() => import("@/components/mrange-view/MrangeView.tsx").then((m) => ({ default: m.MrangeView })))
+const mrangeView = (
+  <Suspense fallback={<LoadingState message="Loading MRANGE view..." />}>
+    <MrangeView />
+  </Suspense>
+)
+
 // eslint-disable-next-line react-refresh/only-export-components
 const AppWithHistory = () => {
   const location = useLocation()
@@ -63,6 +71,7 @@ const AppWithHistory = () => {
           <Route element={<TimeSeriesDashboard />} path="/:clusterId/:id/timeseries" />
           <Route element={<CardinalityExplorer />} path="/:clusterId/:id/cardinality" />
           <Route element={promqlQuery} path="/:clusterId/:id/promql" />
+          <Route element={mrangeView} path="/:clusterId/:id/mrange" />
           <Route element={<Settings />} path="/:clusterId/:id/settings" />
           <Route element={<LearnMore />} path="/:clusterId/:id/learnmore" />
         </Route>
@@ -77,6 +86,7 @@ const AppWithHistory = () => {
           <Route element={<TimeSeriesDashboard />} path="/:id/timeseries" />
           <Route element={<CardinalityExplorer />} path="/:id/cardinality" />
           <Route element={promqlQuery} path="/:id/promql" />
+          <Route element={mrangeView} path="/:id/mrange" />
           <Route element={<Settings />} path="/:id/settings" />
           <Route element={<LearnMore />} path="/:id/learnmore" />
         </Route>
