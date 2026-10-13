@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react"
+import { useRef, useState, type FormEvent } from "react"
 import { Play, RotateCcw } from "lucide-react"
 import * as R from "ramda"
 import { CARDINALITY, DEFAULT_CARDINALITY_QUERY, type CardinalityQuery } from "@common/src/timeseries-cardinality"
@@ -7,6 +7,8 @@ import { Label } from "../ui/label"
 import { NumberInput } from "../ui/number-input"
 import { Button } from "../ui/button"
 import { TooltipIcon } from "../ui/tooltip-icon"
+import { SeriesFilterInput } from "../series-filter/series-filter-input"
+import type { PromqlNameLookup } from "@common/src/timeseries-promql"
 
 interface CardinalityQueryFormProps {
   // The last submitted query; the form keeps its own draft until Run.
@@ -14,9 +16,12 @@ interface CardinalityQueryFormProps {
   query: CardinalityQuery
   pending: boolean
   onRun: (query: CardinalityQuery) => void
+  // Completion lookups for the series selector.
+  lookupNames: (lookup: PromqlNameLookup) => Promise<string[]>
 }
 
-export function CardinalityQueryForm({ query, pending, onRun }: CardinalityQueryFormProps) {
+export function CardinalityQueryForm({ query, pending, onRun, lookupNames }: CardinalityQueryFormProps) {
+  const formRef = useRef<HTMLFormElement>(null)
   const [match, setMatch] = useState(query.match)
   const [focusLabel, setFocusLabel] = useState(query.focusLabel)
   const [topN, setTopN] = useState(query.topN)
@@ -28,15 +33,15 @@ export function CardinalityQueryForm({ query, pending, onRun }: CardinalityQuery
   }
 
   return (
-    <form className="flex flex-wrap items-end gap-3" onSubmit={handleSubmit}>
+    <form className="flex flex-wrap items-end gap-3" onSubmit={handleSubmit} ref={formRef}>
       <div className="flex min-w-64 flex-1 flex-col gap-1.5">
-        <Label htmlFor="cardinality-match">Series selector</Label>
-        <Input
-          className="font-mono"
-          id="cardinality-match"
-          onChange={(e) => setMatch(e.target.value)}
+        <Label>Series selector</Label>
+        <SeriesFilterInput
+          aria-label="Series selector"
+          lookupNames={lookupNames}
+          onChange={setMatch}
+          onSubmit={() => formRef.current?.requestSubmit()}
           placeholder={"{__name__=\"http_requests_total\", env=\"prod\"}"}
-          spellCheck={false}
           value={match}
         />
       </div>
