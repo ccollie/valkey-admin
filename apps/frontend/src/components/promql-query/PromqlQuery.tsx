@@ -52,7 +52,9 @@ export const PromqlQuery = () => {
   }, [connectionId, dispatch, metricNamesStatus, panels.length])
 
   const renderContent = () => {
-    if (metricNamesError?.unsupported) {
+    // A build without the name lookups can still evaluate queries, so only a missing module
+    // replaces the page.
+    if (metricNamesError?.unsupported && !metricNamesError.missingCommand) {
       return (
         <EmptyState
           description={
@@ -70,7 +72,10 @@ export const PromqlQuery = () => {
           <Alert variant="destructive">
             <AlertTitle>Unable to load metric names</AlertTitle>
             <AlertDescription>
-              Autocompletion will not suggest metric names: {metricNamesError.message}
+              {metricNamesError.missingCommand
+                ? "Autocompletion will not suggest metric names: this build of valkey-timeseries does not include " +
+                  `${metricNamesError.missingCommand}.`
+                : `Autocompletion will not suggest metric names: ${metricNamesError.message}`}
             </AlertDescription>
           </Alert>
         )}

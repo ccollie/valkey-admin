@@ -12,7 +12,7 @@ Open it with the **PromQL Query** button on the [TimeSeries](/features/timeserie
 - The [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) module must be loaded. Instant queries run with `TS.QUERY` and graphs with `TS.QUERYRANGE`; autocompletion reads `TS.METRICNAMES`, `TS.LABELNAMES`, and `TS.LABELVALUES`.
 - Queries are per logical database: they read the series of the current connection's database. In cluster mode the module fans each query out across shards.
 
-If the module is not loaded, the page explains that instead of showing an error.
+If the module is not loaded, the page explains that instead of showing an error. If the module is loaded but the build does not include a command the page needs, the page names the missing command instead: queries report that the build has no PromQL (`TS.QUERY` / `TS.QUERYRANGE`), and a missing name lookup only turns off metric name autocompletion.
 
 ## Writing expressions
 

@@ -3,7 +3,7 @@ import { describe, it, mock } from "node:test"
 import assert from "node:assert"
 import { GlideClusterClient } from "@valkey/valkey-glide"
 import { VALKEY } from "valkey-common"
-import { getTimeSeriesDashboardStats, getTimeSeriesStringPool } from "../actions/timeseriesDashboard"
+import { getTimeSeriesDashboardStats, getTimeSeriesStringPool, resetTimeSeriesMetrics } from "../actions/timeseriesDashboard"
 
 function createMockWs() {
   const messages: string[] = []
@@ -16,7 +16,8 @@ function createMockWs() {
 }
 
 const reply = (responses: Record<string, any>) => async (cmd: string[]) => {
-  const value = responses[cmd[0] === "CONFIG" ? "CONFIG" : cmd.slice(0, 2).join(" ")] ?? responses[cmd[0]]
+  const value = responses[cmd.join(" ")] ??
+    responses[cmd[0] === "CONFIG" ? "CONFIG" : cmd.slice(0, 2).join(" ")] ?? responses[cmd[0]]
   if (value instanceof Error) throw value
   return value ?? null
 }
@@ -63,6 +64,53 @@ describe("getTimeSeriesDashboardStats", () => {
     assert.strictEqual(msg.payload.snapshot.nodes[0].index.series, 4)
     assert.strictEqual(msg.payload.snapshot.nodes[0].commands[0].command, "ts.add")
     assert.deepStrictEqual(msg.payload.snapshot.config, { "ts.ts-encoding": "compressed" })
+    assert.strictEqual(msg.payload.snapshot.cluster, false)
+  })
+
+  it("adds TS._DEBUG metrics and config metadata, without CLUSTER on a standalone server", async () => {
+    const { mockWs, messages } = createMockWs()
+    const client = createMockClient({
+      INFO: info(1),
+      CONFIG: ["ts.debug-mode", "yes"],
+      "TS._DEBUG STATS": [["name", "cron_ticks_total", "section", "cron", "kind", "counter", "value", 7, "description", ""]],
+      "TS._DEBUG LIST_CONFIGS": [["name", "debug-mode", "type", "boolean", "default", "no", "value", "yes", "mutable", "yes"]],
+    })
+
+    await getTimeSeriesDashboardStats(client as any, mockWs as any, { connectionId: "c1" })
+
+    const commands = client.customCommand.mock.calls.map((c: any) => c.arguments[0].join(" "))
+    assert.ok(commands.includes("TS._DEBUG STATS VERBOSE"))
+    assert.ok(!commands.some((c: string) => c.includes("INFLIGHT")))
+    const { debug } = parse(messages)[0].payload.snapshot
+    assert.deepStrictEqual(debug.metrics.map((m: any) => [m.name, m.value]), [["cron_ticks_total", 7]])
+    assert.strictEqual(debug.configParams[0].name, "debug-mode")
+    assert.strictEqual(debug.inflight, null)
+    assert.strictEqual(debug.error, null)
+  })
+
+  it("skips TS._DEBUG when debug mode is off", async () => {
+    const { mockWs, messages } = createMockWs()
+    const client = createMockClient({ INFO: info(1), CONFIG: ["ts.debug-mode", "no"] })
+
+    await getTimeSeriesDashboardStats(client as any, mockWs as any, { connectionId: "c1" })
+
+    const commands = client.customCommand.mock.calls.map((c: any) => c.arguments[0][0])
+    assert.ok(!commands.includes("TS._DEBUG"))
+    const { debug } = parse(messages)[0].payload.snapshot
+    assert.strictEqual(debug.metrics, null)
+    assert.match(debug.error, /disabled/)
+  })
+
+  it("reports a TS._DEBUG refusal without failing the snapshot", async () => {
+    const { mockWs, messages } = createMockWs()
+    const client = createMockClient({ INFO: info(1), CONFIG: [], "TS._DEBUG": new Error("NOPERM no permissions") })
+
+    await getTimeSeriesDashboardStats(client as any, mockWs as any, { connectionId: "c1" })
+
+    const [msg] = parse(messages)
+    assert.strictEqual(msg.type, VALKEY.TIMESERIES_DASHBOARD.statsFulfilled)
+    assert.strictEqual(msg.payload.snapshot.debug.metrics, null)
+    assert.match(msg.payload.snapshot.debug.error, /NOPERM/)
   })
 
   it("asks every primary in a cluster", async () => {
@@ -78,6 +126,30 @@ describe("getTimeSeriesDashboardStats", () => {
     assert.deepStrictEqual(infoCall.arguments[1], { route: "allPrimaries" })
     const nodes = parse(messages)[0].payload.snapshot.nodes
     assert.deepStrictEqual(nodes.map((n: any) => [n.nodeId, n.index.series]), [["10.0.0.1:6379", 4], ["10.0.0.2:6379", 6]])
+  })
+
+  it("reads cluster-wide metrics and every node's in-flight requests", async () => {
+    const { mockWs, messages } = createMockWs()
+    const inflight = (age: number) => [["id", String(age), "command", "mrange", "ageMs", age, "remoteTargets", 2, "outstanding", 1]]
+    const client = createMockClusterClient({
+      INFO: [{ key: "10.0.0.1:6379", value: info(1) }],
+      CONFIG: [],
+      "TS._DEBUG STATS": [],
+      "TS._DEBUG INFLIGHT": [{ key: "10.0.0.1:6379", value: inflight(5) }, { key: "10.0.0.2:6379", value: inflight(50) }],
+      "TS._DEBUG LIST_CONFIGS": [],
+    })
+
+    await getTimeSeriesDashboardStats(client, mockWs as any, { connectionId: "c1" })
+
+    const calls = client.customCommand.mock.calls.map((c: any) => [c.arguments[0].join(" "), c.arguments[1]])
+    assert.deepStrictEqual(calls.find(([cmd]: any) => cmd.startsWith("TS._DEBUG STATS")), [
+      "TS._DEBUG STATS VERBOSE CLUSTER", { route: "randomNode" },
+    ])
+    assert.deepStrictEqual(calls.find(([cmd]: any) => cmd === "TS._DEBUG INFLIGHT")[1], { route: "allNodes" })
+    const { snapshot } = parse(messages)[0].payload
+    assert.strictEqual(snapshot.cluster, true)
+    // Oldest first, across nodes.
+    assert.deepStrictEqual(snapshot.debug.inflight.map((r: any) => [r.nodeId, r.ageMs]), [["10.0.0.2:6379", 50], ["10.0.0.1:6379", 5]])
   })
 
   it("still reports stats when CONFIG is unavailable", async () => {
@@ -105,7 +177,7 @@ describe("getTimeSeriesDashboardStats", () => {
 
 describe("getTimeSeriesStringPool", () => {
   const poolReply = [
-    ["count", 2, "bytes", 8, "avgSize", 4, "allocated", 16, "avgAllocated", 8, "utilization", 50],
+    ["count", 2, "bytes", 8, "avgSize", 4, "allocated", 16, "avgAllocated", 8, "utilizationPct", 50],
     [],
     [],
     ["memorySavedBytes", 1, "memorySavedPct", 99, "holders", 4, "holderSlotBytes", 32, "totalStorageBytes", 48, "storageSavedPct", 25],
@@ -126,6 +198,33 @@ describe("getTimeSeriesStringPool", () => {
     assert.strictEqual(msg.payload.nodes[0].stats.savings.storageSavedPct, 25)
   })
 
+  it("sums a cluster with CLUSTER, or reads one primary by address", async () => {
+    const { mockWs, messages } = createMockWs()
+    const client = createMockClusterClient({ "TS._DEBUG STRINGPOOLSTATS": poolReply })
+
+    await getTimeSeriesStringPool(client, mockWs as any, { connectionId: "c1", topK: 10, target: "cluster" })
+    await getTimeSeriesStringPool(client, mockWs as any, { connectionId: "c1", topK: 10, target: "::1:7001" })
+
+    const calls = client.customCommand.mock.calls.map((c: any) => c.arguments)
+    assert.deepStrictEqual(calls[0], [["TS._DEBUG", "STRINGPOOLSTATS", "10", "CLUSTER"], { route: "randomNode" }])
+    assert.deepStrictEqual(calls[1], [
+      ["TS._DEBUG", "STRINGPOOLSTATS", "10"],
+      { route: { type: "routeByAddress", host: "::1", port: 7001 } },
+    ])
+    assert.deepStrictEqual(parse(messages).map((m) => m.payload.nodes[0].nodeId), ["cluster", "::1:7001"])
+  })
+
+  it("flags a module without the subcommand as unsupported", async () => {
+    const { mockWs, messages } = createMockWs()
+    const client = createMockClient({
+      "TS._DEBUG STRINGPOOLSTATS": new Error("Unknown: subcommand: STRINGPOOLSTATS try HELP subcommand"),
+    })
+
+    await getTimeSeriesStringPool(client as any, mockWs as any, { connectionId: "c1", topK: 10 })
+
+    assert.strictEqual(parse(messages)[0].payload.unsupported, true)
+  })
+
   it("reports failures with the requested top-k", async () => {
     const { mockWs, messages } = createMockWs()
     const client = createMockClient({ "TS._DEBUG STRINGPOOLSTATS": new Error("NOPERM this user has no permissions") })
@@ -136,5 +235,30 @@ describe("getTimeSeriesStringPool", () => {
     assert.strictEqual(msg.type, VALKEY.TIMESERIES_DASHBOARD.stringPoolFailed)
     assert.strictEqual(msg.payload.topK, 10)
     assert.strictEqual(msg.payload.unsupported, false)
+  })
+})
+
+describe("resetTimeSeriesMetrics", () => {
+  it("resets every node in a cluster", async () => {
+    const { mockWs, messages } = createMockWs()
+    const client = createMockClusterClient({ "TS._DEBUG STATS": "OK" })
+
+    await resetTimeSeriesMetrics(client, mockWs as any, { connectionId: "c1" })
+
+    assert.deepStrictEqual(client.customCommand.mock.calls[0].arguments, [
+      ["TS._DEBUG", "STATS", "RESET", "CLUSTER"], { route: "randomNode" },
+    ])
+    assert.strictEqual(parse(messages)[0].type, VALKEY.TIMESERIES_DASHBOARD.metricsResetFulfilled)
+  })
+
+  it("reports a refusal", async () => {
+    const { mockWs, messages } = createMockWs()
+    const client = createMockClient({ "TS._DEBUG STATS": new Error("TSDB: TS._DEBUG is disabled") })
+
+    await resetTimeSeriesMetrics(client as any, mockWs as any, { connectionId: "c1" })
+
+    const [msg] = parse(messages)
+    assert.strictEqual(msg.type, VALKEY.TIMESERIES_DASHBOARD.metricsResetFailed)
+    assert.match(msg.payload.error, /disabled/)
   })
 })

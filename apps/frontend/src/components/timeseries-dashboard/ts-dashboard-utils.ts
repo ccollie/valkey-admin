@@ -1,4 +1,11 @@
-import type { StringPoolBucketBy, TsModuleStats } from "@common/src/timeseries-dashboard"
+import { formatBytes } from "@common/src/bytes-conversion"
+import {
+  isUnknownCommandError,
+  type StringPoolBucketBy,
+  type TsConfigParam,
+  type TsHistogram,
+  type TsModuleStats
+} from "@common/src/timeseries-dashboard"
 
 const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 })
 
@@ -84,9 +91,17 @@ export function buildMemoryRows(totals: TsModuleStats): MemoryRow[] {
   return rows.map((row) => ({ ...row, share: heap > 0 ? (row.bytes / heap) * 100 : 0 }))
 }
 
+export interface ConfigEntry {
+  // As CONFIG GET and CONFIG SET name it: "ts.ts-encoding".
+  name: string
+  value: string
+  // From TS._DEBUG LIST_CONFIGS; null when debug mode is off.
+  param: TsConfigParam | null
+}
+
 export interface ConfigGroup {
   title: string
-  entries: [name: string, value: string][]
+  entries: ConfigEntry[]
 }
 
 // Grouped on the name without the module's `ts.` namespace.
@@ -99,10 +114,19 @@ const CONFIG_GROUPS: { title: string; match: (name: string) => boolean }[] = [
   { title: "General", match: () => true },
 ]
 
-export function groupTsConfig(config: Record<string, string>): ConfigGroup[] {
-  const groups = CONFIG_GROUPS.map(({ title }) => ({ title, entries: [] as [string, string][] }))
-  for (const entry of Object.entries(config).sort(([a], [b]) => a.localeCompare(b))) {
-    groups[CONFIG_GROUPS.findIndex(({ match }) => match(bareName(entry[0])))].entries.push(entry)
+// CONFIG GET values joined with LIST_CONFIGS metadata. Either side alone is enough: LIST_CONFIGS
+// still lists values when CONFIG is blocked, and CONFIG GET still works with debug mode off.
+export function groupTsConfig(config: Record<string, string>, params: TsConfigParam[] | null = null): ConfigGroup[] {
+  const byName = new Map<string, ConfigEntry>()
+  for (const param of params ?? []) {
+    byName.set(bareName(param.name), { name: `ts.${bareName(param.name)}`, value: param.value, param })
+  }
+  for (const [name, value] of Object.entries(config)) {
+    byName.set(bareName(name), { name, value, param: byName.get(bareName(name))?.param ?? null })
+  }
+  const groups = CONFIG_GROUPS.map(({ title }) => ({ title, entries: [] as ConfigEntry[] }))
+  for (const entry of [...byName.values()].sort((a, b) => a.name.localeCompare(b.name))) {
+    groups[CONFIG_GROUPS.findIndex(({ match }) => match(bareName(entry.name)))].entries.push(entry)
   }
   // Series defaults first: they shape every new series.
   return [groups[3], groups[0], groups[1], groups[2]].filter((group) => group.entries.length > 0)
@@ -116,9 +140,78 @@ export function configNumber(config: Record<string, string>, name: string): numb
   return Number.isFinite(n) ? n : null
 }
 
+const DURATION_MS: Record<string, number> = { ms: 1, s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }
+
+// "5s", "750ms" or a bare number of milliseconds, as CONFIG GET reports durations.
+function durationMs(text: string): number | null {
+  const match = /^(\d+(?:\.\d+)?)\s*(ms|s|m|h|d)?$/i.exec(text)
+  return match ? Number(match[1]) * DURATION_MS[(match[2] ?? "ms").toLowerCase()] : null
+}
+
+const asNumber = (text: string) => (text !== "" && Number.isFinite(Number(text)) ? Number(text) : null)
+
+// Defaults and values come back in whatever form the module stores them: LIST_CONFIGS gives a
+// duration's default with a unit ("5s") while CONFIG GET gives milliseconds ("5000"). Durations
+// and numbers compare by value, the rest without case.
+export function isConfigDefault(entry: ConfigEntry): boolean {
+  if (!entry.param) return true
+  const [value, fallback] = [entry.value.trim(), entry.param.defaultValue.trim()]
+  const parse = entry.param.type === "duration" ? durationMs : asNumber
+  const [a, b] = [parse(value), parse(fallback)]
+  if (a != null && b != null) return a === b
+  return value.toLowerCase() === fallback.toLowerCase()
+}
+
 export const DEBUG_MODE_HINT =
-  "String pool analysis uses TS._DEBUG, which the module disables by default. Enable it with " +
-  "CONFIG SET ts.debug-mode yes (on every primary in a cluster)."
+  "This uses TS._DEBUG, which the module disables by default. Enable it with " +
+  "CONFIG SET ts.debug-mode yes (on every node in a cluster)."
+
+const isDebugDisabled = (message: string) => /TS\._DEBUG is disabled/i.test(message)
+
+// Why a TS._DEBUG subcommand was refused, in terms of what to do about it.
+export function describeDebugError(message: string, subcommand: string): string {
+  if (isDebugDisabled(message)) return DEBUG_MODE_HINT
+  if (/NOPERM/i.test(message)) return "TS._DEBUG is in the admin ACL category, which this user is not allowed to run."
+  if (isUnknownCommandError(message)) return `This version of valkey-timeseries does not support TS._DEBUG ${subcommand}.`
+  return message
+}
+
+// --- TS._DEBUG STATS ---
+
+type MetricUnit = "seconds" | "bytes" | "count"
+
+// OpenMetrics names carry their unit: "fanout_duration_seconds", "fanout_request_sent_bytes_total".
+export const metricUnit = (name: string): MetricUnit => {
+  const base = name.replace(/_total$/, "")
+  return base.endsWith("_seconds") ? "seconds" : base.endsWith("_bytes") ? "bytes" : "count"
+}
+
+export function formatMetricValue(name: string, value: number): string {
+  switch (metricUnit(name)) {
+  // Negative only as a sentinel, such as a cluster map that was never built.
+    case "seconds": return value < 0 ? "—" : formatMicros(value * 1_000_000)
+    case "bytes": return formatBytes(value)
+    default: return formatCount(value)
+  }
+}
+
+// The bucket bound at or below which the q-th observation falls; Infinity when it falls past the
+// last finite bound, null without observations. Bounds double, so this is within a factor of two.
+export function histogramQuantile(histogram: TsHistogram, q: number): number | null {
+  if (histogram.count <= 0) return null
+  const rank = q * histogram.count
+  return histogram.buckets.find((bucket) => bucket.count >= rank)?.le ?? Infinity
+}
+
+export function formatQuantile(name: string, histogram: TsHistogram, q: number): string {
+  const bound = histogramQuantile(histogram, q)
+  if (bound == null) return "—"
+  if (bound === Infinity) {
+    const last = histogram.buckets.at(-1)
+    return last ? `> ${formatMetricValue(name, last.le)}` : "—"
+  }
+  return `≤ ${formatMetricValue(name, bound)}`
+}
 
 export interface HistogramRow {
   // Inclusive bounds.
@@ -161,9 +254,5 @@ export function bucketPowersOfTwo(histogram: StringPoolBucketBy[]): HistogramRow
 
 export function describePoolError(error: { message: string; unsupported: boolean }): string {
   if (error.unsupported) return "This version of valkey-timeseries does not support TS._DEBUG STRINGPOOLSTATS."
-  if (/TS\._DEBUG is disabled/i.test(error.message)) return DEBUG_MODE_HINT
-  if (/NOPERM/i.test(error.message)) {
-    return "TS._DEBUG is in the admin ACL category, which this user is not allowed to run."
-  }
-  return error.message
+  return describeDebugError(error.message, "STRINGPOOLSTATS")
 }

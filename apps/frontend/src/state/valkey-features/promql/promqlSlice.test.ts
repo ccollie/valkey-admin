@@ -170,7 +170,7 @@ describe("promqlSlice queries", () => {
     expect(state.connections[C].results[first.panelId].instant).toMatchObject({
       status: ERROR,
       result: null,
-      error: { message: "bad", unsupported: false },
+      error: { message: "bad", unsupported: false, missingCommand: null },
     })
   })
 })
@@ -197,7 +197,22 @@ describe("promqlSlice metric names", () => {
       promqlReducer(opened(), action),
       namesFailed({ connectionId: C, requestId: action.payload.requestId, error: "unknown command", unsupported: true }),
     )
-    expect(state.connections[C].metricNames.error).toEqual({ message: "unknown command", unsupported: true })
+    expect(state.connections[C].metricNames.error).toEqual({ message: "unknown command", unsupported: true, missingCommand: null })
+  })
+
+  it("records a command missing from a loaded module", () => {
+    const action = namesRequested({ connectionId: C, lookup: { kind: "metricNames" } })
+    const state = promqlReducer(
+      promqlReducer(opened(), action),
+      namesFailed({
+        connectionId: C,
+        requestId: action.payload.requestId,
+        error: "unknown command",
+        unsupported: true,
+        missingCommand: "TS.METRICNAMES",
+      }),
+    )
+    expect(state.connections[C].metricNames.error?.missingCommand).toBe("TS.METRICNAMES")
   })
 })
 

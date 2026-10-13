@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { ChevronDown, ChevronUp } from "lucide-react"
 import { Typography } from "../ui/typography"
 import { TooltipIcon } from "../ui/tooltip-icon"
@@ -15,12 +15,44 @@ interface TsSectionProps {
   children: ReactNode
 }
 
+const scrollParent = (el: HTMLElement): HTMLElement | null => {
+  for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(parent).overflowY)) return parent
+  }
+  return null
+}
+
+// A section expanded near the bottom of the page would otherwise open entirely below the fold,
+// so the click looks like it did nothing. Brings as much of it into view as fits, header first.
+function revealSection(section: HTMLElement) {
+  const viewport = scrollParent(section)?.clientHeight ?? window.innerHeight
+  const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  section.scrollIntoView({
+    behavior: smooth ? "smooth" : "auto",
+    block: section.offsetHeight <= viewport ? "nearest" : "start",
+  })
+}
+
 export function TsSection({ title, description, actions, defaultExpanded = true, className, children }: TsSectionProps) {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded)
+  const sectionRef = useRef<HTMLElement>(null)
+  // Set by the toggle only, so sections open by default do not scroll the page on mount.
+  const expandedByUser = useRef(false)
   const toggleLabel = isExpanded ? "Collapse section" : "Expand section"
 
+  useEffect(() => {
+    if (!isExpanded || !expandedByUser.current || !sectionRef.current) return
+    expandedByUser.current = false
+    revealSection(sectionRef.current)
+  }, [isExpanded])
+
+  const toggle = () => {
+    expandedByUser.current = !isExpanded
+    setIsExpanded(!isExpanded)
+  }
+
   return (
-    <section className={cn("border border-input rounded-md shadow-xs overflow-hidden", className)}>
+    <section className={cn("border border-input rounded-md shadow-xs overflow-hidden", className)} ref={sectionRef}>
       <header className={cn("flex items-center justify-between gap-4 px-4 pt-2", isExpanded && "border-b border-input")}>
         <Typography as="h3" className="flex items-center gap-2 py-2" variant="subheading">
           {title}
@@ -31,7 +63,7 @@ export function TsSection({ title, description, actions, defaultExpanded = true,
           <Button
             aria-expanded={isExpanded}
             aria-label={toggleLabel}
-            onClick={() => setIsExpanded((expanded) => !expanded)}
+            onClick={toggle}
             size="icon"
             title={toggleLabel}
             variant="ghost"
@@ -63,7 +95,10 @@ interface TsTableProps<T> {
 export function TsTable<T>({ columns, rows, rowKey, caption }: TsTableProps<T>) {
   const align = (column: TsColumn<T>) => (column.align === "right" ? "text-right" : "text-left")
   return (
-    <div className="max-h-96 overflow-auto">
+    // `relative` contains the absolutely positioned sr-only caption. Without it the caption's
+    // containing block lies outside the page's scroll container, so it escapes that container's
+    // clipping and stretches the document, scrolling the whole window.
+    <div className="relative max-h-96 overflow-auto">
       <table className="w-full text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead className="sticky top-0 z-10 bg-background">
