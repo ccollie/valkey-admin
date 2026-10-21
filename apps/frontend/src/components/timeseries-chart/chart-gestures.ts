@@ -84,7 +84,8 @@ export function attachGestures(u: GestureChart, options: GestureOptions): () => 
   // from, because the axis behind getWindow() may not have caught up yet. Cleared by a commit.
   let pending: TimeWindow | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
-  let pointerOver = false
+  // A chart rebuilt under the pointer gets no mouseenter until the pointer leaves and comes back.
+  let pointerOver = over.matches(":hover")
   let pan: PanState | null = null
   let touchPrev: TouchMeasure | null = null
 
