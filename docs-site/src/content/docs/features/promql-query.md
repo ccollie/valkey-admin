@@ -89,7 +89,7 @@ Hovering lists the values of the series nearest the cursor, highest first (up to
 
 The axis follows a gesture straight away, and the query runs once when it finishes: on release for a drag and a pan, and about 300 ms after the last scroll or key press. The window is never narrower than 1 second or wider than 730 days.
 
-A zoom or pan sets **Range** and **End time** and runs the query again. The graph stays visible and responsive while it loads, with a small spinner beside the load time, and hidden series stay hidden. **Reset zoom** appears in the controls row and restores the Range and End time from before the first zoom; an End time of now returns as now. Changing Range or End time by hand clears it.
+A zoom or pan sets **Range** and **End time** and runs the query again. The graph stays visible and responsive while it loads, and a small spinner shows above it, where the load time normally is. Hidden series stay hidden. **Reset zoom** appears in the controls row and restores the Range and End time from before the first zoom; an End time of now returns as now. Changing Range or End time by hand clears it.
 
 **Resolution** is not changed. On an automatic resolution the step follows the window. With a fixed or custom step, zooming out stops where a query would ask for more than 11,000 steps per series, and zooming in keeps the step, so a narrow window may return few points; pick a finer resolution for more.
 
