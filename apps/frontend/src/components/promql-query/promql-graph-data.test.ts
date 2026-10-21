@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest"
 import { createColorAssigner, seriesColor } from "../timeseries-chart/chart-data"
-import { buildGraphData } from "./promql-graph-data"
+import { buildGraphData, MAX_GRAPH_SERIES } from "./promql-graph-data"
+
+// A matrix of this many series, each with one sample and a label of its own.
+const matrixOf = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({ metric: { i: String(i) }, values: [[1000, "1"] as [number, string]] }))
 
 describe("buildGraphData", () => {
   it("names and groups series, keeping each one's samples", () => {
@@ -49,5 +53,20 @@ describe("buildGraphData", () => {
     const data = buildGraphData(matrix, "x", 2)
     expect(data.series).toHaveLength(2)
     expect(data.totalSeries).toBe(5)
+  })
+
+  it("draws at most MAX_GRAPH_SERIES series but counts them all", () => {
+    const total = MAX_GRAPH_SERIES + 5
+    const data = buildGraphData(matrixOf(total), "x")
+    expect(data.series).toHaveLength(MAX_GRAPH_SERIES)
+    // The first ones are kept, and the extra five are the ones left out.
+    expect(data.series[MAX_GRAPH_SERIES - 1].labels).toEqual({ i: String(MAX_GRAPH_SERIES - 1) })
+    expect(data.totalSeries).toBe(total)
+  })
+
+  it("draws a result of a thousand series in full", () => {
+    const data = buildGraphData(matrixOf(1000), "x")
+    expect(data.series).toHaveLength(1000)
+    expect(data.totalSeries).toBe(1000)
   })
 })

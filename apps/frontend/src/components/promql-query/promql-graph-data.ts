@@ -1,8 +1,8 @@
 import { formatSeries, parsePromqlValue, type PromqlMatrixSeries } from "@common/src/timeseries-promql"
 import { createColorAssigner, seriesStats, type ChartPoint, type ColorFor, type GraphSeries } from "../timeseries-chart/chart-data"
 
-// Beyond this many lines the chart is unreadable and slow; the rest are left out with a notice.
-export const MAX_GRAPH_SERIES = 100
+// Beyond this many lines the rest are left out with a notice; the cap keeps the canvas chart responsive.
+export const MAX_GRAPH_SERIES = 1000
 
 export interface GraphData {
   series: GraphSeries[]

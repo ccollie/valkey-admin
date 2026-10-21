@@ -71,6 +71,18 @@ describe("runMrangeQuery", () => {
     assert.strictEqual(msg.payload.totalSeries, MRANGE.MAX_SERIES_PER_QUERY + 5)
   })
 
+  it("sends a reply of 500 series in full", async () => {
+    const { mockWs, messages } = createMockWs()
+    const reply = Array.from({ length: 500 }, (_, i) => series(`s${i}`))
+    const client = createMockClient({ "TS.MRANGE": reply })
+
+    await runMrangeQuery(client as any, mockWs as any, payload)
+
+    const [msg] = parse(messages)
+    assert.strictEqual(msg.payload.series.length, 500)
+    assert.strictEqual(msg.payload.totalSeries, 500)
+  })
+
   it("reports a command error without flagging the module as missing", async () => {
     const { mockWs, messages } = createMockWs()
     const client = createMockClient({ "TS.MRANGE": new Error("ERR 1:15: parse error: unexpected \".29\"") })
