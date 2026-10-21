@@ -4,12 +4,15 @@ import { formatPrometheusDuration } from "@common/src/timeseries-promql"
 import { Typography } from "../ui/typography"
 import { axisTimeFormatter, formatAxisValue } from "../key-browser/key-details/timeseries/format"
 import { readPalette, resolveCssColor, type ChartPalette } from "./chart-colors"
-import { seriesExtent, type GraphSeries } from "./chart-data"
+import { seriesExtent, typicalStep, type GraphSeries } from "./chart-data"
+import { ChartHover } from "./chart-hover"
 import { GraphLegend } from "./graph-legend"
+import { createChartHover, type ChartHoverController } from "./hover-controller"
 import { nextHiddenSeries } from "./legend-data"
 import { buildUplotData, stackData, type UplotTable } from "./uplot-data"
 import type { GraphDisplayMode, GraphLegendSettings } from "./legend-settings"
 import "uplot/dist/uPlot.min.css"
+import "./series-chart.css"
 
 const CHART_HEIGHT = 360
 const LINE_WIDTH = 1.5
@@ -52,9 +55,16 @@ interface ChartOptionsInput {
   host: HTMLElement
   // Read whenever the x scale is set, so a new domain or new data never moves the axis off it.
   xRange: () => [number, number] | null
+  hover: ChartHoverController
 }
 
-function chartOptions({ width, table, stacked, hidden, palette, host, xRange }: ChartOptionsInput): uPlot.Options {
+interface ChartOptionsResult {
+  options: uPlot.Options
+  // The color each table series is drawn in, in order; the hover dots use them too.
+  strokes: string[]
+}
+
+function chartOptions({ width, table, stacked, hidden, palette, host, xRange, hover }: ChartOptionsInput): ChartOptionsResult {
   // Most series share the theme's few chart colors, so each distinct color is resolved once.
   const resolved = new Map<string, string>()
   const resolve = (color: string) => {
@@ -70,12 +80,13 @@ function chartOptions({ width, table, stacked, hidden, palette, host, xRange }: 
   const frame = { stroke: palette.border, width: 1 }
   const ticks = { ...frame, size: 6 }
 
-  return {
+  const options: uPlot.Options = {
     width,
     height: CHART_HEIGHT,
     // x values are milliseconds, as the series' times are.
     ms: 1,
     legend: { show: false },
+    hooks: hover.hooks,
     // Only the time line follows the pointer: no per-series hover points, and no drag-to-zoom.
     cursor: { y: false, points: { show: false }, drag: { x: false, y: false, setScale: false } },
     scales: {
@@ -122,6 +133,7 @@ function chartOptions({ width, table, stacked, hidden, palette, host, xRange }: 
     // Each stacked series fills down to the one below it; the bottom one fills down to 0.
     ...(stacked && { bands: table.series.slice(1).map((_, i) => ({ series: [i + 2, i + 1] as [number, number], fill: fills[i + 1] })) }),
   }
+  return { options, strokes }
 }
 
 interface SeriesChartProps {
@@ -156,6 +168,11 @@ export function SeriesChart({
   // uPlot's series are fixed once it is created, so a different set of series rebuilds it.
   const seriesKeys = useMemo(() => JSON.stringify(table.series.map((s) => s.key)), [table])
   const hasVisible = visible.length > 0
+  // The hover tooltip and dots read the series as drawn, minus the hidden ones: snapped times and all.
+  const shown = useMemo(() => table.series.filter((s) => !hidden.has(s.key)), [table, hidden])
+  const steps = useMemo(() => new Map(table.series.map((s) => [s.key, typicalStep(s.points)])), [table])
+  // Holds where the pointer is, so only the hover re-renders as it moves, not the legend.
+  const [hover] = useState(createChartHover)
 
   const dark = useSyncExternalStore(subscribeToTheme, isDarkTheme)
   // The theme's colors, resolved for the canvas; null until the figure is mounted.
@@ -185,16 +202,28 @@ export function SeriesChart({
     const root = rootRef.current
     if (!palette || !hasVisible || !figure || !root) return
     const { table, data, hidden } = latestRef.current
-    const options = chartOptions({ width: figure.clientWidth, table, stacked, hidden, palette, host: figure, xRange: () => xRangeRef.current })
+    const { options, strokes } = chartOptions({
+      width: figure.clientWidth,
+      table,
+      stacked,
+      hidden,
+      palette,
+      host: figure,
+      xRange: () => xRangeRef.current,
+      hover,
+    })
     const plot = new uPlot(options, data, root)
+    const colors = new Map(table.series.map((s, i) => [s.key, strokes[i]]))
+    const stopHover = hover.attach(plot, { figure, colors, ring: palette.background })
     plotRef.current = plot
     drawnRef.current = { data, hidden, xRange: xRangeRef.current }
     return () => {
+      stopHover()
       plot.destroy()
       plotRef.current = null
       drawnRef.current = null
     }
-  }, [seriesKeys, stacked, palette, hasVisible])
+  }, [seriesKeys, stacked, palette, hasVisible, hover])
 
   useLayoutEffect(() => {
     const plot = plotRef.current
@@ -249,6 +278,7 @@ export function SeriesChart({
         style={{ height: CHART_HEIGHT }}
       >
         <div ref={rootRef} />
+        <ChartHover figureRef={figureRef} hover={hover} series={shown} stacked={stacked} steps={steps} />
       </figure>
       {table.snapStep !== null && (
         <Typography className="text-muted-foreground" variant="bodyXs">
