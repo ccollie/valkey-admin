@@ -37,7 +37,6 @@ or at startup with the module load argument `debug-mode yes`. When `CONFIG GET` 
 | Series | Series in the label index |
 | Label terms | Distinct label names and label=value pairs in the index |
 | Module heap | Label index plus string pool: memory the module holds outside any key |
-| Interned strings | Distinct label strings, each stored once and shared |
 | Ingest calls | `TS.ADD`, `TS.MADD`, `TS.INCRBY`, `TS.DECRBY`, and `TS.ADDBULK` calls per second. This counts calls, not samples: one `TS.MADD` can carry many samples. |
 | PromQL queued | `TS.QUERY` / `TS.QUERYRANGE` queries waiting for a worker |
 
@@ -106,6 +105,7 @@ Label names and values are interned: each distinct string is stored once and sha
 
 The results show:
 
+- **Interned strings**: the number of distinct label strings, each stored once and shared. It comes from `INFO`, so in a cluster it is summed over the primaries even when you analyze one.
 - **Storage saved**: the share of total label string storage that interning avoids, counting each reference's slot. (The module also reports a pool-only figure, shown in the tooltip, which leaves slots out and always reads close to 100%.)
 - **Bytes saved**, **Total string storage**, and **Label occurrences** (references across all series).
 - **Distribution** of strings by reference count or by size, grouped into ranges.

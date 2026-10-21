@@ -72,7 +72,14 @@ const topColumns: TsColumn<StringPoolEntry>[] = [
   { id: "bytes", header: "Bytes", align: "right", className: "w-24", cell: (row) => formatBytes(row.bytes) },
 ]
 
-function PoolStats({ stats, clusterTotal }: { stats: StringPoolStats; clusterTotal: boolean }) {
+interface PoolStatsProps {
+  stats: StringPoolStats
+  clusterTotal: boolean
+  internedStrings: number
+  internedStringsBytes: number
+}
+
+function PoolStats({ stats, clusterTotal, internedStrings, internedStringsBytes }: PoolStatsProps) {
   const [histogram, setHistogram] = useState<Histogram>("byRefCount")
   const [topList, setTopList] = useState<TopList>("topByRefCount")
   const rows = bucketPowersOfTwo(stats[histogram])
@@ -89,7 +96,17 @@ function PoolStats({ stats, clusterTotal }: { stats: StringPoolStats; clusterTot
           can be missing.
         </Typography>
       )}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        <StatCard
+          label="Interned strings"
+          tooltip={
+            <TooltipIcon
+              description={`${formatBytes(internedStringsBytes)} of label names and values, each stored once.`}
+              size={14}
+            />
+          }
+          value={formatCount(internedStrings)}
+        />
         <StatCard
           label="Storage saved"
           tooltip={
@@ -178,9 +195,19 @@ interface TsStringPoolProps {
   cluster: boolean
   // Node addresses, to analyze one primary's pool on its own.
   primaries: string[]
+  // From INFO, summed over the primaries in a cluster whichever pool is analyzed. Shown with the analysis.
+  internedStrings: number
+  internedStringsBytes: number
 }
 
-export function TsStringPool({ connectionId, debugMode, cluster, primaries }: TsStringPoolProps) {
+export function TsStringPool({
+  connectionId,
+  debugMode,
+  cluster,
+  primaries,
+  internedStrings,
+  internedStringsBytes,
+}: TsStringPoolProps) {
   const dispatch = useAppDispatch()
   const status = useSelector(selectTsStringPoolStatus(connectionId))
   const nodes = useSelector(selectTsStringPoolNodes(connectionId))
@@ -254,7 +281,12 @@ export function TsStringPool({ connectionId, debugMode, cluster, primaries }: Ts
       )}
       {selected && status !== ERROR && (
         <div className={cn(pending && "opacity-50 pointer-events-none")}>
-          <PoolStats clusterTotal={selected.nodeId === STRING_POOL_CLUSTER_TARGET} stats={selected.stats} />
+          <PoolStats
+            clusterTotal={selected.nodeId === STRING_POOL_CLUSTER_TARGET}
+            internedStrings={internedStrings}
+            internedStringsBytes={internedStringsBytes}
+            stats={selected.stats}
+          />
         </div>
       )}
       {pending && !selected && (

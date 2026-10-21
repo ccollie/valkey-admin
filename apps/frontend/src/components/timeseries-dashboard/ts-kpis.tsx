@@ -14,7 +14,7 @@ interface TsKpisProps {
 export function TsKpis({ totals, rates, nodeCount }: TsKpisProps) {
   const acrossNodes = nodeCount > 1 ? ` Summed over ${nodeCount} primaries.` : ""
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
       <StatCard
         label="Series"
         tooltip={<TooltipIcon description={`Series in the label index.${acrossNodes}`} size={14} />}
@@ -42,16 +42,6 @@ export function TsKpis({ totals, rates, nodeCount }: TsKpisProps) {
           />
         }
         value={formatBytes(moduleHeapBytes(totals))}
-      />
-      <StatCard
-        label="Interned strings"
-        tooltip={
-          <TooltipIcon
-            description={`${formatBytes(totals.internedStringsBytes)} of label names and values, each stored once.`}
-            size={14}
-          />
-        }
-        value={formatCount(totals.internedStrings)}
       />
       <StatCard
         label="Ingest calls"
