@@ -18,7 +18,7 @@ export interface ChartPoint {
 }
 
 export interface GraphSeries {
-  // Unique across the chart; also the field name in stacked rows.
+  // Unique across the chart.
   key: string
   // Shown in the tooltip.
   name: string
@@ -32,9 +32,6 @@ export interface GraphSeries {
   // Replaces the label listing in the legend, e.g. a name from the query's own template.
   legendName?: string
 }
-
-// One row per timestamp; series without a sample there leave their field unset.
-export type GraphRow = { t: number } & Record<string, number | null>
 
 // The theme's seven chart colors first, then hues spread by the golden angle.
 export const seriesColor = (idx: number): string =>
@@ -68,28 +65,6 @@ export function seriesStats(values: number[]): SeriesStats {
   const max = sorted[sorted.length - 1]
   return { min, median, max, range: max - min, last }
 }
-
-// Every series' values in one row per timestamp, for stacking, which needs them aligned.
-export function buildChartRows(series: GraphSeries[]): GraphRow[] {
-  const byTime = new Map<number, GraphRow>()
-  for (const s of series) {
-    for (const { t, v } of s.points) {
-      let row = byTime.get(t)
-      if (!row) {
-        row = { t } as GraphRow
-        byTime.set(t, row)
-      }
-      row[s.key] = v
-    }
-  }
-  return [...byTime.values()].sort((a, b) => a.t - b.t)
-}
-
-// Every timestamp any series has a sample at, as rows without values. The chart's hover snaps to
-// these, while each line draws from its own points, so series sampled at different times (such
-// as queries with different buckets) each stay one unbroken line.
-export const chartTimes = (series: GraphSeries[]): { t: number }[] =>
-  [...new Set(series.flatMap((s) => s.points.map((p) => p.t)))].sort((a, b) => a - b).map((t) => ({ t }))
 
 // The time spanned by the series' samples; null without any.
 export function seriesExtent(series: GraphSeries[]): [number, number] | null {

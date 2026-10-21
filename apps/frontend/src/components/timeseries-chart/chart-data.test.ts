@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest"
 import {
-  chartTimes,
   createColorAssigner,
   nearestPoint,
   pointsAt,
@@ -42,14 +41,6 @@ describe("createColorAssigner", () => {
     const second = createColorAssigner()
     first("a")
     expect(second("b")).toBe(seriesColor(0))
-  })
-})
-
-describe("chartTimes", () => {
-  it("lists every series' sample times once, in order", () => {
-    const a = series("a", [{ t: 0, v: 1 }, { t: 1000, v: 2 }])
-    const b = series("b", [{ t: 500, v: 3 }, { t: 1000, v: null }])
-    expect(chartTimes([a, b])).toEqual([{ t: 0 }, { t: 500 }, { t: 1000 }])
   })
 })
 
