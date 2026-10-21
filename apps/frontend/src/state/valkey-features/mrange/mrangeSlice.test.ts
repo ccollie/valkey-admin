@@ -71,6 +71,52 @@ describe("mrangeSlice", () => {
     expect(entryOf(state).legend.view).toBe("table")
   })
 
+  describe("zoom origin", () => {
+    const ORIGIN = { kind: "relative", durationMs: 3_600_000 } as const
+    const ZOOMED = { kind: "absolute", start: 1_700_000_000_000, end: 1_700_000_060_000 } as const
+
+    const zoomedState = () => reducer(opened(), rangeChanged({ connectionId: C, range: ZOOMED, zoomOrigin: ORIGIN }))
+
+    it("starts an entry unzoomed", () => {
+      expect(entryOf(opened()).zoomOrigin).toBeNull()
+    })
+
+    it("a zoom range change stores the origin", () => {
+      const entry = entryOf(zoomedState())
+      expect(entry.range).toEqual(ZOOMED)
+      expect(entry.zoomOrigin).toEqual(ORIGIN)
+    })
+
+    it("a plain range change clears it", () => {
+      const state = reducer(zoomedState(), rangeChanged({ connectionId: C, range: { kind: "all" } }))
+      expect(entryOf(state).range).toEqual({ kind: "all" })
+      expect(entryOf(state).zoomOrigin).toBeNull()
+    })
+
+    it("a range change with an undefined origin clears it", () => {
+      const state = reducer(zoomedState(), rangeChanged({ connectionId: C, range: ZOOMED, zoomOrigin: undefined }))
+      expect(entryOf(state).zoomOrigin).toBeNull()
+    })
+
+    it("Reset zoom restores the range and clears the origin", () => {
+      const state = reducer(zoomedState(), rangeChanged({ connectionId: C, range: ORIGIN, zoomOrigin: null }))
+      expect(entryOf(state).range).toEqual(ORIGIN)
+      expect(entryOf(state).zoomOrigin).toBeNull()
+    })
+
+    it("keeps the origin when only a query or the legend changes", () => {
+      let state = zoomedState()
+      state = reducer(state, queryChanged({ connectionId: C, queryId: firstId(state), changes: { filter: "a=1" } }))
+      state = reducer(state, legendChanged({ connectionId: C, changes: { view: "table" } }))
+      expect(entryOf(state).zoomOrigin).toEqual(ORIGIN)
+    })
+
+    it("keeps the origin when a run is requested", () => {
+      const { state } = request(zoomedState(), firstId(zoomedState()))
+      expect(entryOf(state).zoomOrigin).toEqual(ORIGIN)
+    })
+  })
+
   it("records a run's series once its reply arrives", () => {
     const base = opened()
     const queryId = firstId(base)
