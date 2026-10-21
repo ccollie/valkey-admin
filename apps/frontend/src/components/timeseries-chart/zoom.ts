@@ -3,6 +3,7 @@
 //   app/vmui/packages/vmui/src/hooks/uplot/useZoomChart.ts (the `+`/`-` key handler).
 // Changed: ported to pure functions over millisecond windows, with the cursor given as a 0..1
 // fraction of the width, and added window limits (clampWindow).
+import { PROMQL } from "@common/src/timeseries-promql"
 import type { GraphResolution } from "@/state/valkey-features/promql/promqlSlice"
 
 // [start, end] in ms.
@@ -13,9 +14,6 @@ export const MIN_ZOOM_SPAN = 1_000
 
 // No window is wider than this (ms): 730 days.
 export const MAX_ZOOM_SPAN = 730 * 86_400_000
-
-// The most steps a fixed or custom step may produce in one series.
-export const MAX_STEPS_PER_SERIES = 11_000
 
 // One wheel notch scales the span by this factor (vmui's value).
 const ZOOM_FACTOR = 0.9
@@ -54,8 +52,10 @@ export function stepZoom(window: TimeWindow, zoomIn: boolean): TimeWindow {
   return zoomIn ? [start + f, end - f] : [start - f, end + f]
 }
 
-// The widest window the resolution allows: a fixed or custom step caps its steps per series.
+// The widest window the resolution allows: a fixed or custom step caps its points per series at what
+// the server accepts. The server counts a range query's points as steps + 1 (the first step falls on
+// the start), so the window holds one step fewer than the maximum number of points.
 export function maxSpanForStep(resolution: GraphResolution): number {
   if (resolution.type === "auto") return MAX_ZOOM_SPAN
-  return Math.min(MAX_ZOOM_SPAN, resolution.step * MAX_STEPS_PER_SERIES)
+  return Math.min(MAX_ZOOM_SPAN, resolution.step * (PROMQL.MAX_POINTS_PER_SERIES - 1))
 }
