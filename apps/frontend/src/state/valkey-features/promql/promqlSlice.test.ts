@@ -115,7 +115,10 @@ describe("promqlSlice zoom origin", () => {
   })
 
   it("keeps it across a new execution of the same expression", () => {
-    const state = promqlReducer(zoomed(), queryExecuted({ connectionId: C, panelId: panelIdOf(zoomed()), expr: "up" }))
+    const before = zoomed()
+    const state = promqlReducer(before, queryExecuted({ connectionId: C, panelId: panelIdOf(before), expr: "up" }))
+    // runCount shows the reducer found the panel and ran.
+    expect(state.connections[C].panels[0]).toMatchObject({ expr: "up", runCount: 1 })
     expect(originOf(state)).toEqual(ORIGIN)
   })
 

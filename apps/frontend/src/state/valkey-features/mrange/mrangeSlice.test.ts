@@ -112,7 +112,11 @@ describe("mrangeSlice", () => {
     })
 
     it("keeps the origin when a run is requested", () => {
-      const { state } = request(zoomedState(), firstId(zoomedState()))
+      const before = zoomedState()
+      const queryId = firstId(before)
+      const { state } = request(before, queryId)
+      // The run shows the reducer ran against a query that exists in this state.
+      expect(entryOf(state).runs[queryId].status).toBe("pending")
       expect(entryOf(state).zoomOrigin).toEqual(ORIGIN)
     })
   })
