@@ -8,8 +8,6 @@ export const MRANGE = {
   // The server sends at most this many series per query; the rest are only counted. The cap keeps the websocket payload bounded.
   // The frontend's MAX_CHART_SERIES is twice this, so two full queries still fit on the chart.
   MAX_SERIES_PER_QUERY: 500,
-  // FILTER_BY_TS accepts at most this many timestamps.
-  MAX_FILTER_BY_TS: 128,
   AGGREGATORS: [
     "avg", "count", "first", "last", "max", "min", "range", "rate", "std.p", "std.s", "sum", "var.p", "var.s",
     "countif", "sumif", "share", "all", "any", "none",
@@ -50,8 +48,6 @@ export interface MrangeGroupBy {
 // Fields are kept as typed, so a half-entered value survives until it is valid.
 export interface MrangeAdvanced {
   filterByValue: { min: string; max: string } | null
-  // Comma-separated timestamps in ms.
-  filterByTs: string
   count: string
   latest: boolean
   // "", "start", "end", a timestamp in ms, or a duration.
@@ -74,7 +70,6 @@ export interface MrangeCommand {
 
 export const DEFAULT_MRANGE_ADVANCED: MrangeAdvanced = {
   filterByValue: null,
-  filterByTs: "",
   count: "",
   latest: false,
   align: "",
@@ -124,7 +119,6 @@ export type MrangeField =
   | "groupByLabel"
   | "reducerCondition"
   | "filterByValue"
-  | "filterByTs"
   | "count"
   | "align"
 
@@ -179,11 +173,6 @@ export function validateMrangeCommand(command: MrangeCommand, range: MrangeRange
     if (!isNumber(min) || !isNumber(max) || Number(min) > Number(max)) errors.filterByValue = "Enter numbers with min ≤ max"
   }
 
-  const timestamps = splitList(advanced.filterByTs)
-  if (timestamps.length > MRANGE.MAX_FILTER_BY_TS || !timestamps.every(isInteger)) {
-    errors.filterByTs = `Enter up to ${MRANGE.MAX_FILTER_BY_TS} timestamps in ms, separated by commas`
-  }
-
   if (advanced.count.trim() && !(isInteger(advanced.count) && Number(advanced.count) > 0)) {
     errors.count = "Enter a whole number above 0"
   }
@@ -214,8 +203,6 @@ export function buildMrangeArgs(command: MrangeCommand, window: MrangeWindow, { 
   const args = ["TS.MRANGE", window.from, window.to]
 
   if (advanced.latest) args.push("LATEST")
-  const timestamps = splitList(advanced.filterByTs)
-  if (timestamps.length > 0) args.push("FILTER_BY_TS", ...timestamps)
   if (advanced.filterByValue) args.push("FILTER_BY_VALUE", advanced.filterByValue.min.trim(), advanced.filterByValue.max.trim())
   // The legend, series table, and tooltip all name series by their labels.
   args.push("WITHLABELS")
