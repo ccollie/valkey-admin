@@ -1,0 +1,10 @@
+/* The time cursor uPlot draws over the plot, in the theme's colors. uPlot's own rules (same specificity,
+   loaded first) give it a fixed blue-grey. */
+.uplot.u-hz .u-cursor-x {
+  border-right: 1px dashed var(--muted-foreground);
+}
+
+/* The span a drag selects, before the chart zooms to it. */
+.uplot .u-select {
+  background: color-mix(in srgb, var(--primary) 15%, transparent);
+}
