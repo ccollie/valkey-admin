@@ -6,7 +6,7 @@ import { PromqlGraphTab } from "./promql-graph-tab"
 import { PromqlResultView } from "./promql-result-view"
 import { MAX_ZOOM_SPAN, type TimeWindow } from "../timeseries-chart/zoom"
 import type { ComponentProps } from "react"
-import type { PromqlMatrixSeries } from "@common/src/timeseries-promql"
+import type { PromqlMatrixSeries, PromqlRangeQuery } from "@common/src/timeseries-promql"
 import type { SeriesChart } from "../timeseries-chart/series-chart"
 import { newPromqlPanel, type PromqlPanel, type PromqlQueryResult } from "@/state/valkey-features/promql/promqlSlice"
 
@@ -215,12 +215,67 @@ describe("PromqlGraphTab Reset zoom", () => {
 })
 
 describe("PromqlGraphTab while a query loads", () => {
-  it("does not dim the graph while pending", () => {
-    mocked.query = rangeResult({ status: PENDING })
+  // What the store holds while a query loads: the new query is in place and the result is still the last one's.
+  const reloading = (arrived: PromqlQueryResult, changes: Partial<PromqlRangeQuery> = {}): PromqlQueryResult => {
+    if (arrived.query.kind !== "range") throw new Error("The arrived result is not a range result")
+    return { ...arrived, requestId: "r2", key: "k2", status: PENDING, query: { ...arrived.query, ...changes } }
+  }
+
+  // The element that dims the graph.
+  const graph = () => screen.getByTestId("series-chart").parentElement
+
+  it("does not dim the graph while the same expression reloads, as it does for a zoom", () => {
+    const arrived = rangeResult()
+    mocked.query = arrived
+    const { rerender } = renderTab({ range: HOUR })
+
+    mocked.query = reloading(arrived, { start: T - 30_000, step: 1_000 })
+    rerender({ range: 30_000 })
+
+    expect(screen.getByLabelText("Loading")).toBeInTheDocument()
+    expect(graph()).not.toHaveClass("opacity-50")
+    expect(graph()).not.toHaveClass("pointer-events-none")
+  })
+
+  it("dims the previous expression's graph while a new expression loads", () => {
+    const arrived = rangeResult({ expr: "up" })
+    mocked.query = arrived
+    const { rerender } = renderTab({ expr: "up" })
+
+    mocked.query = reloading(arrived, { expr: "down" })
+    rerender({ expr: "down" })
+
+    expect(screen.getByLabelText("Loading")).toBeInTheDocument()
+    expect(graph()).toHaveClass("opacity-50", "pointer-events-none")
+  })
+
+  it("dims a graph mounted while its query is already loading", () => {
+    mocked.query = reloading(rangeResult())
     renderTab()
-    const wrapper = screen.getByTestId("series-chart").parentElement
-    expect(wrapper).not.toHaveClass("opacity-50")
-    expect(wrapper).not.toHaveClass("pointer-events-none")
+
+    expect(screen.getByLabelText("Loading")).toBeInTheDocument()
+    expect(graph()).toHaveClass("opacity-50", "pointer-events-none")
+  })
+
+  it("keeps the graph interactive for a reload after the new expression's result arrives", () => {
+    const first = rangeResult({ expr: "up" })
+    mocked.query = first
+    const { rerender } = renderTab({ expr: "up" })
+
+    mocked.query = reloading(first, { expr: "down" })
+    rerender({ expr: "down" })
+    expect(graph()).toHaveClass("opacity-50", "pointer-events-none")
+
+    const second = rangeResult({ expr: "down" })
+    mocked.query = second
+    rerender({ expr: "down" })
+    expect(graph()).not.toHaveClass("opacity-50")
+
+    mocked.query = reloading(second, { start: T - 30_000, step: 1_000 })
+    rerender({ expr: "down", range: 30_000 })
+    expect(screen.getByLabelText("Loading")).toBeInTheDocument()
+    expect(graph()).not.toHaveClass("opacity-50")
+    expect(graph()).not.toHaveClass("pointer-events-none")
   })
 
   it("shows a loading indicator beside the stats only while pending", () => {
