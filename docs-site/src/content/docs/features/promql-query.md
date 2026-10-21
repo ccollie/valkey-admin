@@ -101,7 +101,7 @@ The legend lists each series with its min, median, max, range (max − min), and
 
 | Control | What it does |
 | --- | --- |
-| Table view | Lists the series as a table with a column per label. |
+| Table view | Lists the series as a table with a column per label. The column headers stay in view as you scroll the legend. |
 | Hide common labels | Leaves out labels every series in a group shares and lists them once above the group. |
 | Hide statistics | Leaves out each series' statistics. |
 | Group by | Groups the series by a label's value instead of listing them all under the query. Groups of more than 50 series start collapsed. |

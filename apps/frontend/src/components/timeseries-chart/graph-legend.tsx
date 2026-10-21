@@ -216,43 +216,43 @@ function LegendTable({ series, hidden, settings, omitLabels, onClickSeries }: Le
   const stats = settings.hideStats ? [] : STATS_ORDER
   const headerClass = "sticky top-0 z-10 bg-background px-2 py-1 text-left font-semibold whitespace-nowrap"
 
+  // No overflow wrapper: the sticky headers stick to the nearest scrolling ancestor, which has to be the legend's
+  // own scroll area. A wrapper of its own would be as tall as the table, so the headers would scroll up with the rows.
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-xs">
-        <thead>
-          <tr className="border-b border-border">
-            <th className={cn(headerClass, "w-0 pr-0")}><span className="sr-only">Color</span></th>
-            {columns.map((name) => <th className={headerClass} key={name}>{name}</th>)}
-            {stats.map((stat) => <th className={cn(headerClass, "text-right")} key={stat}>{stat}</th>)}
-            {/* Takes the spare width, so the other columns fit their content and rows still span the legend. */}
-            <th aria-hidden className={cn(headerClass, "w-full p-0")} />
+    <table className="w-full text-xs">
+      <thead>
+        <tr className="border-b border-border">
+          <th className={cn(headerClass, "w-0 pr-0")}><span className="sr-only">Color</span></th>
+          {columns.map((name) => <th className={headerClass} key={name}>{name}</th>)}
+          {stats.map((stat) => <th className={cn(headerClass, "text-right")} key={stat}>{stat}</th>)}
+          {/* Takes the spare width, so the other columns fit their content and rows still span the legend. */}
+          <th aria-hidden className={cn(headerClass, "w-full p-0")} />
+        </tr>
+      </thead>
+      <tbody>
+        {series.map((s) => (
+          <tr
+            className={cn("cursor-pointer hover:bg-muted", hidden.has(s.key) && "line-through opacity-40")}
+            key={s.key}
+            onClick={seriesClick(s.key, onClickSeries)}
+            title="Click to show only this series; Ctrl or Cmd click to hide or show it"
+          >
+            <td className="w-0 py-1 pr-0 pl-2 leading-none"><Marker color={s.color} /></td>
+            {columns.map((name) => (
+              <td className="px-2 py-1 font-mono" key={name} title={s.labels[name]}>
+                <span className="block max-w-64 truncate">{s.labels[name] ?? ""}</span>
+              </td>
+            ))}
+            {stats.map((stat) => (
+              <td className="px-2 py-1 text-right font-mono whitespace-nowrap tabular-nums" key={stat}>
+                {formatStat(s.stats[stat], s.stats)}
+              </td>
+            ))}
+            <td aria-hidden className="w-full p-0" />
           </tr>
-        </thead>
-        <tbody>
-          {series.map((s) => (
-            <tr
-              className={cn("cursor-pointer hover:bg-muted", hidden.has(s.key) && "line-through opacity-40")}
-              key={s.key}
-              onClick={seriesClick(s.key, onClickSeries)}
-              title="Click to show only this series; Ctrl or Cmd click to hide or show it"
-            >
-              <td className="w-0 py-1 pr-0 pl-2 leading-none"><Marker color={s.color} /></td>
-              {columns.map((name) => (
-                <td className="px-2 py-1 font-mono" key={name} title={s.labels[name]}>
-                  <span className="block max-w-64 truncate">{s.labels[name] ?? ""}</span>
-                </td>
-              ))}
-              {stats.map((stat) => (
-                <td className="px-2 py-1 text-right font-mono whitespace-nowrap tabular-nums" key={stat}>
-                  {formatStat(s.stats[stat], s.stats)}
-                </td>
-              ))}
-              <td aria-hidden className="w-full p-0" />
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+        ))}
+      </tbody>
+    </table>
   )
 }
 
