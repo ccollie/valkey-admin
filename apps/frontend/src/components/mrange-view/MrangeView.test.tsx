@@ -70,6 +70,7 @@ describe("MrangeView", () => {
             queries: [],
             refCount: 0,
             range: { kind: "all" },
+            zoomOrigin: null,
             legend: { view: "lines", hideCommonLabels: false, hideStats: false, format: "", groupBy: "" },
             runs: {},
             window: null,

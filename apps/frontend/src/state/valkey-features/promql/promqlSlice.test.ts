@@ -64,6 +64,81 @@ describe("promqlSlice panels", () => {
   })
 })
 
+describe("promqlSlice zoom origin", () => {
+  const ORIGIN = { endTime: null, range: 3_600_000 }
+  const ZOOMED = { range: 60_000, endTime: 1_700_000_060_000 }
+
+  const update = (state: State, changes: Parameters<typeof panelUpdated>[0]["changes"], idx = 0) =>
+    promqlReducer(state, panelUpdated({ connectionId: C, panelId: panelIdOf(state, idx), changes }))
+  const zoomed = (): State => update(opened(), { ...ZOOMED, zoomOrigin: ORIGIN })
+  const originOf = (state: State, idx = 0) => state.connections[C].panels[idx].zoomOrigin
+
+  it("starts a panel unzoomed", () => {
+    expect(newPromqlPanel("p").zoomOrigin).toBeNull()
+    expect(originOf(opened())).toBeNull()
+    expect(originOf(promqlReducer(opened(), panelAdded({ connectionId: C })), 1)).toBeNull()
+  })
+
+  it("a zoom update stores the origin", () => {
+    const state = zoomed()
+    expect(originOf(state)).toEqual(ORIGIN)
+    expect(state.connections[C].panels[0]).toMatchObject(ZOOMED)
+  })
+
+  it("keeps the first origin when a later zoom passes it again", () => {
+    const state = update(zoomed(), { range: 10_000, endTime: 1_700_000_030_000, zoomOrigin: ORIGIN })
+    expect(originOf(state)).toEqual(ORIGIN)
+  })
+
+  it("Reset zoom restores the range and clears the origin", () => {
+    const state = update(zoomed(), { ...ORIGIN, zoomOrigin: null })
+    expect(state.connections[C].panels[0]).toMatchObject({ ...ORIGIN, zoomOrigin: null })
+  })
+
+  it("setting range or end time by hand clears the origin", () => {
+    expect(originOf(update(zoomed(), { range: 300_000 }))).toBeNull()
+    expect(originOf(update(zoomed(), { endTime: 1_700_000_000_000 }))).toBeNull()
+    expect(originOf(update(zoomed(), { range: 300_000, endTime: null }))).toBeNull()
+  })
+
+  it("setting only the end time, as the Table and JSON tabs do, clears the origin", () => {
+    const state = update(zoomed(), { endTime: 1_700_000_000_000 })
+    expect(state.connections[C].panels[0]).toMatchObject({ endTime: 1_700_000_000_000, zoomOrigin: null })
+  })
+
+  it("changing other fields keeps it", () => {
+    let state = zoomed()
+    state = update(state, { tab: "graph", displayMode: "stacked", showTree: true })
+    state = update(state, { resolution: { type: "fixed", step: 15_000 } })
+    expect(originOf(state)).toEqual(ORIGIN)
+    expect(state.connections[C].panels[0]).toMatchObject(ZOOMED)
+  })
+
+  it("keeps it across a new execution of the same expression", () => {
+    const state = promqlReducer(zoomed(), queryExecuted({ connectionId: C, panelId: panelIdOf(zoomed()), expr: "up" }))
+    expect(originOf(state)).toEqual(ORIGIN)
+  })
+
+  it("stores null rather than undefined when the key is present without a value", () => {
+    expect(originOf(update(zoomed(), { range: 300_000, zoomOrigin: undefined }))).toBeNull()
+  })
+
+  it("starts a duplicate unzoomed and leaves the original zoomed", () => {
+    let state = zoomed()
+    state = promqlReducer(state, panelDuplicated({ connectionId: C, panelId: panelIdOf(state), expr: "up" }))
+    expect(originOf(state, 0)).toEqual(ORIGIN)
+    expect(originOf(state, 1)).toBeNull()
+    expect(state.connections[C].panels[1]).toMatchObject(ZOOMED)
+  })
+
+  it("is per panel", () => {
+    let state = promqlReducer(opened(), panelAdded({ connectionId: C }))
+    state = update(state, { ...ZOOMED, zoomOrigin: ORIGIN }, 1)
+    expect(originOf(state, 0)).toBeNull()
+    expect(originOf(state, 1)).toEqual(ORIGIN)
+  })
+})
+
 describe("promqlSlice query history", () => {
   const executed = (...exprs: string[]): State => {
     let state = opened()
