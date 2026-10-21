@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest"
+import { PROMQL, buildPromqlQueryArgs } from "@common/src/timeseries-promql"
 import {
-  MAX_STEPS_PER_SERIES,
   MAX_ZOOM_SPAN,
   MIN_ZOOM_SPAN,
   clampWindow,
@@ -14,10 +14,9 @@ import {
 const DAY = 86_400_000
 
 describe("limits", () => {
-  it("allows one second to 730 days and 11,000 steps per series", () => {
+  it("allows one second to 730 days", () => {
     expect(MIN_ZOOM_SPAN).toBe(1_000)
     expect(MAX_ZOOM_SPAN).toBe(730 * DAY)
-    expect(MAX_STEPS_PER_SERIES).toBe(11_000)
   })
 })
 
@@ -99,8 +98,18 @@ describe("maxSpanForStep", () => {
     expect(maxSpanForStep({ type: "auto", density: "medium" })).toBe(MAX_ZOOM_SPAN)
   })
 
-  it("allows 11,000 steps of a fixed step", () => {
-    expect(maxSpanForStep({ type: "fixed", step: 10_000 })).toBe(110_000_000)
+  it("allows 10,999 steps of a fixed step, which is 11,000 points", () => {
+    expect(maxSpanForStep({ type: "fixed", step: 10_000 })).toBe(109_990_000)
+  })
+
+  // The server counts floor((end - start) / step) + 1 points and refuses a query above its maximum.
+  it.each([1, 1_000, 10_000, 20_000])("is the widest span the server accepts for a step of %i ms", (step) => {
+    const span = maxSpanForStep({ type: "fixed", step })
+    expect(Math.floor(span / step) + 1).toBeLessThanOrEqual(PROMQL.MAX_POINTS_PER_SERIES)
+    expect(() => buildPromqlQueryArgs({ kind: "range", expr: "up", start: 0, end: span, step })).not.toThrow()
+    // One more step is too many.
+    expect(Math.floor((span + step) / step) + 1).toBeGreaterThan(PROMQL.MAX_POINTS_PER_SERIES)
+    expect(() => buildPromqlQueryArgs({ kind: "range", expr: "up", start: 0, end: span + step, step })).toThrow()
   })
 
   it("never exceeds the overall maximum", () => {
