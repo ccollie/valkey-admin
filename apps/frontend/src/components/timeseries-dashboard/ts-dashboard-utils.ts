@@ -186,6 +186,11 @@ export const metricUnit = (name: string): MetricUnit => {
   return base.endsWith("_seconds") ? "seconds" : base.endsWith("_bytes") ? "bytes" : "count"
 }
 
+// The cluster map ("clustermap_*"), the cluster RPC metrics ("fanout_*"), and their worker lane
+// ("exec_fanout_*"). A standalone server has no cluster map and never fans out, so there is nothing
+// to read in them.
+export const isClusterOnlyMetric = (name: string) => /^clustermap_|(^|_)fanout_/.test(name)
+
 export function formatMetricValue(name: string, value: number): string {
   switch (metricUnit(name)) {
   // Negative only as a sentinel, such as a cluster map that was never built.

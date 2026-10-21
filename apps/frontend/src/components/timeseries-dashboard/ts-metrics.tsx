@@ -16,6 +16,7 @@ import {
   formatMetricValue,
   formatQuantile,
   formatRate,
+  isClusterOnlyMetric,
   metricUnit
 } from "./ts-dashboard-utils"
 import type { TsHistogram, TsMetric } from "@common/src/timeseries-dashboard"
@@ -156,10 +157,13 @@ export function TsMetrics({ connectionId, cluster, metrics, rates, error }: TsMe
   const resetStatus = useSelector(selectTsMetricsResetStatus(connectionId))
   const resetError = useSelector(selectTsMetricsResetError(connectionId))
 
-  const sections = [...new Set((metrics ?? []).map((metric) => metric.section))]
+  const listed = (metrics ?? []).filter((metric) => cluster || !isClusterOnlyMetric(metric.name))
+  const sections = [...new Set(listed.map((metric) => metric.section))]
   const tabs: TabOption<string>[] = [{ id: ALL, label: "All" }, ...sections.map((id) => ({ id, label: id }))]
-  const inSection = (metrics ?? [])
-    .filter((metric) => section === ALL || metric.section === section)
+  // The chosen section's tab can disappear, such as the fan-out one when the connection stops being a cluster.
+  const activeSection = sections.includes(section) ? section : ALL
+  const inSection = listed
+    .filter((metric) => activeSection === ALL || metric.section === activeSection)
     .map((metric) => ({ ...metric, rate: rates?.[metric.name] ?? null }) as MetricRow)
   const rows = hideIdle ? inSection.filter((row) => !isIdle(row)) : inSection
   const hidden = inSection.length - rows.length
@@ -168,7 +172,7 @@ export function TsMetrics({ connectionId, cluster, metrics, rates, error }: TsMe
     <TsSection
       actions={metrics && (
         <div className="flex items-center gap-3">
-          <TabGroup activeTab={section} className="border-b-0" onChange={setSection} tabs={tabs} />
+          <TabGroup activeTab={activeSection} className="border-b-0" onChange={setSection} tabs={tabs} />
           <Label className="cursor-pointer font-normal" title="Hide counters and histograms that are still at zero">
             <Switch checked={hideIdle} onCheckedChange={setHideIdle} />
             Hide idle
@@ -183,7 +187,7 @@ export function TsMetrics({ connectionId, cluster, metrics, rates, error }: TsMe
         (cluster
           ? "Counters and histograms are summed over every node, replicas included, and gauges are listed per node. " +
             "Reading them is itself a fan-out, so each refresh adds to the fan-out counters."
-          : "Cluster map and fan-out metrics stay at zero on a standalone server.")
+          : "Cluster map and fan-out metrics apply only to a cluster, so they are not listed on a standalone server.")
       }
       title="Module metrics"
     >
