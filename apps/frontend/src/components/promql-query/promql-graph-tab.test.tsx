@@ -1,0 +1,284 @@
+import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { ERROR, FULFILLED, PENDING } from "@common/src/constants"
+import { PromqlGraphTab } from "./promql-graph-tab"
+import { PromqlResultView } from "./promql-result-view"
+import { MAX_ZOOM_SPAN, type TimeWindow } from "../timeseries-chart/zoom"
+import type { ComponentProps } from "react"
+import type { PromqlMatrixSeries } from "@common/src/timeseries-promql"
+import type { SeriesChart } from "../timeseries-chart/series-chart"
+import { newPromqlPanel, type PromqlPanel, type PromqlQueryResult } from "@/state/valkey-features/promql/promqlSlice"
+
+type ChartProps = ComponentProps<typeof SeriesChart>
+
+// The query result the tab reads and the props the chart was given on each render, which the
+// mocks below share with the tests.
+const mocked = vi.hoisted(() => ({
+  query: undefined as PromqlQueryResult | undefined,
+  chartProps: [] as ChartProps[],
+  chartMounts: 0,
+}))
+
+vi.mock("./use-panel-query", () => ({ usePanelQuery: () => mocked.query }))
+
+// jsdom has no canvas: the chart is a stand-in that records what it was given and how often it mounted.
+vi.mock("../timeseries-chart/series-chart", async () => {
+  const { useEffect } = await import("react")
+  return {
+    SeriesChart: (props: ChartProps) => {
+      mocked.chartProps.push(props)
+      useEffect(() => {
+        mocked.chartMounts += 1
+      }, [])
+      return <div data-testid="series-chart" />
+    },
+  }
+})
+
+const HOUR = 3_600_000
+// An arbitrary instant.
+const T = Date.UTC(2026, 9, 20, 2, 10)
+
+const up = (...times: number[]): PromqlMatrixSeries => ({ metric: { __name__: "up" }, values: times.map((t) => [t, "1"]) })
+
+interface ResultOptions {
+  expr?: string
+  start?: number
+  end?: number
+  step?: number
+  status?: PromqlQueryResult["status"]
+  matrix?: PromqlMatrixSeries[] | null
+}
+
+// A range query's stored result, as the slice keeps it.
+function rangeResult({
+  expr = "up",
+  start = T - HOUR,
+  end = T,
+  step = 14_000,
+  status = FULFILLED,
+  matrix = [up(T - 28_000, T - 14_000, T)],
+}: ResultOptions = {}): PromqlQueryResult {
+  return {
+    requestId: "r1",
+    key: "k1",
+    query: { kind: "range", expr, start, end, step },
+    status,
+    result: matrix && { resultType: "matrix", result: matrix },
+    error: null,
+    elapsedMs: 12,
+  }
+}
+
+const failedResult = (): PromqlQueryResult => ({
+  ...rangeResult({ matrix: null, status: ERROR }),
+  error: { message: "boom", unsupported: false, missingCommand: null },
+})
+
+const panelWith = (changes: Partial<PromqlPanel> = {}): PromqlPanel => ({ ...newPromqlPanel("p1"), expr: "up", tab: "graph", ...changes })
+
+function renderTab(changes: Partial<PromqlPanel> = {}) {
+  const onChange = vi.fn()
+  const view = render(<PromqlGraphTab connectionId="c1" onChange={onChange} panel={panelWith(changes)} />)
+  return {
+    onChange,
+    user: userEvent.setup(),
+    rerender: (next: Partial<PromqlPanel>) =>
+      view.rerender(<PromqlGraphTab connectionId="c1" onChange={onChange} panel={panelWith(next)} />),
+  }
+}
+
+// What the chart was given on its latest render.
+function chartProps(): ChartProps {
+  const props = mocked.chartProps.at(-1)
+  if (!props) throw new Error("The chart was not rendered")
+  return props
+}
+
+function zoomTo(window: TimeWindow, props: ChartProps = chartProps()) {
+  if (!props.onZoom) throw new Error("The chart was given no onZoom")
+  props.onZoom(window)
+}
+
+const resetButton = () => screen.queryByRole("button", { name: "Reset zoom" })
+
+beforeEach(() => {
+  mocked.query = rangeResult()
+  mocked.chartProps = []
+  mocked.chartMounts = 0
+})
+
+describe("PromqlGraphTab zoom", () => {
+  it("a zoom sets range and end time and records the origin", () => {
+    const { onChange } = renderTab({ range: HOUR, endTime: null })
+    zoomTo([T, T + 60_000])
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledWith({ range: 60_000, endTime: T + 60_000, zoomOrigin: { endTime: null, range: HOUR } })
+  })
+
+  it("rounds the window to whole milliseconds", () => {
+    const { onChange } = renderTab()
+    zoomTo([T + 0.4, T + 60_000.6])
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ range: 60_000, endTime: T + 60_001 }))
+  })
+
+  it("a second zoom keeps the first origin", () => {
+    const zoomOrigin = { endTime: null, range: HOUR }
+    const { onChange } = renderTab({ range: 60_000, endTime: T + 60_000, zoomOrigin })
+    zoomTo([T + 10_000, T + 40_000])
+    expect(onChange).toHaveBeenCalledWith({ range: 30_000, endTime: T + 40_000, zoomOrigin })
+  })
+
+  it("reads the latest panel when it is called through a callback from an earlier render", () => {
+    const { onChange, rerender } = renderTab({ range: HOUR, endTime: null, zoomOrigin: null })
+    // The chart calls the onZoom it was given on the render before the current one when a rebuild cuts a gesture short.
+    const stale = chartProps()
+    const zoomOrigin = { endTime: 5_000, range: 2 * HOUR }
+    rerender({ range: 600_000, endTime: T, zoomOrigin })
+    zoomTo([T - 30_000, T - 10_000], stale)
+    expect(onChange).toHaveBeenCalledWith({ range: 20_000, endTime: T - 10_000, zoomOrigin })
+  })
+
+  it("starts a first zoom from the current range, through a callback from an earlier render", () => {
+    const { onChange, rerender } = renderTab({ range: HOUR, endTime: null })
+    const stale = chartProps()
+    rerender({ range: 600_000, endTime: T })
+    zoomTo([T - 30_000, T - 10_000], stale)
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ zoomOrigin: { endTime: T, range: 600_000 } }))
+  })
+
+  it.each([
+    ["a fixed step", { type: "fixed", step: 10_000 } as const, 110_000_000],
+    ["a custom step", { type: "custom", step: 20_000 } as const, 220_000_000],
+    ["an automatic step", { type: "auto", density: "medium" } as const, MAX_ZOOM_SPAN],
+  ])("passes the step limit for %s", (_name, resolution, maxZoomSpan) => {
+    renderTab({ resolution })
+    expect(chartProps().maxZoomSpan).toBe(maxZoomSpan)
+  })
+
+  it("does not remount the chart when only the range changes", () => {
+    const { rerender } = renderTab({ range: HOUR })
+    mocked.query = rangeResult({ start: T - 60_000, end: T, step: 1_000 })
+    rerender({ range: 60_000 })
+    expect(chartProps().domain).toEqual([T - 60_000, T])
+    expect(mocked.chartMounts).toBe(1)
+  })
+
+  it("remounts the chart for another expression", () => {
+    const { rerender } = renderTab({ expr: "up" })
+    mocked.query = rangeResult({ expr: "down" })
+    rerender({ expr: "down" })
+    expect(mocked.chartMounts).toBe(2)
+  })
+
+  it("keeps the chart's time axis on the stored query", () => {
+    mocked.query = rangeResult({ start: T - 5_000, end: T })
+    renderTab()
+    expect(chartProps().domain).toEqual([T - 5_000, T])
+  })
+})
+
+describe("PromqlGraphTab Reset zoom", () => {
+  it.each([
+    ["an end time", T],
+    ["an end time of now", null],
+  ])("restores range and end time, including %s", async (_name, endTime) => {
+    const { onChange, user } = renderTab({ range: 60_000, endTime: T + 1, zoomOrigin: { endTime, range: HOUR } })
+    await user.click(screen.getByRole("button", { name: "Reset zoom" }))
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledWith({ range: HOUR, endTime, zoomOrigin: null })
+  })
+
+  it("has no button without an origin", () => {
+    renderTab({ zoomOrigin: null })
+    expect(resetButton()).toBeNull()
+  })
+
+  it("sits in the row with the range, end time and resolution inputs", () => {
+    renderTab({ zoomOrigin: { endTime: null, range: HOUR } })
+    const row = screen.getByRole("textbox", { name: "Range" }).closest(".flex-wrap")
+    expect(row).toContainElement(screen.getByRole("button", { name: "Reset zoom" }))
+    expect(row).toContainElement(screen.getByRole("combobox", { name: "Resolution" }))
+  })
+
+  it.each([
+    ["a failed query", failedResult(), "Error executing query"],
+    ["an empty result", rangeResult({ matrix: [] }), "Empty query result"],
+    ["a query with no result yet", rangeResult({ matrix: null, status: PENDING }), "Running query..."],
+  ])("stays over %s", (_name, query, shown) => {
+    mocked.query = query
+    renderTab({ range: 60_000, endTime: T, zoomOrigin: { endTime: null, range: HOUR } })
+    expect(screen.getByText(shown)).toBeInTheDocument()
+    expect(resetButton()).toBeInTheDocument()
+  })
+})
+
+describe("PromqlGraphTab while a query loads", () => {
+  it("does not dim the graph while pending", () => {
+    mocked.query = rangeResult({ status: PENDING })
+    renderTab()
+    const wrapper = screen.getByTestId("series-chart").parentElement
+    expect(wrapper).not.toHaveClass("opacity-50")
+    expect(wrapper).not.toHaveClass("pointer-events-none")
+  })
+
+  it("shows a loading indicator beside the stats only while pending", () => {
+    mocked.query = rangeResult({ status: PENDING })
+    const { rerender } = renderTab()
+    expect(screen.getByLabelText("Loading")).toHaveClass("animate-spin")
+    expect(screen.queryByText(/Load time/)).toBeNull()
+
+    mocked.query = rangeResult({ status: FULFILLED })
+    rerender({})
+    expect(screen.queryByLabelText("Loading")).toBeNull()
+    expect(screen.getByText(/Load time: 12ms/)).toBeInTheDocument()
+  })
+
+  it("draws the last result on its own steps until the next one arrives", () => {
+    // The old result: a 42 s window on 14 s steps, every step answered.
+    const old = [T, T + 14_000, T + 28_000, T + 42_000]
+    const arrived = rangeResult({ start: T, end: T + 42_000, step: 14_000, matrix: [up(...old)] })
+    mocked.query = arrived
+    const { rerender } = renderTab()
+
+    // A zoom asks for a window inside it on 1 s steps that fall between the old samples. As in the
+    // store, the new query is in place while the result is still the old one.
+    mocked.query = { ...rangeResult({ start: T + 10_500, end: T + 40_500, step: 1_000, status: PENDING }), result: arrived.result }
+    rerender({ range: 30_000, endTime: T + 40_500 })
+
+    expect(chartProps().series[0].points).toEqual(old.map((t) => ({ t, v: 1 })))
+    expect(chartProps().domain).toEqual([T + 10_500, T + 40_500])
+  })
+
+  it("breaks a line at a step the arrived result has no sample for", () => {
+    mocked.query = rangeResult({ start: T, end: T + 42_000, step: 14_000, matrix: [up(T, T + 28_000, T + 42_000)] })
+    renderTab()
+    expect(chartProps().series[0].points).toEqual([
+      { t: T, v: 1 },
+      { t: T + 14_000, v: null },
+      { t: T + 28_000, v: 1 },
+      { t: T + 42_000, v: 1 },
+    ])
+  })
+})
+
+describe("PromqlResultView", () => {
+  const shown = () => screen.getByText("shown").parentElement
+
+  it("dims a result that is loading the next one", () => {
+    render(<PromqlResultView query={rangeResult({ status: PENDING })}>{() => <p>shown</p>}</PromqlResultView>)
+    expect(shown()).toHaveClass("opacity-50", "pointer-events-none")
+  })
+
+  it("leaves a loading result as it is when asked to stay interactive", () => {
+    render(<PromqlResultView interactiveWhilePending query={rangeResult({ status: PENDING })}>{() => <p>shown</p>}</PromqlResultView>)
+    expect(shown()).not.toHaveClass("opacity-50")
+    expect(shown()).not.toHaveClass("pointer-events-none")
+  })
+
+  it("does not dim an arrived result", () => {
+    render(<PromqlResultView query={rangeResult()}>{() => <p>shown</p>}</PromqlResultView>)
+    expect(shown()).not.toHaveClass("opacity-50")
+  })
+})
