@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { buildChartRows, createColorAssigner, seriesColor } from "../timeseries-chart/chart-data"
+import { createColorAssigner, seriesColor } from "../timeseries-chart/chart-data"
 import { buildGraphData } from "./promql-graph-data"
 
 describe("buildGraphData", () => {
@@ -9,10 +9,9 @@ describe("buildGraphData", () => {
       { metric: { __name__: "b", job: "x" }, values: [[2000, "5"], [3000, "6"]] },
     ], "a or b")
     expect(data.series.map((s) => [s.key, s.name, s.group])).toEqual([["a{}", "a{}", "a or b"], ["b{job=\"x\"}", "b{job=\"x\"}", "a or b"]])
-    expect(buildChartRows(data.series)).toEqual([
-      { t: 1000, "a{}": 1 },
-      { t: 2000, "a{}": 2, "b{job=\"x\"}": 5 },
-      { t: 3000, "b{job=\"x\"}": 6 },
+    expect(data.series.map((s) => s.points)).toEqual([
+      [{ t: 1000, v: 1 }, { t: 2000, v: 2 }],
+      [{ t: 2000, v: 5 }, { t: 3000, v: 6 }],
     ])
   })
 
