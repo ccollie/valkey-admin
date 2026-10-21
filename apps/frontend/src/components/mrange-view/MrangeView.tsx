@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useSelector } from "react-redux"
 import { Link, useParams } from "react-router"
-import { ChartSpline, ChartNoAxesCombined, Play, Plus } from "lucide-react"
+import { ChartSpline, ChartNoAxesCombined, Play, Plus, ZoomOut } from "lucide-react"
 import { AppHeader } from "../ui/app-header"
 import RouteContainer from "../ui/route-container"
 import { Button } from "../ui/button"
@@ -16,6 +16,7 @@ import { MrangeRangePicker } from "./mrange-range-picker"
 import { buildMrangeChart } from "./mrange-chart-data"
 import { useMrangeRun } from "./use-mrange-run"
 import type { MrangeRange } from "@common/src/timeseries-mrange"
+import type { TimeWindow } from "../timeseries-chart/zoom"
 import type { PromqlNameLookup } from "@common/src/timeseries-promql"
 import { useAppDispatch } from "@/hooks/hooks"
 import {
@@ -60,12 +61,32 @@ export const MrangeView = () => {
     [chart.series, hidden],
   )
 
-  if (!entry) return null
-
-  const changeRange = (range: MrangeRange) => {
-    dispatch(rangeChanged({ connectionId, range }))
+  // A zoom passes the range from before the first zoom as `zoomOrigin`; anything else leaves it out,
+  // which clears it.
+  const changeRange = (range: MrangeRange, zoomOrigin?: MrangeRange | null) => {
+    dispatch(rangeChanged(zoomOrigin === undefined ? { connectionId, range } : { connectionId, range, zoomOrigin }))
     rerun(range)
   }
+  // The chart commits a gesture that a rebuild cuts short with the onZoom it was given on an earlier
+  // render, so the zoom and reset handlers read the latest entry, and rerun the latest queries, from here.
+  const latestRef = useRef({ entry, changeRange })
+  useLayoutEffect(() => {
+    latestRef.current = { entry, changeRange }
+  })
+
+  // A zoom sets an absolute range the way the picker's Custom range does. The reducer only stores the
+  // origin it is given, so a later zoom passes the first one's on rather than the already zoomed range.
+  const zoom = ([start, end]: TimeWindow) => {
+    const { entry, changeRange } = latestRef.current
+    if (entry) changeRange({ kind: "absolute", start: Math.round(start), end: Math.round(end) }, entry.zoomOrigin ?? entry.range)
+  }
+  const resetZoom = () => {
+    const { entry, changeRange } = latestRef.current
+    if (entry?.zoomOrigin) changeRange(entry.zoomOrigin)
+  }
+
+  if (!entry) return null
+
   const isolate = (key: string) => setHidden(nextHiddenSeries(hidden, key, chart.series.map((s) => s.key), false))
 
   if (entry.unsupported) {
@@ -92,7 +113,13 @@ export const MrangeView = () => {
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <MrangeRangePicker onChange={changeRange} range={entry.range} />
+          <MrangeRangePicker onChange={(range) => changeRange(range)} range={entry.range} />
+          {/* Here rather than in the chart, so it is still reachable when an empty result replaces the chart. */}
+          {entry.zoomOrigin && (
+            <Button onClick={resetZoom} size="sm" variant="outline">
+              <ZoomOut />Reset zoom
+            </Button>
+          )}
           <Button disabled={!entry.queries.some((q) => q.enabled)} onClick={runAll} size="sm">
             <Play size={14} />
             Run all
@@ -121,7 +148,9 @@ export const MrangeView = () => {
           legend={entry.legend}
           onChangeLegend={(changes) => dispatch(legendChanged({ connectionId, changes }))}
           onHiddenChange={setHidden}
+          onResetZoom={entry.zoomOrigin ? resetZoom : undefined}
           onShowAllData={() => changeRange({ kind: "all" })}
+          onZoom={zoom}
           window={entry.window}
         />
       </div>
