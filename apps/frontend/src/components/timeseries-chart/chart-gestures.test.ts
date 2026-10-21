@@ -540,21 +540,123 @@ describe("keys", () => {
   })
 })
 
+// The fake chart is 1000 px wide at left 0, and these windows are 10000 ms: 10 ms per px.
 describe("touch", () => {
-  it("pinching two fingers closer zooms out and commits once after the delay", () => {
+  it("a rigid two-finger drag pans like the mouse and does not zoom", () => {
+    const { over, options } = setup({ window: [0, 10_000] })
+
+    touch(over, "touchstart", [100, 300])
+    touch(over, "touchmove", [200, 400])
+
+    expect(options.preview).toHaveBeenCalledTimes(1)
+    const [start, end] = options.preview.mock.calls[0][0]
+    expect(start).toBeCloseTo(-1_000)
+    expect(end - start).toBeCloseTo(10_000)
+    vi.advanceTimersByTime(300)
+    expect(options.commit).toHaveBeenCalledTimes(1)
+    expect(options.commit).toHaveBeenCalledWith(options.preview.mock.calls[0][0])
+  })
+
+  it("a symmetric pinch-in zooms out about the midpoint and does not pan", () => {
+    const { over, options } = setup({ window: [0, 10_000] })
+
+    touch(over, "touchstart", [450, 550])
+    touch(over, "touchmove", [460, 540]) // 100 px -> 80 px: the span grows by 100 / 80
+
+    const [start, end] = options.preview.mock.calls[0][0]
+    expect(end - start).toBeCloseTo(12_500)
+    expect((start + end) / 2).toBeCloseTo(5_000) // the midpoint (500 px) stayed at 5000 ms
+  })
+
+  it("spreading two fingers apart zooms in about the midpoint", () => {
+    const { over, options } = setup({ window: [0, 10_000] })
+
+    touch(over, "touchstart", [450, 550])
+    touch(over, "touchmove", [440, 560]) // 100 px -> 120 px: the span shrinks by 100 / 120
+
+    const [start, end] = options.preview.mock.calls[0][0]
+    expect(end - start).toBeCloseTo(10_000 / 1.2)
+    expect((start + end) / 2).toBeCloseTo(5_000)
+  })
+
+  it("zooms about the midpoint, not the center of the window", () => {
+    const { over, options } = setup({ window: [0, 10_000] })
+
+    touch(over, "touchstart", [100, 300]) // midpoint at 200 px: 2000 ms
+    touch(over, "touchmove", [120, 280]) // 200 px -> 160 px
+
+    const [start, end] = options.preview.mock.calls[0][0]
+    expect(end - start).toBeCloseTo(12_500)
+    expect(start + 0.2 * (end - start)).toBeCloseTo(2_000)
+  })
+
+  it("keeps the time under the midpoint under it while pinching and drifting", () => {
+    const { over, options } = setup({ window: [0, 10_000] })
+
+    touch(over, "touchstart", [400, 600])
+    touch(over, "touchmove", [430, 590]) // midpoint 500 -> 510 px, 200 px -> 160 px
+
+    const [start, end] = options.preview.mock.calls[0][0]
+    expect(end - start).toBeCloseTo(12_500)
+    expect(start + 0.51 * (end - start)).toBeCloseTo(5_000) // 5000 ms was under 500 px, now under 510 px
+  })
+
+  it("a one-finger-moved event makes a proportionate change, not a fixed step", () => {
+    const { over, options } = setup({ window: [0, 10_000] })
+
+    touch(over, "touchstart", [100, 300])
+    touch(over, "touchmove", [101, 300]) // 200 px -> 199 px, midpoint 0.5 px
+
+    const [start, end] = options.preview.mock.calls[0][0]
+    expect(end - start).toBeCloseTo(10_000 * (200 / 199), 1)
+    expect(Math.abs(start)).toBeLessThan(20)
+    expect(end - start).toBeLessThan(10_100) // far from the 4% a fixed step would make
+  })
+
+  it("does not follow a change in finger distance under one pixel", () => {
+    const { over, options } = setup({ window: [0, 10_000] })
+
+    touch(over, "touchstart", [100, 300])
+    touch(over, "touchmove", [100.4, 300]) // 200 px -> 199.6 px, midpoint 0.2 px
+
+    const [start, end] = options.preview.mock.calls[0][0]
+    expect(end - start).toBeCloseTo(10_000) // the pan still follows the midpoint
+    expect(start).toBeCloseTo(-2)
+  })
+
+  it("adds up small distance changes, so a slow pinch still zooms", () => {
+    const { over, options } = setup({ window: [0, 10_000] })
+
+    touch(over, "touchstart", [100, 300])
+    touch(over, "touchmove", [100.6, 300]) // 0.6 px: under the threshold
+    touch(over, "touchmove", [101.2, 300]) // 1.2 px from the start: zooms by 200 / 198.8
+
+    const first = options.preview.mock.calls[0][0]
+    const second = options.preview.mock.calls[1][0]
+    expect(first[1] - first[0]).toBeCloseTo(10_000)
+    expect(second[1] - second[0]).toBeCloseTo(10_000 * (200 / 198.8), 1)
+  })
+
+  it("does not zoom when the fingers start on the same point", () => {
+    const { over, options } = setup({ window: [0, 10_000] })
+
+    touch(over, "touchstart", [500, 500])
+    touch(over, "touchmove", [450, 550]) // the midpoint did not move and there is no distance to compare
+
+    expect(options.preview).not.toHaveBeenCalled()
+  })
+
+  it("previews every move and commits once, 300 ms after the last, on the previewed window", () => {
     const { over, options } = setup({ window: [0, 10_000] })
 
     touch(over, "touchstart", [450, 550])
     touch(over, "touchmove", [460, 540])
     vi.advanceTimersByTime(100)
-    touch(over, "touchmove", [470, 530])
+    touch(over, "touchmove", [470, 530]) // 80 px -> 60 px, on top of the first zoom
 
-    // Each move adds a fiftieth of the span at each end.
     expect(options.preview).toHaveBeenCalledTimes(2)
-    expect(options.preview.mock.calls[0][0]).toEqual([-200, 10_200])
     const [start, end] = options.preview.mock.calls[1][0]
-    expect(start).toBeCloseTo(-408)
-    expect(end).toBeCloseTo(10_408)
+    expect(end - start).toBeCloseTo(10_000 * (100 / 60))
     expect(options.commit).not.toHaveBeenCalled()
 
     vi.advanceTimersByTime(299)
@@ -565,36 +667,16 @@ describe("touch", () => {
     expect(options.commit).toHaveBeenCalledWith(options.preview.mock.calls[1][0])
   })
 
-  it("spreading two fingers apart zooms in", () => {
-    const { over, options } = setup({ window: [0, 10_000] })
-
-    touch(over, "touchstart", [450, 550])
-    touch(over, "touchmove", [440, 560])
-
-    expect(options.preview).toHaveBeenLastCalledWith([200, 9_800])
-  })
-
   it("reads the direction from the last move, so reversing a pinch reverses the zoom", () => {
     const { over, options } = setup({ window: [0, 10_000] })
 
     touch(over, "touchstart", [450, 550])
     touch(over, "touchmove", [460, 540]) // closer: out
-    touch(over, "touchmove", [450, 550]) // apart again: in
+    touch(over, "touchmove", [450, 550]) // apart again: back in
 
     const [start, end] = options.preview.mock.calls[1][0]
-    expect(end - start).toBeLessThan(options.preview.mock.calls[0][0][1] - options.preview.mock.calls[0][0][0])
-  })
-
-  it("a two-finger drag pans like the mouse, by the first touch", () => {
-    const { over, options } = setup({ window: [0, 10_000] })
-
-    touch(over, "touchstart", [100, 300])
-    touch(over, "touchmove", [200, 400])
-
-    expect(options.preview).toHaveBeenLastCalledWith([-1_000, 9_000])
-    vi.advanceTimersByTime(300)
-    expect(options.commit).toHaveBeenCalledTimes(1)
-    expect(options.commit).toHaveBeenCalledWith([-1_000, 9_000])
+    expect(end - start).toBeCloseTo(10_000)
+    expect((start + end) / 2).toBeCloseTo(5_000)
   })
 
   it("calls preventDefault on a handled touchmove", () => {
@@ -605,7 +687,7 @@ describe("touch", () => {
     expect(touch(over, "touchmove", [460, 540]).defaultPrevented).toBe(true)
   })
 
-  it("does nothing when zooming out from the widest window", () => {
+  it("does not zoom out of the widest window", () => {
     const { over, options } = setup({ window: [0, 10_000], maxSpan: 10_000 })
 
     touch(over, "touchstart", [450, 550])
@@ -614,6 +696,17 @@ describe("touch", () => {
 
     expect(options.preview).not.toHaveBeenCalled()
     expect(options.commit).not.toHaveBeenCalled()
+  })
+
+  it("still pans at the widest window while the fingers pinch out", () => {
+    const { over, options } = setup({ window: [0, 10_000], maxSpan: 10_000 })
+
+    touch(over, "touchstart", [400, 600])
+    touch(over, "touchmove", [430, 590]) // closing, but the midpoint moved 10 px
+
+    const [start, end] = options.preview.mock.calls[0][0]
+    expect(start).toBeCloseTo(-100)
+    expect(end - start).toBeCloseTo(10_000)
   })
 
   it("ignores a gesture that would leave a window under one second", () => {
@@ -689,28 +782,41 @@ describe("detach", () => {
     expect(options.commit).not.toHaveBeenCalled()
   })
 
-  it("stops a drag in progress, and removes the listeners it put on the document", () => {
+  it("ends a drag in progress: removes the exact listeners the drag put on the document", () => {
     const { over, options, detach } = setup()
+    const add = vi.spyOn(document, "addEventListener")
+    mouse(over, "mousedown", { ctrlKey: true, clientX: 100 })
+    const added = (type: string) => add.mock.calls.find(([name]) => name === type)?.[1]
+    const onMove = added("mousemove")
+    const onUp = added("mouseup")
+    expect(onMove).toBeTypeOf("function")
+    expect(onUp).toBeTypeOf("function")
+    // The spy comes after the mousedown, which clears any earlier drag by itself.
     const remove = vi.spyOn(document, "removeEventListener")
 
-    mouse(over, "mousedown", { ctrlKey: true, clientX: 100 })
     detach()
+
+    // Checked before any event is dispatched: a leaked mouseup listener would remove itself.
+    expect(remove).toHaveBeenCalledWith("mousemove", onMove)
+    expect(remove).toHaveBeenCalledWith("mouseup", onUp)
+
     mouse(document, "mousemove", { clientX: 200 })
     mouse(document, "mouseup", { clientX: 200 })
-
+    vi.advanceTimersByTime(1_000)
     expect(options.preview).not.toHaveBeenCalled()
     expect(options.commit).not.toHaveBeenCalled()
-    expect(remove).toHaveBeenCalledWith("mousemove", expect.any(Function))
-    expect(remove).toHaveBeenCalledWith("mouseup", expect.any(Function))
   })
 
-  it("removes the document key listener", () => {
+  it("removes the document key listener it added", () => {
+    const add = vi.spyOn(document, "addEventListener")
     const { detach } = setup()
+    const onKey = add.mock.calls.find(([name]) => name === "keydown")?.[1]
+    expect(onKey).toBeTypeOf("function")
     const remove = vi.spyOn(document, "removeEventListener")
 
     detach()
 
-    expect(remove).toHaveBeenCalledWith("keydown", expect.any(Function))
+    expect(remove).toHaveBeenCalledWith("keydown", onKey)
   })
 
   it("can be called twice", () => {

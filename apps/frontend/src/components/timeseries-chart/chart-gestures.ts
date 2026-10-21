@@ -6,7 +6,8 @@
 // the window as it goes and commits once (debounced for wheel, keys and touch, on release for a pan)
 // instead of updating the period on every event; the `+`/`-` keys act only while the pointer is over
 // the chart; panning has no speed factor, so the content follows the pointer; a two-finger touch move
-// either pinches or pans, not both.
+// pans with the midpoint of the fingers and scales the span by the change in their distance (the
+// time under the midpoint stays under it), instead of vmui's fixed 1/50 step per event.
 import { clampWindow, shiftWindow, stepZoom, zoomAround, type TimeWindow } from "./zoom"
 
 // The part of a uPlot instance the gestures use.
@@ -27,8 +28,8 @@ export interface GestureOptions {
 
 const DEFAULT_COMMIT_DELAY_MS = 300
 
-// A pinch event changes the span by this fraction of it at each end (vmui's value).
-const PINCH_FRACTION = 1 / 50
+// A change in the distance between two fingers under this (px) is noise, not a pinch.
+const MIN_PINCH_PX = 1
 
 // Keys typed here are not ours.
 const EDITABLE = "input, textarea, [contenteditable=\"\"], [contenteditable=\"true\"], .cm-editor"
@@ -46,7 +47,7 @@ interface PanState {
 }
 
 interface TouchMeasure {
-  x: number // the first touch
+  midX: number // the midpoint of the two touches
   distance: number // between the two touches
 }
 
@@ -67,7 +68,10 @@ function readTouches(event: Event): [TouchPoint, TouchPoint] | null {
 }
 
 function measureTouches([first, second]: [TouchPoint, TouchPoint]): TouchMeasure {
-  return { x: first.clientX, distance: Math.hypot(second.clientX - first.clientX, second.clientY - first.clientY) }
+  return {
+    midX: (first.clientX + second.clientX) / 2,
+    distance: Math.hypot(second.clientX - first.clientX, second.clientY - first.clientY),
+  }
 }
 
 // Returns a function that removes every listener.
@@ -189,24 +193,26 @@ export function attachGestures(u: GestureChart, options: GestureOptions): () => 
     event.preventDefault() // else the page scrolls or zooms
     const before = touchPrev
     const now = measureTouches(touches)
-    touchPrev = now
-    const width = overWidth()
-    if (!(width > 0)) return
 
-    const spread = now.distance - before.distance // positive: the fingers move apart
-    const dx = now.x - before.x
-    let shown = false
-    if (spread !== 0 && Math.abs(spread) >= Math.abs(dx)) {
-      const zoomIn = spread > 0
-      shown = zoom(zoomIn, ([start, end]) => {
-        const amount = (end - start) * PINCH_FRACTION * (zoomIn ? 1 : -1)
-        return [start + amount, end - amount]
-      })
-    } else if (dx !== 0) {
-      const from = current()
-      shown = show(shiftWindow(from, -((from[1] - from[0]) / width) * dx))
-    }
-    if (shown) commitSoon()
+    // A distance change under a pixel is noise: the old distance stays the baseline until the change
+    // adds up to a pixel, so a slow pinch still zooms. The midpoint always advances.
+    const pinched = before.distance > 0 && now.distance > 0 && Math.abs(now.distance - before.distance) >= MIN_PINCH_PX
+    touchPrev = { midX: now.midX, distance: pinched || before.distance <= 0 ? now.distance : before.distance }
+
+    const { left, width } = over.getBoundingClientRect()
+    if (!(width > 0)) return
+    const from = current()
+    const span = from[1] - from[0]
+    // Fingers closing together zoom out. At the widest window the zoom is skipped and the pan still
+    // applies, since clampWindow would only narrow the window around its center.
+    const ratio = pinched ? before.distance / now.distance : 1
+    const nextSpan = ratio > 1 && span >= options.getMaxSpan() ? span : span * ratio
+    if (nextSpan === span && now.midX === before.midX) return
+
+    // The time that was under the midpoint stays under it, wherever the midpoint went.
+    const timeAtMidpoint = from[0] + ((before.midX - left) / width) * span
+    const start = timeAtMidpoint - ((now.midX - left) / width) * nextSpan
+    if (show([start, start + nextSpan])) commitSoon()
   }
 
   const onTouchEnd = () => {
