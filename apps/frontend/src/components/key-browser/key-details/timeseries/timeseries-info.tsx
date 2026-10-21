@@ -1,5 +1,5 @@
-import { useState } from "react"
-import { ArrowRight, Tag } from "lucide-react"
+import { useState, type ReactNode } from "react"
+import { ArrowRight, ChevronRight, Tag } from "lucide-react"
 import { formatBytes } from "@common/src/bytes-conversion"
 import {
   TIMESERIES,
@@ -43,6 +43,25 @@ function parseLabelsText(text: string): { labels: Record<string, string> } | { e
 
 const sameLabels = (a: Record<string, string>, b: Record<string, string>) =>
   labelsToText(Object.fromEntries(Object.entries(a).sort())) === labelsToText(Object.fromEntries(Object.entries(b).sort()))
+
+// Series from Prometheus-style sources can carry a dozen labels, so the section folds away. Open by default.
+function CollapsibleLabels({ count, children }: { count?: number; children: ReactNode }) {
+  return (
+    <details className="group flex flex-col gap-2" open>
+      <Typography
+        asChild
+        className="flex cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden"
+        variant="bodyXs"
+      >
+        <summary>
+          <ChevronRight aria-hidden className="transition-transform group-open:rotate-90" size={14} />
+          Labels{count != null && ` (${count})`}
+        </summary>
+      </Typography>
+      {children}
+    </details>
+  )
+}
 
 export function TimeSeriesInfoPanel({ info, readOnly, onSave }: TimeSeriesInfoPanelProps) {
   const [isEditable, setIsEditable] = useState(false)
@@ -141,15 +160,18 @@ export function TimeSeriesInfoPanel({ info, readOnly, onSave }: TimeSeriesInfoPa
               ))}
             </Select>
           </div>
-          <div className="flex flex-col gap-2 md:col-span-2">
-            <Label htmlFor="ts-labels">Labels (one name=value per line)</Label>
-            <Textarea
-              className="min-h-24 font-mono text-sm"
-              id="ts-labels"
-              onChange={(e) => setLabelsText(e.target.value)}
-              placeholder={"sensor_id=2\nregion=eu-west"}
-              value={labelsText}
-            />
+          <div className="md:col-span-2">
+            <CollapsibleLabels>
+              <Label htmlFor="ts-labels">One name=value per line</Label>
+              <Textarea
+                aria-label="Labels (one name=value per line)"
+                className="min-h-24 font-mono text-sm"
+                id="ts-labels"
+                onChange={(e) => setLabelsText(e.target.value)}
+                placeholder={"sensor_id=2\nregion=eu-west"}
+                value={labelsText}
+              />
+            </CollapsibleLabels>
           </div>
           {error && (
             <Typography className="text-destructive md:col-span-2" role="alert" variant="bodySm">{error}</Typography>
@@ -166,8 +188,7 @@ export function TimeSeriesInfoPanel({ info, readOnly, onSave }: TimeSeriesInfoPa
             ))}
           </dl>
 
-          <div className="flex flex-col gap-2">
-            <Typography variant="bodyXs">Labels</Typography>
+          <CollapsibleLabels count={Object.keys(info.labels).length}>
             {Object.keys(info.labels).length > 0 ? (
               <ul className="flex flex-wrap gap-2">
                 {Object.entries(info.labels).map(([name, value]) => (
@@ -180,7 +201,7 @@ export function TimeSeriesInfoPanel({ info, readOnly, onSave }: TimeSeriesInfoPa
             ) : (
               <Typography variant="bodySm">No labels</Typography>
             )}
-          </div>
+          </CollapsibleLabels>
 
           {(info.sourceKey || info.rules.length > 0) && (
             <div className="flex flex-col gap-2">
