@@ -1,5 +1,5 @@
 import { formatSeries, parsePromqlValue, type PromqlMatrixSeries } from "@common/src/timeseries-promql"
-import { seriesColor, seriesStats, type ChartPoint, type GraphSeries } from "../timeseries-chart/chart-data"
+import { createColorAssigner, seriesStats, type ChartPoint, type ColorFor, type GraphSeries } from "../timeseries-chart/chart-data"
 
 // Beyond this many lines the chart is unreadable and slow; the rest are left out with a notice.
 export const MAX_GRAPH_SERIES = 100
@@ -31,19 +31,28 @@ function onGrid(points: ChartPoint[], grid: StepGrid | undefined): ChartPoint[] 
 }
 
 // A range query's matrix as chart series, all in one legend group named after the expression.
+// A series is keyed by its label set (up{job="x"}, with #2, #3 added to repeats of it), not its
+// position, so hidden state and colors follow the series when a new result drops or reorders others.
+// Pass one colorFor across results to keep each series' color.
 export function buildGraphData(
   matrix: PromqlMatrixSeries[],
   expr: string,
   maxSeries: number = MAX_GRAPH_SERIES,
   grid?: StepGrid,
+  colorFor: ColorFor = createColorAssigner(),
 ): GraphData {
-  const series = matrix.slice(0, maxSeries).map(({ metric, values }, idx) => {
+  const seen = new Map<string, number>()
+  const series = matrix.slice(0, maxSeries).map(({ metric, values }) => {
     const parsed = values.map(([t, raw]) => [t, parsePromqlValue(raw)] as const)
+    const name = formatSeries(metric)
+    const count = (seen.get(name) ?? 0) + 1
+    seen.set(name, count)
+    const key = count === 1 ? name : `${name}#${count}`
     return {
-      key: `s${idx}`,
-      name: formatSeries(metric),
+      key,
+      name,
       labels: metric,
-      color: seriesColor(idx),
+      color: colorFor(key),
       stats: seriesStats(parsed.map(([, v]) => v)),
       // NaN and ±Inf cannot be plotted; they break the line like a missing sample.
       points: onGrid(parsed.map(([t, v]) => ({ t, v: Number.isFinite(v) ? v : null })), grid),

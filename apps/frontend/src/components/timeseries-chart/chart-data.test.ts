@@ -1,5 +1,15 @@
 import { describe, it, expect } from "vitest"
-import { chartTimes, nearestPoint, pointsAt, seriesColor, seriesExtent, typicalStep, type ChartPoint, type GraphSeries } from "./chart-data"
+import {
+  chartTimes,
+  createColorAssigner,
+  nearestPoint,
+  pointsAt,
+  seriesColor,
+  seriesExtent,
+  typicalStep,
+  type ChartPoint,
+  type GraphSeries
+} from "./chart-data"
 
 const series = (key: string, points: ChartPoint[]): GraphSeries => ({
   key,
@@ -16,6 +26,22 @@ describe("seriesColor", () => {
     expect(seriesColor(0)).toBe("var(--chart-1)")
     expect(seriesColor(6)).toBe("var(--chart-7)")
     expect(seriesColor(7)).toMatch(/^hsl\(/)
+  })
+})
+
+describe("createColorAssigner", () => {
+  it("colors keys in first-seen order and repeats a known key's color", () => {
+    const colorFor = createColorAssigner()
+    expect(colorFor("a")).toBe(seriesColor(0))
+    expect(colorFor("b")).toBe(seriesColor(1))
+    expect(colorFor("a")).toBe(seriesColor(0))
+  })
+
+  it("gives each assigner its own sequence", () => {
+    const first = createColorAssigner()
+    const second = createColorAssigner()
+    first("a")
+    expect(second("b")).toBe(seriesColor(0))
   })
 })
 
