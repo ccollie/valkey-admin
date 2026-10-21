@@ -14,15 +14,24 @@ const RANGE_PRESETS: { label: string; durationMs: number }[] = [
   { label: "Last 7 days", durationMs: 7 * 24 * HOUR },
 ]
 
-// datetime-local works in local time without a zone: "2026-10-04T12:30".
+// datetime-local works in local time without a zone: "2026-10-04T12:30:05". Seconds are kept, since a
+// zoomed window can be shorter than a minute.
 const pad = (n: number) => String(n).padStart(2, "0")
 const toLocalInput = (ms: number) => {
   const d = new Date(ms)
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 }
 
 const optionValue = (range: MrangeRange): string =>
   range.kind === "relative" ? String(range.durationMs) : range.kind
+
+// An input's text for a time it now shows. Text that already reads as that time is kept as typed: an
+// input leaves zero seconds out of its value, and writing the same time back with them would reset a
+// field the user is still typing in.
+const follow = (draft: string, ms: number) => (new Date(draft).getTime() === ms ? draft : toLocalInput(ms))
+
+const sameRange = (a: MrangeRange, b: MrangeRange): boolean =>
+  optionValue(a) === optionValue(b) && (a.kind !== "absolute" || (b.kind === "absolute" && a.start === b.start && a.end === b.end))
 
 interface MrangeRangePickerProps {
   range: MrangeRange
@@ -33,6 +42,17 @@ export function MrangeRangePicker({ range, onChange }: MrangeRangePickerProps) {
   // Custom keeps its own draft until both ends form a valid range.
   const [start, setStart] = useState(range.kind === "absolute" ? toLocalInput(range.start) : toLocalInput(Date.now() - HOUR))
   const [end, setEnd] = useState(range.kind === "absolute" ? toLocalInput(range.end) : toLocalInput(Date.now()))
+  // The range the draft last followed. When another one arrives (a chart zoom, Reset zoom, or the
+  // draft's own range applied), an absolute one replaces the draft. A draft that does not apply yet
+  // changes no range, so it stays as typed.
+  const [followed, setFollowed] = useState(range)
+  if (!sameRange(followed, range)) {
+    setFollowed(range)
+    if (range.kind === "absolute") {
+      setStart(follow(start, range.start))
+      setEnd(follow(end, range.end))
+    }
+  }
 
   const applyCustom = (from: string, to: string) => {
     const s = new Date(from).getTime()
@@ -62,6 +82,7 @@ export function MrangeRangePicker({ range, onChange }: MrangeRangePickerProps) {
               setStart(e.currentTarget.value)
               applyCustom(e.currentTarget.value, end)
             }}
+            step={1}
             type="datetime-local"
             value={start}
           />
@@ -73,6 +94,7 @@ export function MrangeRangePicker({ range, onChange }: MrangeRangePickerProps) {
               setEnd(e.currentTarget.value)
               applyCustom(start, e.currentTarget.value)
             }}
+            step={1}
             type="datetime-local"
             value={end}
           />
