@@ -5,8 +5,9 @@ import { parsePrometheusDuration, parsePromqlValue } from "./timeseries-promql"
 // replies normalized here, so the server action and the UI share one definition of both.
 
 export const MRANGE = {
-  // The server sends at most this many series per query; the rest are only counted.
-  MAX_SERIES_PER_QUERY: 100,
+  // The server sends at most this many series per query; the rest are only counted. The cap keeps the websocket payload bounded.
+  // The frontend's MAX_CHART_SERIES is twice this, so two full queries still fit on the chart.
+  MAX_SERIES_PER_QUERY: 500,
   // FILTER_BY_TS accepts at most this many timestamps.
   MAX_FILTER_BY_TS: 128,
   AGGREGATORS: [

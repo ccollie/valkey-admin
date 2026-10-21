@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest"
-import { buildMrangeChart, countSeries, describeQuery, toMrangeCommand } from "./mrange-chart-data"
+import { MRANGE } from "@common/src/timeseries-mrange"
+import { buildMrangeChart, countSeries, describeQuery, MAX_CHART_SERIES, toMrangeCommand } from "./mrange-chart-data"
 import { createColorAssigner, seriesColor } from "../timeseries-chart/chart-data"
 import { newQuery, type MrangeQuery, type MrangeRun } from "@/state/valkey-features/mrange/mrangeSlice"
 
@@ -14,6 +15,9 @@ const run = (names: string[], totalSeries = names.length): MrangeRun => ({
   elapsedMs: 1,
   error: null,
 })
+
+// "s0", "s1", … for a run of this many series.
+const names = (count: number): string[] => Array.from({ length: count }, (_, i) => `s${i}`)
 
 describe("toMrangeCommand", () => {
   it("sends each line of the filter as its own selector", () => {
@@ -77,5 +81,33 @@ describe("buildMrangeChart", () => {
     const chart = buildMrangeChart([query("a", "A"), query("b", "B")], { a: run(["1", "2"]), b: run(["3", "4"]) }, 3)
     expect(chart.series.map((s) => s.key)).toEqual(["A:1", "A:2", "B:3"])
     expect(chart.totalSeries).toBe(4)
+  })
+
+  it("draws at most MAX_CHART_SERIES across queries", () => {
+    // A leaves room for two of B's five series, so the cap falls inside B and the other three are left out.
+    const chart = buildMrangeChart(
+      [query("a", "A"), query("b", "B")],
+      { a: run(names(MAX_CHART_SERIES - 2)), b: run(names(5)) },
+    )
+    expect(chart.series).toHaveLength(MAX_CHART_SERIES)
+    expect(chart.series.at(-1)?.key).toBe("B:s1")
+    expect(chart.totalSeries).toBe(MAX_CHART_SERIES + 3)
+  })
+
+  it("fits two full queries within MAX_CHART_SERIES, so one cannot hide every later one", () => {
+    const queries = [query("a", "A"), query("b", "B")]
+    const full = names(MRANGE.MAX_SERIES_PER_QUERY)
+    const chart = buildMrangeChart(queries, { a: run(full), b: run(full) })
+    expect(chart.totalSeries).toBe(2 * MRANGE.MAX_SERIES_PER_QUERY)
+    expect(chart.series).toHaveLength(2 * MRANGE.MAX_SERIES_PER_QUERY)
+    expect(chart.series.at(-1)?.key).toBe(`B:${full.at(-1)}`)
+  })
+
+  it("draws a thousand series across queries in full", () => {
+    const queries = ["A", "B", "C", "D"].map((ref) => query(ref.toLowerCase(), ref))
+    const runs = Object.fromEntries(queries.map((q) => [q.id, run(names(250))]))
+    const chart = buildMrangeChart(queries, runs)
+    expect(chart.series).toHaveLength(1000)
+    expect(chart.totalSeries).toBe(1000)
   })
 })

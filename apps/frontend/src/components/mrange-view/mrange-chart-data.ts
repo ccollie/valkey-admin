@@ -4,8 +4,9 @@ import { applyLegendFormat } from "../timeseries-chart/legend-data"
 import type { MrangeQuery, MrangeRun } from "@/state/valkey-features/mrange/mrangeSlice"
 import { filterTextArgs } from "@/lib/ts-filter"
 
-// Beyond this many lines the shared chart is unreadable and slow; the rest are held back with a notice.
-export const MAX_CHART_SERIES = 200
+// Beyond this many lines the rest are held back with a notice; the cap keeps the canvas chart responsive.
+// It is twice MRANGE.MAX_SERIES_PER_QUERY, so two full queries fit and one cannot hide every later one.
+export const MAX_CHART_SERIES = 1000
 
 // A query's command: its filter split into one FILTER argument per line.
 export const toMrangeCommand = (query: MrangeQuery): MrangeCommand => ({
