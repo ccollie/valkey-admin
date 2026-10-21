@@ -251,6 +251,53 @@ describe("PromqlGraphTab while a query loads", () => {
     expect(chartProps().domain).toEqual([T + 10_500, T + 40_500])
   })
 
+  it("draws a result that arrives on its own query's steps", () => {
+    const firstTimes = [T, T + 14_000, T + 28_000, T + 42_000]
+    const first = rangeResult({ start: T, end: T + 42_000, step: 14_000, matrix: [up(...firstTimes)] })
+    mocked.query = first
+    const { rerender } = renderTab()
+
+    // The zoom's query is in place while the result is still the first one: drawn on the first one's steps.
+    const zoomed = { start: T + 10_500, end: T + 13_500, step: 1_000 }
+    mocked.query = { ...rangeResult({ ...zoomed, status: PENDING }), result: first.result }
+    rerender({ range: 3_000, endTime: zoomed.end })
+    expect(chartProps().series[0].points).toEqual(firstTimes.map((t) => ({ t, v: 1 })))
+
+    // The reply has no sample for the 11.5 s step: drawn on the zoom's steps, with a gap there.
+    const secondTimes = [T + 10_500, T + 12_500, T + 13_500]
+    mocked.query = rangeResult({ ...zoomed, matrix: [up(...secondTimes)] })
+    rerender({ range: 3_000, endTime: zoomed.end })
+    expect(chartProps().series[0].points).toEqual([
+      { t: T + 10_500, v: 1 },
+      { t: T + 11_500, v: null },
+      { t: T + 12_500, v: 1 },
+      { t: T + 13_500, v: 1 },
+    ])
+  })
+
+  it("keeps drawing each result on its own steps through a second zoom", () => {
+    const first = rangeResult({ start: T, end: T + 42_000, step: 14_000, matrix: [up(T, T + 14_000, T + 28_000, T + 42_000)] })
+    mocked.query = first
+    const { rerender } = renderTab()
+
+    // The first zoom's reply, which has no sample for the 11.5 s step.
+    const zoomed = { start: T + 10_500, end: T + 13_500, step: 1_000 }
+    const second = rangeResult({ ...zoomed, matrix: [up(T + 10_500, T + 12_500, T + 13_500)] })
+    mocked.query = second
+    rerender({ range: 3_000, endTime: zoomed.end })
+
+    // The second zoom's query, on steps that fall between the second result's samples, is in place while
+    // the result is still the second one: its lines stay on the second one's steps.
+    mocked.query = { ...rangeResult({ start: T + 11_100, end: T + 12_900, step: 100, status: PENDING }), result: second.result }
+    rerender({ range: 1_800, endTime: T + 12_900 })
+    expect(chartProps().series[0].points).toEqual([
+      { t: T + 10_500, v: 1 },
+      { t: T + 11_500, v: null },
+      { t: T + 12_500, v: 1 },
+      { t: T + 13_500, v: 1 },
+    ])
+  })
+
   it("breaks a line at a step the arrived result has no sample for", () => {
     mocked.query = rangeResult({ start: T, end: T + 42_000, step: 14_000, matrix: [up(T, T + 28_000, T + 42_000)] })
     renderTab()
