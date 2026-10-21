@@ -78,10 +78,10 @@ Events inside commands and background work that `INFO commandstats` cannot see, 
 
 | Section | What it covers |
 | --- | --- |
-| `clustermap` | Rebuilds of the cluster map that fan-outs choose their targets from, and its age and refresh interval |
+| `clustermap` | Cluster only: rebuilds of the cluster map that fan-outs choose their targets from, and its age and refresh interval |
 | `cron` | Cron ticks that dispatch background tasks, and the time each takes |
-| `exec` | Jobs queued, running, and rejected on the fan-out and analysis worker lanes |
-| `fanout` | Cluster fan-out operations as coordinator, requests served as a peer, errors by kind, timeouts, and bytes sent |
+| `exec` | Jobs queued, running, and rejected on the fan-out and analysis worker lanes (the fan-out lane's metrics are cluster only) |
+| `fanout` | Cluster only: fan-out operations as coordinator, requests served as a peer, errors by kind, timeouts, and bytes sent |
 
 Each row shows the metric's OpenMetrics name (hover the help icon for its description), its kind, and its value:
 
@@ -91,7 +91,7 @@ Each row shows the metric's OpenMetrics name (hover the help icon for its descri
 
 **Hide idle** (on by default) hides counters and histograms that are still at zero. Pick a section tab to narrow the list.
 
-In a cluster, the dashboard reads with `CLUSTER`: counters and histograms are summed over every node, replicas included, and every node must have debug mode enabled. That read is itself a fan-out, so each refresh adds a little to the `fanout` counters. On a standalone server, the `clustermap` and `fanout` metrics stay at zero.
+In a cluster, the dashboard reads with `CLUSTER`: counters and histograms are summed over every node, replicas included, and every node must have debug mode enabled. That read is itself a fan-out, so each refresh adds a little to the `fanout` counters. On a standalone server, the cluster map and fan-out metrics (the `clustermap` and `fanout` sections and the `exec_fanout_*` lane metrics) are not listed, since a standalone server has no cluster map and never fans out.
 
 **Reset** runs `TS._DEBUG STATS RESET` (with `CLUSTER` in a cluster) after you confirm it. Counters and histograms start over from zero for everyone reading them, and gauges are left alone. Rates are left blank for the interval that contains the reset.
 
