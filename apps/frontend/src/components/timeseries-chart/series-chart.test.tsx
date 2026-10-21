@@ -2,9 +2,11 @@ import { act, cleanup, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { formatSampleTime, formatSampleValue } from "../key-browser/key-details/timeseries/format"
 import { SeriesChart } from "./series-chart"
+import { attachGestures } from "./chart-gestures"
 import { DEFAULT_LEGEND_SETTINGS } from "./legend-settings"
 import type { ChartPoint, GraphSeries } from "./chart-data"
 import type { GraphDisplayMode } from "./legend-settings"
+import type { TimeWindow } from "./zoom"
 import type uPlot from "uplot"
 
 // jsdom has no canvas, so uPlot is replaced by a recorder of what the chart asks of it.
@@ -17,26 +19,46 @@ const recorder = vi.hoisted(() => {
     over = document.createElement("div")
     // Where the pointer is on the plot area, in CSS pixels; negative when it is off the plot.
     cursor: { left?: number | null; top?: number | null } = { left: -10, top: -10 }
+    // The drag selection, in CSS pixels on the plot area.
+    select = { left: 0, top: 0, width: 0, height: 0 }
+    // What each scale shows: as uPlot does, a scale is set to what its range function answers.
+    scales: Record<string, { min: number | null; max: number | null }> = {}
     // A pixel across is 10 ms, and a unit up is 10 px.
     posToVal = vi.fn((pos: number) => pos * 10)
     valToPos = vi.fn((val: number, scale: string) => (scale === "x" ? val / 10 : val * 10))
     setData = vi.fn()
     setSize = vi.fn()
     setSeries = vi.fn()
-    setScale = vi.fn()
+    setScale = vi.fn((key: string, limits: { min: number | null; max: number | null }) => this.applyRange(key, limits))
+    setSelect = vi.fn((select: { left: number; top: number; width: number; height: number }) => {
+      this.select = { ...select }
+    })
     destroy = vi.fn()
     batch = vi.fn((fn: () => void) => fn())
     constructor(opts: uPlot.Options, data: uPlot.AlignedData, root: HTMLElement) {
       this.opts = opts
       this.data = data
       this.root = root
+      const xs = data[0]
+      this.applyRange("x", { min: xs[0] ?? null, max: xs[xs.length - 1] ?? null })
       recorder.plots.push(this)
+    }
+    applyRange(key: string, { min, max }: { min: number | null; max: number | null }) {
+      const range = this.opts.scales?.[key]?.range
+      const [from, to] = typeof range === "function" ? range(this as never, min as number, max as number, key) : [min, max]
+      this.scales[key] = { min: from, max: to }
     }
   }
   return { plots: [] as FakePlot[], FakePlot, maxCells: undefined as number | undefined }
 })
 
 vi.mock("uplot", () => ({ default: recorder.FakePlot }))
+
+// The real gestures, watched, so a test can see when they attach and detach.
+vi.mock("./chart-gestures", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./chart-gestures")>()
+  return { ...actual, attachGestures: vi.fn(actual.attachGestures) }
+})
 
 // The legend is covered by its own tests; here it only has to render.
 vi.mock("./graph-legend", () => ({ GraphLegend: () => <div>legend</div> }))
@@ -76,16 +98,20 @@ interface Props {
   hidden?: ReadonlySet<string>
   domain?: [number, number] | null
   displayMode?: GraphDisplayMode
+  onZoom?: (window: TimeWindow) => void
+  maxZoomSpan?: number
 }
 
-const chart = ({ series: s = [a, b], hidden = new Set(), domain = null, displayMode = "lines" }: Props = {}) => (
+const chart = ({ series: s = [a, b], hidden = new Set(), domain = null, displayMode = "lines", onZoom, maxZoomSpan }: Props = {}) => (
   <SeriesChart
     displayMode={displayMode}
     domain={domain}
     hidden={hidden}
     legend={DEFAULT_LEGEND_SETTINGS}
+    maxZoomSpan={maxZoomSpan}
     onChangeLegend={() => {}}
     onHiddenChange={() => {}}
+    onZoom={onZoom}
     series={s}
   />
 )
@@ -140,6 +166,7 @@ beforeEach(() => {
   recorder.plots.length = 0
   recorder.maxCells = undefined
   resizeCallbacks.length = 0
+  vi.mocked(attachGestures).mockClear()
   vi.stubGlobal("ResizeObserver", FakeResizeObserver)
   // Hover updates wait for an animation frame; here it comes at once, unless a test holds it back.
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
@@ -156,6 +183,7 @@ afterEach(() => {
   // Unmounts the chart before the class is removed, which its theme observer would otherwise see
   // outside act.
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   document.documentElement.classList.remove("dark")
@@ -597,5 +625,243 @@ describe("SeriesChart hover", () => {
     // (170, 308) leaves no room below.
     movePointer(plot, 100, 300)
     expect(tooltip()).toHaveStyle({ left: "182px", top: "236px" })
+  })
+})
+
+// A drag selection from `left`, `width` px across, released: uPlot runs the chart's setSelect hooks.
+function dragSelect(plot: FakePlot, left: number, width: number) {
+  plot.select = { left, top: 0, width, height: 300 }
+  const hooks = plot.opts.hooks?.setSelect ?? []
+  act(() => hooks.forEach((hook) => hook?.(plot as unknown as uPlot)))
+}
+
+const pointerEnters = (plot: FakePlot) => act(() => plot.over.dispatchEvent(new MouseEvent("mouseenter")))
+
+const pressKey = (key: string) =>
+  act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })))
+
+// What the x scale's range function answers now, whatever uPlot asks for.
+const xRange = (plot: FakePlot) => (plot.opts.scales?.x?.range as uPlot.Range.Function)(plot as unknown as uPlot, 0, 0, "x")
+
+// The gestures' commit waits on a timer; the hover's animation frames stay as stubbed.
+const fakeTimers = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+
+describe("SeriesChart gestures", () => {
+  it("does not attach gestures or enable drag when onZoom is absent", () => {
+    render(chart())
+    const [plot] = recorder.plots
+    expect(plot.opts.cursor).toEqual({ y: false, points: { show: false }, drag: { x: false, y: false, setScale: false } })
+    expect(plot.opts.hooks?.setSelect).toBeUndefined()
+    expect(plot.opts.hooks?.ready).toBeUndefined()
+    expect(attachGestures).not.toHaveBeenCalled()
+  })
+
+  it("enables a drag selection that leaves the zoom to onZoom", () => {
+    render(chart({ onZoom: vi.fn() }))
+    const { cursor } = recorder.plots[0].opts
+    expect(cursor?.drag).toEqual({ x: true, y: false, setScale: false })
+    // The rest of the cursor is as before.
+    expect(cursor).toMatchObject({ y: false, points: { show: false } })
+  })
+
+  it("a drag selection calls onZoom with the selected window and clears the selection", () => {
+    const onZoom = vi.fn()
+    render(chart({ domain: [0, 10_000], onZoom }))
+    const [plot] = recorder.plots
+
+    // 10 ms to the pixel: 100 to 300 px is 1000 to 3000 ms.
+    dragSelect(plot, 100, 200)
+
+    expect(onZoom).toHaveBeenCalledTimes(1)
+    expect(onZoom).toHaveBeenCalledWith([1000, 3000])
+    expect(plot.setSelect).toHaveBeenCalledWith({ left: 0, top: 0, width: 0, height: 0 }, false)
+    expect(plot.select.width).toBe(0)
+    // The axis shows the selection at once, before the page re-runs its query.
+    expect(plot.setScale).toHaveBeenCalledWith("x", { min: 1000, max: 3000 })
+    expect(plot.scales.x).toEqual({ min: 1000, max: 3000 })
+  })
+
+  it("ignores a selection narrower than one second", () => {
+    const onZoom = vi.fn()
+    render(chart({ domain: [0, 10_000], onZoom }))
+    const [plot] = recorder.plots
+
+    dragSelect(plot, 100, 90) // 900 ms
+
+    expect(onZoom).not.toHaveBeenCalled()
+    expect(plot.setScale).not.toHaveBeenCalled()
+    expect(plot.setSelect).toHaveBeenCalledWith({ left: 0, top: 0, width: 0, height: 0 }, false)
+  })
+
+  it("narrows a selection wider than maxZoomSpan around its center", () => {
+    const onZoom = vi.fn()
+    render(chart({ domain: [0, 10_000], onZoom, maxZoomSpan: 1_500 }))
+
+    dragSelect(recorder.plots[0], 100, 200)
+
+    expect(onZoom).toHaveBeenCalledWith([1250, 2750])
+  })
+
+  it("the mousedown bind returns null with Ctrl held and passes through otherwise", () => {
+    render(chart({ onZoom: vi.fn() }))
+    const [plot] = recorder.plots
+    const factory = plot.opts.cursor?.bind?.mousedown
+    expect(factory).toBeTypeOf("function")
+    const handler = vi.fn(() => null)
+    const listener = factory?.(plot as unknown as uPlot, plot.over, handler)
+    expect(listener).toBeTypeOf("function")
+    if (!listener) return
+    plot.over.addEventListener("mousedown", listener)
+    const press = (init: MouseEventInit) => plot.over.dispatchEvent(new MouseEvent("mousedown", { button: 0, ...init }))
+
+    // Ctrl or Cmd + drag is a pan, not a selection.
+    press({ ctrlKey: true })
+    press({ metaKey: true })
+    expect(handler).not.toHaveBeenCalled()
+
+    press({})
+    expect(handler).toHaveBeenCalledTimes(1)
+    // As with uPlot's own bind, only the left button selects.
+    press({ button: 2 })
+    expect(handler).toHaveBeenCalledTimes(1)
+    plot.over.removeEventListener("mousedown", listener)
+  })
+
+  it("attaches gestures when the chart is built and detaches them before destroying it", () => {
+    const order: string[] = []
+    const real = vi.mocked(attachGestures).getMockImplementation()
+    vi.mocked(attachGestures).mockImplementationOnce((u, options) => {
+      const detach = real?.(u, options)
+      return () => {
+        order.push("detach")
+        detach?.()
+      }
+    })
+    const { unmount } = render(chart({ onZoom: vi.fn() }))
+    const [plot] = recorder.plots
+    expect(attachGestures).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(attachGestures).mock.calls[0][0]).toBe(plot)
+
+    plot.destroy.mockImplementation(() => order.push("destroy"))
+    unmount()
+    expect(order).toEqual(["detach", "destroy"])
+  })
+
+  it("a key zoom previews on the axis and calls onZoom once, 300 ms after the last key", () => {
+    fakeTimers()
+    const onZoom = vi.fn()
+    render(chart({ domain: [0, 10_000], onZoom }))
+    const [plot] = recorder.plots
+    pointerEnters(plot)
+
+    pressKey("+")
+
+    // The range function answers the previewed window, so setScale takes it.
+    expect(plot.setScale).toHaveBeenLastCalledWith("x", { min: 1000, max: 9000 })
+    expect(plot.scales.x).toEqual({ min: 1000, max: 9000 })
+    expect(xRange(plot)).toEqual([1000, 9000])
+    expect(onZoom).not.toHaveBeenCalled()
+
+    act(() => vi.advanceTimersByTime(300))
+    expect(onZoom).toHaveBeenCalledTimes(1)
+    expect(onZoom).toHaveBeenCalledWith([1000, 9000])
+  })
+
+  it("starts a gesture from what the x scale shows", () => {
+    render(chart({ domain: [0, 10_000], onZoom: vi.fn() }))
+    const [plot] = recorder.plots
+    pointerEnters(plot)
+
+    plot.scales.x = { min: 2000, max: 12_000 }
+    pressKey("+")
+    expect(plot.setScale).toHaveBeenLastCalledWith("x", { min: 3000, max: 11_000 })
+  })
+
+  it("starts a gesture from the domain when the x scale has no window yet", () => {
+    render(chart({ domain: [0, 10_000], onZoom: vi.fn() }))
+    const [plot] = recorder.plots
+    pointerEnters(plot)
+
+    plot.scales.x = { min: null, max: null }
+    pressKey("+")
+    expect(plot.setScale).toHaveBeenLastCalledWith("x", { min: 1000, max: 9000 })
+  })
+
+  it("reads maxZoomSpan when a gesture runs, without rebuilding the chart", () => {
+    const onZoom = vi.fn()
+    const { rerender } = render(chart({ domain: [0, 10_000], onZoom, maxZoomSpan: 10_000 }))
+    const [plot] = recorder.plots
+    pointerEnters(plot)
+
+    // Already the widest window.
+    pressKey("-")
+    expect(plot.setScale).not.toHaveBeenCalled()
+
+    rerender(chart({ domain: [0, 10_000], onZoom, maxZoomSpan: 20_000 }))
+    pressKey("-")
+    expect(plot.setScale).toHaveBeenLastCalledWith("x", { min: -1000, max: 11_000 })
+    expect(recorder.plots).toHaveLength(1)
+  })
+
+  it("calls the latest onZoom without rebuilding the chart", () => {
+    const first = vi.fn()
+    const second = vi.fn()
+    const { rerender } = render(chart({ domain: [0, 10_000], onZoom: first }))
+    rerender(chart({ domain: [0, 10_000], onZoom: second }))
+    expect(recorder.plots).toHaveLength(1)
+    expect(attachGestures).toHaveBeenCalledTimes(1)
+
+    dragSelect(recorder.plots[0], 100, 200)
+    expect(first).not.toHaveBeenCalled()
+    expect(second).toHaveBeenCalledWith([1000, 3000])
+  })
+
+  it("rebuilds with gestures when onZoom is first passed", () => {
+    const { rerender } = render(chart())
+    rerender(chart({ onZoom: vi.fn() }))
+    expect(recorder.plots).toHaveLength(2)
+    expect(recorder.plots[0].destroy).toHaveBeenCalledTimes(1)
+    expect(recorder.plots[1].opts.cursor?.drag).toEqual({ x: true, y: false, setScale: false })
+    expect(vi.mocked(attachGestures).mock.calls[0][0]).toBe(recorder.plots[1])
+  })
+
+  it("ignores domain changes while a gesture is previewing, and follows them once it commits", () => {
+    fakeTimers()
+    const onZoom = vi.fn()
+    const { rerender } = render(chart({ domain: [0, 10_000], onZoom }))
+    const [plot] = recorder.plots
+    pointerEnters(plot)
+    pressKey("+")
+    plot.setScale.mockClear()
+
+    rerender(chart({ domain: [0, 20_000], onZoom }))
+    expect(plot.setScale).not.toHaveBeenCalled()
+    expect(xRange(plot)).toEqual([1000, 9000])
+
+    act(() => vi.advanceTimersByTime(300))
+    expect(onZoom).toHaveBeenCalledWith([1000, 9000])
+
+    // The page takes the window the axis already shows: nothing to redraw.
+    rerender(chart({ domain: [1000, 9000], onZoom }))
+    expect(plot.setScale).not.toHaveBeenCalled()
+    rerender(chart({ domain: [0, 20_000], onZoom }))
+    expect(plot.setScale).toHaveBeenCalledWith("x", { min: 0, max: 20_000 })
+    expect(plot.scales.x).toEqual({ min: 0, max: 20_000 })
+  })
+
+  it("goes back to the domain when a rebuild cuts a preview short", () => {
+    fakeTimers()
+    const onZoom = vi.fn()
+    const { rerender } = render(chart({ domain: [0, 10_000], onZoom }))
+    pointerEnters(recorder.plots[0])
+    pressKey("+")
+
+    rerender(chart({ series: [a], domain: [0, 10_000], onZoom }))
+    expect(recorder.plots).toHaveLength(2)
+    const next = recorder.plots[1]
+    expect(next.scales.x).toEqual({ min: 0, max: 10_000 })
+
+    rerender(chart({ series: [a], domain: [0, 20_000], onZoom }))
+    expect(next.setScale).toHaveBeenCalledWith("x", { min: 0, max: 20_000 })
   })
 })

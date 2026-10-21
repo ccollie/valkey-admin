@@ -5,11 +5,13 @@ import { Typography } from "../ui/typography"
 import { axisTimeFormatter, formatAxisValue } from "../key-browser/key-details/timeseries/format"
 import { readPalette, resolveCssColor, type ChartPalette } from "./chart-colors"
 import { seriesExtent, typicalStep, type GraphSeries } from "./chart-data"
+import { attachGestures, selectedWindow, type GestureOptions } from "./chart-gestures"
 import { ChartHover } from "./chart-hover"
 import { GraphLegend } from "./graph-legend"
 import { createChartHover, type ChartHoverController } from "./hover-controller"
 import { nextHiddenSeries } from "./legend-data"
 import { buildUplotData, stackData, type UplotTable } from "./uplot-data"
+import { clampWindow, MAX_ZOOM_SPAN, type TimeWindow } from "./zoom"
 import type { GraphDisplayMode, GraphLegendSettings } from "./legend-settings"
 import "uplot/dist/uPlot.min.css"
 import "./series-chart.css"
@@ -24,6 +26,15 @@ const X_TICK_SPACE = 120
 const SINGLE_TIME_PAD = 30_000
 
 const stackFill = (stroke: string) => `color-mix(in srgb, ${stroke} 25%, transparent)`
+
+const NO_SELECTION = { left: 0, top: 0, width: 0, height: 0 }
+
+// uPlot starts a selection on any left-button mousedown, but with Ctrl or Cmd held the drag is a pan.
+// Otherwise this filters as uPlot's own bind does: the left button, on the element itself.
+const selectUnlessPanning: uPlot.Cursor.MouseListenerFactory = (_u, targ, handler) => (event) => {
+  if (!event.ctrlKey && !event.metaKey && event.button === 0 && event.target === targ) handler(event)
+  return null
+}
 
 // The app themes by a "dark" class on the root element (see DarkModeContext). Watching the class keeps
 // the chart's resolved colors in step without needing that provider.
@@ -56,6 +67,8 @@ interface ChartOptionsInput {
   // Read whenever the x scale is set, so a new domain or new data never moves the axis off it.
   xRange: () => [number, number] | null
   hover: ChartHoverController
+  // Called with a released drag selection; null leaves dragging off.
+  onSelect: ((u: uPlot) => void) | null
 }
 
 interface ChartOptionsResult {
@@ -64,7 +77,7 @@ interface ChartOptionsResult {
   strokes: string[]
 }
 
-function chartOptions({ width, table, stacked, hidden, palette, host, xRange, hover }: ChartOptionsInput): ChartOptionsResult {
+function chartOptions({ width, table, stacked, hidden, palette, host, xRange, hover, onSelect }: ChartOptionsInput): ChartOptionsResult {
   // Most series share the theme's few chart colors, so each distinct color is resolved once.
   const resolved = new Map<string, string>()
   const resolve = (color: string) => {
@@ -86,9 +99,15 @@ function chartOptions({ width, table, stacked, hidden, palette, host, xRange, ho
     // x values are milliseconds, as the series' times are.
     ms: 1,
     legend: { show: false },
-    hooks: hover.hooks,
-    // Only the time line follows the pointer: no per-series hover points, and no drag-to-zoom.
-    cursor: { y: false, points: { show: false }, drag: { x: false, y: false, setScale: false } },
+    hooks: onSelect ? { ...hover.hooks, setSelect: [onSelect] } : hover.hooks,
+    // Only the time line follows the pointer: no per-series hover points. A drag selects a window when
+    // the chart can zoom, but uPlot never zooms by itself: onSelect does.
+    cursor: {
+      y: false,
+      points: { show: false },
+      drag: { x: onSelect !== null, y: false, setScale: false },
+      ...(onSelect && { bind: { mousedown: selectUnlessPanning } }),
+    },
     scales: {
       x: { time: true, range: (_u, min, max) => xRange() ?? [min, max] },
       // The y axis fits the series shown inside the visible time window.
@@ -146,6 +165,11 @@ interface SeriesChartProps {
   // Series left off the chart, by key; owned by the caller so other views can isolate series too.
   hidden: ReadonlySet<string>
   onHiddenChange: (hidden: Set<string>) => void
+  // Called once per finished gesture with a window already clamped to the limits. Without it the
+  // chart has no zoom or pan gestures.
+  onZoom?: (window: TimeWindow) => void
+  // Widest window a gesture may reach; defaults to MAX_ZOOM_SPAN.
+  maxZoomSpan?: number
 }
 
 export function SeriesChart({
@@ -156,7 +180,10 @@ export function SeriesChart({
   onChangeLegend,
   hidden,
   onHiddenChange,
+  onZoom,
+  maxZoomSpan,
 }: SeriesChartProps) {
+  const zoomable = onZoom !== undefined
   const stacked = displayMode === "stacked"
   const visible = useMemo(() => series.filter((s) => !hidden.has(s.key)), [series, hidden])
   // Lines draw every series and hide some with setSeries; a stack is of the visible series only.
@@ -183,14 +210,23 @@ export function SeriesChart({
   const plotRef = useRef<uPlot | null>(null)
   // What the live chart was last given, so an update sends only what changed.
   const drawnRef = useRef<{ data: uPlot.AlignedData; hidden: ReadonlySet<string>; xRange: [number, number] | null } | null>(null)
+  // What the time axis shows: the x scale's range function answers it for every setScale.
   const xRangeRef = useRef(xRange)
-  // The current props, for building the chart, which runs only when it must be rebuilt.
-  const latestRef = useRef({ table, data, hidden })
+  // While a gesture's window is on the axis and not yet committed, the axis keeps it and a new domain
+  // waits: the preview is the window the user is looking at.
+  const previewingRef = useRef(false)
+  // The current props, for building the chart, which runs only when it must be rebuilt, and for the
+  // gestures, which must not rebuild it or attach again when a callback changes.
+  const latestRef = useRef({ table, data, hidden, xRange })
+  const onZoomRef = useRef(onZoom)
+  const maxZoomSpanRef = useRef(maxZoomSpan)
 
   // Declared first, so the effects below see this render's values.
   useLayoutEffect(() => {
-    latestRef.current = { table, data, hidden }
-    xRangeRef.current = xRange
+    latestRef.current = { table, data, hidden, xRange }
+    if (!previewingRef.current) xRangeRef.current = xRange
+    onZoomRef.current = onZoom
+    maxZoomSpanRef.current = maxZoomSpan
   })
 
   useLayoutEffect(() => {
@@ -202,6 +238,22 @@ export function SeriesChart({
     const root = rootRef.current
     if (!palette || !hasVisible || !figure || !root) return
     const { table, data, hidden } = latestRef.current
+    const maxSpan = () => maxZoomSpanRef.current ?? MAX_ZOOM_SPAN
+    // Puts a window on the axis. The range function answers the ref, so the ref is set first.
+    const showWindow = (u: uPlot, window: TimeWindow) => {
+      xRangeRef.current = window
+      if (drawnRef.current) drawnRef.current.xRange = window
+      u.setScale("x", { min: window[0], max: window[1] })
+    }
+    // A released drag selection zooms to it, unless it is under a second.
+    const onSelect = (u: uPlot) => {
+      const selected = selectedWindow(u)
+      u.setSelect(NO_SELECTION, false)
+      const window = selected && clampWindow(selected, maxSpan())
+      if (!window) return
+      showWindow(u, window)
+      onZoomRef.current?.(window)
+    }
     const { options, strokes } = chartOptions({
       width: figure.clientWidth,
       table,
@@ -211,19 +263,46 @@ export function SeriesChart({
       host: figure,
       xRange: () => xRangeRef.current,
       hover,
+      onSelect: zoomable ? onSelect : null,
     })
     const plot = new uPlot(options, data, root)
     const colors = new Map(table.series.map((s, i) => [s.key, strokes[i]]))
     const stopHover = hover.attach(plot, { figure, colors, ring: palette.background })
     plotRef.current = plot
     drawnRef.current = { data, hidden, xRange: xRangeRef.current }
+    const gestures: GestureOptions = {
+      getWindow: () => {
+        const { min, max } = plot.scales.x
+        if (min != null && max != null) return [min, max]
+        // No window at all is one no gesture can zoom or pan.
+        return xRangeRef.current ?? [0, 0]
+      },
+      getMaxSpan: maxSpan,
+      preview: (window) => {
+        previewingRef.current = true
+        showWindow(plot, window)
+      },
+      commit: (window) => {
+        previewingRef.current = false
+        onZoomRef.current?.(window)
+      },
+    }
+    // Attached at once rather than in uPlot's ready hook, which runs a microtask later: no gesture
+    // can come before then, and a chart destroyed in between leaves nothing behind.
+    const stopGestures = zoomable ? attachGestures(plot, gestures) : null
     return () => {
+      stopGestures?.()
       stopHover()
       plot.destroy()
       plotRef.current = null
       drawnRef.current = null
+      // A preview the rebuild cut short will not commit, so the axis goes back to the domain.
+      if (previewingRef.current) {
+        previewingRef.current = false
+        xRangeRef.current = latestRef.current.xRange
+      }
     }
-  }, [seriesKeys, stacked, palette, hasVisible, hover])
+  }, [seriesKeys, stacked, palette, hasVisible, hover, zoomable])
 
   useLayoutEffect(() => {
     const plot = plotRef.current
@@ -251,7 +330,7 @@ export function SeriesChart({
   useLayoutEffect(() => {
     const plot = plotRef.current
     const drawn = drawnRef.current
-    if (!plot || !drawn || xMin === null || xMax === null) return
+    if (!plot || !drawn || xMin === null || xMax === null || previewingRef.current) return
     if (drawn.xRange?.[0] === xMin && drawn.xRange[1] === xMax) return
     plot.setScale("x", { min: xMin, max: xMax })
     drawn.xRange = [xMin, xMax]

@@ -21,9 +21,19 @@ function makeChart(): GestureChart {
 
 const detachers: Array<() => void> = []
 
+interface SetupOptions {
+  window?: TimeWindow
+  maxSpan?: number
+  // Whether the pointer is already over the chart when the gestures attach.
+  hovered?: boolean
+}
+
 // getWindow always answers `window`: the axis never catches up with a gesture, as in a burst of events.
-function setup({ window = [0, 10_000], maxSpan = MAX_ZOOM_SPAN }: { window?: TimeWindow; maxSpan?: number } = {}) {
+function setup({ window = [0, 10_000], maxSpan = MAX_ZOOM_SPAN, hovered }: SetupOptions = {}) {
   const chart = makeChart()
+  if (hovered !== undefined) {
+    chart.over.matches = ((selector: string) => selector === ":hover" && hovered) as HTMLElement["matches"]
+  }
   const options = {
     getWindow: vi.fn<() => TimeWindow>(() => window),
     getMaxSpan: vi.fn<() => number>(() => maxSpan),
@@ -537,6 +547,26 @@ describe("keys", () => {
 
     expect(options.preview).not.toHaveBeenCalled()
     expect(options.commit).not.toHaveBeenCalled()
+  })
+
+  // A chart rebuilt under the pointer gets no mouseenter until the pointer leaves and comes back.
+  it("acts at once when the pointer is already over the chart as the gestures attach", () => {
+    const { options } = setup({ window: [0, 10_000], hovered: true })
+
+    key(document, { key: "+" })
+
+    expect(options.preview).toHaveBeenLastCalledWith([1_000, 9_000])
+  })
+
+  it("waits for the pointer when it is not over the chart as the gestures attach", () => {
+    const { over, options } = setup({ window: [0, 10_000], hovered: false })
+
+    key(document, { key: "+" })
+    expect(options.preview).not.toHaveBeenCalled()
+
+    mouse(over, "mouseenter")
+    key(document, { key: "+" })
+    expect(options.preview).toHaveBeenCalledTimes(1)
   })
 })
 
