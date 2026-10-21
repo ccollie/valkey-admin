@@ -42,18 +42,34 @@ A field the server would reject is marked, and that query's **Run** stays disabl
 
 ## Time range
 
-All queries share one range: the last 15 minutes to 7 days, a custom start and end, or **All data**. Changing the range re-runs the queries that already have results.
+All queries share one range: the last 15 minutes to 7 days, a custom start and end, or **All data**. Changing the range, or [zooming the chart](#zoom-and-pan), re-runs the queries that already have results.
 
 ## Chart
 
-Every enabled query's series are drawn on the one chart, colored in order and grouped by query in the legend, whose header shows the query's aggregation and series count. Click a series in the legend to show only it; Ctrl or Cmd click hides or shows just that series. The tooltip lists each series' sample nearest the cursor, so queries sampled at different times line up.
+Every enabled query's series are drawn on the one chart, colored in order and grouped by query in the legend, whose header shows the query's aggregation and series count. Click a series in the legend to show only it; Ctrl or Cmd click hides or shows just that series. The tooltip lists the values of the series nearest the cursor, highest first (up to 10, then "and N more"), and a dot on each line marks the sample it shows, so queries sampled at different times line up.
+
+When many series are drawn together and their samples fall at different times, as raw samples often do, the chart aligns the samples to a common step to stay responsive and says so under the chart: "Samples aligned to 15s for display." The lines and the tooltip then use the aligned samples.
 
 Each query's footer shows how many series it returned and how long it took, or the server's error, and **Show series** lists them with their labels, sample count, and last value; click one to show only it on the chart.
 
-If no samples fall in the range, the chart says so and offers **Show all data**.
+If no samples fall in the range, the chart says so and offers **Show all data**, and **Reset zoom** after a zoom.
+
+### Zoom and pan
+
+| Gesture | What it does |
+| --- | --- |
+| Drag across the chart | Zooms into the region you drag over. |
+| Ctrl (Cmd on macOS) + scroll | Zooms in or out around the cursor. |
+| Ctrl (Cmd) + drag | Pans along the time axis. |
+| `+` and `-` | Zoom in and out by 10% of the window at each end while the pointer is over the chart. They do nothing in text fields and editors. |
+| Two-finger touch | Pinch to zoom, drag to pan. |
+
+The axis follows a gesture straight away, and the queries run once when it finishes: on release for a drag and a pan, and about 300 ms after the last scroll or key press. The window is never narrower than 1 second or wider than 730 days.
+
+A zoom or pan sets the shared range to a custom range, which the range picker shows as the new start and end, to the second, and re-runs the queries that already have results. Hidden series stay hidden. **Reset zoom** appears next to the range picker and restores the range from before the first zoom; a relative range such as **Last hour** returns as relative. Choosing a range by hand clears it.
 
 ## Limits
 
-- The server sends at most 100 series per query; the footer says when there were more. Narrow the filter or use Group by.
-- The chart draws at most 200 series across all queries.
+- The server sends at most 500 series per query; the footer says when there were more. Narrow the filter or use Group by.
+- The chart draws at most 1,000 series across all queries; an alert above the chart says when there were more.
 - Queries are kept while the app is open and reset when it reloads.

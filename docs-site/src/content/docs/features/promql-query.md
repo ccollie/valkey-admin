@@ -73,7 +73,27 @@ The **Graph** tab runs a range query and plots each series.
 | Resolution | The query step: automatic (low, medium, or high detail for the range), a fixed step, or a custom duration. A query is refused above 11,000 points per series. |
 | Unstacked / Stacked | Draws the series as lines or as stacked areas. |
 
-At most 100 series are graphed; NaN and infinite values appear as gaps.
+At most 1,000 series are graphed; an alert above the graph says when there were more. NaN and infinite values appear as gaps.
+
+Hovering lists the values of the series nearest the cursor, highest first (up to 10, then "and N more"), and a dot on each line marks the sample it shows (Stacked leaves out the dots). If the series are too many and too finely sampled to draw as they are, the graph merges samples onto a coarser step and says so under the chart: "Samples aligned to 5m for display."
+
+### Zoom and pan
+
+| Gesture | What it does |
+| --- | --- |
+| Drag across the graph | Zooms into the region you drag over. |
+| Ctrl (Cmd on macOS) + scroll | Zooms in or out around the cursor. |
+| Ctrl (Cmd) + drag | Pans along the time axis. |
+| `+` and `-` | Zoom in and out by 10% of the window at each end while the pointer is over the graph. They do nothing in text fields and editors. |
+| Two-finger touch | Pinch to zoom, drag to pan. |
+
+The axis follows a gesture straight away, and the query runs once when it finishes: on release for a drag and a pan, and about 300 ms after the last scroll or key press. The window is never narrower than 1 second or wider than 730 days.
+
+A zoom or pan sets **Range** and **End time** and runs the query again. The graph stays visible and responsive while it loads, with a small spinner beside the load time, and hidden series stay hidden. **Reset zoom** appears in the controls row and restores the Range and End time from before the first zoom; an End time of now returns as now. Changing Range or End time by hand clears it.
+
+**Resolution** is not changed. On an automatic resolution the step follows the window. With a fixed or custom step, zooming out stops where a query would ask for more than 11,000 steps per series, and zooming in keeps the step, so a narrow window may return few points; pick a finer resolution for more.
+
+Range and End time are shared with the [Table](#table) and **JSON** tabs, where End time is the evaluation time, so a zoom moves their evaluation time too. **Reset zoom** brings it back, as does the reset-to-now button in the End time field.
 
 ### Legend
 
