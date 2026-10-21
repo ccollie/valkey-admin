@@ -1,5 +1,5 @@
 import { aggregatorToken, type MrangeCommand } from "@common/src/timeseries-mrange"
-import { seriesColor, seriesStats, type GraphSeries } from "../timeseries-chart/chart-data"
+import { createColorAssigner, seriesStats, type ColorFor, type GraphSeries } from "../timeseries-chart/chart-data"
 import { applyLegendFormat } from "../timeseries-chart/legend-data"
 import type { MrangeQuery, MrangeRun } from "@/state/valkey-features/mrange/mrangeSlice"
 import { filterTextArgs } from "@/lib/ts-filter"
@@ -40,7 +40,13 @@ export interface MrangeChart {
 // Every enabled query's latest series on one chart, in row order. Series are keyed by query and
 // series name ("A:cpu:1"), so a hidden series stays hidden across runs whatever order the reply
 // lists it in; they are grouped by query in the legend, and named by the query's template if any.
-export function buildMrangeChart(queries: MrangeQuery[], runs: Record<string, MrangeRun>, maxSeries = MAX_CHART_SERIES): MrangeChart {
+// Pass one colorFor across runs to keep each series' color when others come and go.
+export function buildMrangeChart(
+  queries: MrangeQuery[],
+  runs: Record<string, MrangeRun>,
+  maxSeries = MAX_CHART_SERIES,
+  colorFor: ColorFor = createColorAssigner(),
+): MrangeChart {
   const all: GraphSeries[] = []
   for (const query of queries) {
     const run = runs[query.id]
@@ -48,11 +54,12 @@ export function buildMrangeChart(queries: MrangeQuery[], runs: Record<string, Mr
     const group = `${query.ref} · ${describeQuery(query)} · ${countSeries(run)}`
     for (const s of run.series) {
       const templated = query.legend ? applyLegendFormat(s.labels, query.legend) : ""
+      const key = `${query.ref}:${s.name}`
       all.push({
-        key: `${query.ref}:${s.name}`,
+        key,
         name: templated || `${query.ref}: ${s.name}`,
         labels: s.labels,
-        color: seriesColor(all.length),
+        color: colorFor(key),
         stats: seriesStats(s.samples.map(([, v]) => v ?? NaN)),
         points: s.samples.map(([t, v]) => ({ t, v })),
         group,

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react"
 import { ChartArea, ChartLine } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert"
 import { ButtonGroup } from "../ui/button-group"
+import { createColorAssigner } from "../timeseries-chart/chart-data"
 import { SeriesChart } from "../timeseries-chart/series-chart"
 import { EmptyResult, PromqlResultView, QueryStats } from "./promql-result-view"
 import { RangeInput, ResolutionInput, TimeInput } from "./promql-time-controls"
@@ -17,7 +18,9 @@ function GraphResult({ matrix, query, displayMode, legend, onChangeLegend }: {
   legend: GraphLegendSettings
   onChangeLegend: (changes: Partial<GraphLegendSettings>) => void
 }) {
-  const data = useMemo(() => buildGraphData(matrix, query.expr, undefined, query), [matrix, query])
+  // One per mounted graph, so a series keeps its color across results while it stays in them.
+  const [colorFor] = useState(createColorAssigner)
+  const data = useMemo(() => buildGraphData(matrix, query.expr, undefined, query, colorFor), [matrix, query, colorFor])
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   if (data.series.length === 0) return <EmptyResult />
   return (

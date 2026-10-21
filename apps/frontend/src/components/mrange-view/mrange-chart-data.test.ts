@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { buildMrangeChart, countSeries, describeQuery, toMrangeCommand } from "./mrange-chart-data"
+import { createColorAssigner, seriesColor } from "../timeseries-chart/chart-data"
 import { newQuery, type MrangeQuery, type MrangeRun } from "@/state/valkey-features/mrange/mrangeSlice"
 
 const query = (id: string, ref: string, changes: Partial<MrangeQuery> = {}): MrangeQuery => ({ ...newQuery(id, ref), ...changes })
@@ -50,6 +51,16 @@ describe("buildMrangeChart", () => {
     expect(chart.series.map((s) => s.color)).toEqual(["var(--chart-1)", "var(--chart-2)", "var(--chart-3)"])
     expect(chart.series[0].points).toEqual([{ t: 1000, v: 0 }, { t: 2000, v: null }])
     expect(chart.series[0].legendName).toBeUndefined()
+  })
+
+  it("keeps a series' color when an earlier series disappears", () => {
+    const colorFor = createColorAssigner()
+    const queries = [query("a", "A")]
+    const before = buildMrangeChart(queries, { a: run(["s1", "s2"]) }, undefined, colorFor)
+    const after = buildMrangeChart(queries, { a: run(["s2"]) }, undefined, colorFor)
+    const colorOf = (chart: ReturnType<typeof buildMrangeChart>, key: string) => chart.series.find((s) => s.key === key)?.color
+    expect(colorOf(before, "A:s2")).toBe(seriesColor(1))
+    expect(colorOf(after, "A:s2")).toBe(colorOf(before, "A:s2"))
   })
 
   it("names series by the query's legend template", () => {
