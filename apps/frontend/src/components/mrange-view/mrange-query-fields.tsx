@@ -205,15 +205,6 @@ export function MrangeQueryFields({ query, errors, cluster, onChange, lookupName
               value={advanced.filterByValue?.max ?? ""}
             />
           </Field>
-          <Field error={errors.filterByTs} label="Filter by timestamps">
-            <Input
-              aria-label="Filter by timestamps"
-              className="h-9 w-56 font-mono"
-              onChange={(e) => setAdvanced({ filterByTs: e.currentTarget.value })}
-              placeholder="ms, comma-separated"
-              value={advanced.filterByTs}
-            />
-          </Field>
           <Field error={errors.count} label="Count">
             <Input
               aria-label="Count"

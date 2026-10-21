@@ -84,7 +84,6 @@ describe("buildMrangeArgs", () => {
       groupBy: { label: "host", reducer: "sum", condition: { op: "<=", value: "2" } },
       advanced: advanced({
         filterByValue: { min: "0", max: " 10" },
-        filterByTs: "1, 2,3",
         count: "50",
         latest: true,
         align: "start",
@@ -95,7 +94,6 @@ describe("buildMrangeArgs", () => {
     assert.deepStrictEqual(args, [
       "TS.MRANGE", "1000", "2000",
       "LATEST",
-      "FILTER_BY_TS", "1", "2", "3",
       "FILTER_BY_VALUE", "0", "10",
       "WITHLABELS",
       "COUNT", "50",
@@ -142,7 +140,7 @@ describe("validateMrangeCommand", () => {
     assert.deepStrictEqual(validateMrangeCommand(command({
       aggregation: { aggregator: "avg", condition: null, bucket: "1m" },
       groupBy: { label: "host", reducer: "sum", condition: null },
-      advanced: advanced({ filterByValue: { min: "1", max: "2" }, filterByTs: "1,2", count: "3", align: "end" }),
+      advanced: advanced({ filterByValue: { min: "1", max: "2" }, count: "3", align: "end" }),
     }), relative), {})
   })
 
@@ -177,17 +175,11 @@ describe("validateMrangeCommand", () => {
       aggregation: { aggregator: "avg", condition: null, bucket: "1m" },
       advanced: advanced({
         filterByValue: { min: "5", max: "1" },
-        filterByTs: "1,two",
         count: "0",
         align: "later",
       }),
     }), relative)
-    assert.deepStrictEqual(Object.keys(errors).sort(), ["align", "count", "filterByTs", "filterByValue"])
-  })
-
-  it("allows at most 128 timestamps", () => {
-    const filterByTs = Array.from({ length: 129 }, (_, i) => String(i)).join(",")
-    assert.ok(validateMrangeCommand(command({ advanced: advanced({ filterByTs }) }), relative).filterByTs)
+    assert.deepStrictEqual(Object.keys(errors).sort(), ["align", "count", "filterByValue"])
   })
 
   it("ignores align without an aggregation, as the command leaves it out", () => {

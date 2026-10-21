@@ -30,7 +30,6 @@ Queries are listed below the chart and named A, B, C, and so on. Add one with **
 | Option | Argument |
 | --- | --- |
 | Filter by value | `FILTER_BY_VALUE min max` |
-| Filter by timestamps | `FILTER_BY_TS`, up to 128 timestamps in ms, comma-separated |
 | Count | `COUNT`: the most samples per series |
 | Align | `ALIGN`: `start`, `end`, a timestamp, or a duration (with an aggregation) |
 | Bucket timestamp | `BUCKETTIMESTAMP start`, `end`, or `mid` (with an aggregation) |
