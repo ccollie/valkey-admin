@@ -68,6 +68,12 @@ interface PromqlGraphTabProps {
 
 export function PromqlGraphTab({ connectionId, panel, onChange }: PromqlGraphTabProps) {
   const query = usePanelQuery(connectionId, panel, "range")
+  // The expression of the result on screen. While a query for that same expression loads (a zoom, or a
+  // new range or step), the graph stays opaque and interactive. A new expression loads over the previous
+  // one's lines, and a graph mounted mid-load has no result of its own yet: both are dimmed.
+  const settledExpr = query && query.status !== PENDING && query.result ? query.query.expr : null
+  const [shownExpr, setShownExpr] = useState(settledExpr)
+  if (settledExpr !== null && settledExpr !== shownExpr) setShownExpr(settledExpr)
   // The chart commits a gesture that a rebuild cuts short with the onZoom it was given on an earlier
   // render, so the zoom and reset handlers read the latest panel from here, not from their closure.
   const panelRef = useRef(panel)
@@ -117,7 +123,7 @@ export function PromqlGraphTab({ connectionId, panel, onChange }: PromqlGraphTab
         <QueryStats query={query} />
         {query?.status === PENDING && <Loader2 aria-label="Loading" className="animate-spin text-muted-foreground" size={14} />}
       </div>
-      <PromqlResultView interactiveWhilePending query={query}>
+      <PromqlResultView interactiveWhilePending={shownExpr === query?.query.expr} query={query}>
         {(result) =>
           result.resultType === "matrix" && query?.query.kind === "range" ? (
             <GraphResult
