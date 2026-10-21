@@ -1,0 +1,28 @@
+import { render, screen } from "@testing-library/react"
+import { describe, expect, it } from "vitest"
+import { TsKpis } from "./ts-kpis"
+import type { TsModuleStats } from "@common/src/timeseries-dashboard"
+
+const totals: TsModuleStats = {
+  index: { totalBytes: 1024, termsBytes: 1, postingsBytes: 1, idToKeyBytes: 1, bookkeepingBytes: 1, terms: 20, series: 10, databases: 1 },
+  internedStrings: 6722,
+  internedStringsBytes: 2048,
+  promql: { available: true, running: 0, queued: 0, rejected: 0 },
+  commands: [],
+}
+
+describe("TsKpis", () => {
+  it("shows the series, index, memory, and call figures", () => {
+    render(<TsKpis nodeCount={1} rates={null} totals={totals} />)
+
+    for (const label of ["Series", "Label terms", "Module heap", "Ingest calls", "PromQL queued"]) {
+      expect(screen.getByText(label)).toBeInTheDocument()
+    }
+  })
+
+  it("leaves the interned strings to the String interning section", () => {
+    render(<TsKpis nodeCount={1} rates={null} totals={totals} />)
+
+    expect(screen.queryByText("Interned strings")).not.toBeInTheDocument()
+  })
+})
