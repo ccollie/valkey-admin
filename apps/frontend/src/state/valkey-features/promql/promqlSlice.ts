@@ -18,6 +18,12 @@ export type GraphResolution =
   | { type: "fixed"; step: number }
   | { type: "custom"; step: number }
 
+// The range and end time a graph had before its first zoom, kept for Reset zoom.
+export interface PromqlZoomOrigin {
+  endTime: number | null
+  range: number
+}
+
 export interface PromqlPanel {
   id: string
   expr: string
@@ -26,6 +32,9 @@ export interface PromqlPanel {
   endTime: number | null
   // Graph range in ms.
   range: number
+  // Set by the first zoom; null when the graph is not zoomed. Lives here, not in the chart,
+  // because the chart unmounts on an error or a tab change. See panelUpdated for what clears it.
+  zoomOrigin: PromqlZoomOrigin | null
   resolution: GraphResolution
   displayMode: GraphDisplayMode
   legend: GraphLegendSettings
@@ -92,6 +101,7 @@ export const newPromqlPanel = (id: string): PromqlPanel => ({
   tab: "table",
   endTime: null,
   range: 60 * 60 * 1000,
+  zoomOrigin: null,
   resolution: { type: "auto", density: "medium" },
   displayMode: "lines",
   legend: { view: "lines", hideCommonLabels: false, hideStats: false, format: "", groupBy: "" },
@@ -237,14 +247,15 @@ const promqlSlice = createSlice({
       },
       prepare: (payload: { connectionId: string }) => ({ payload: { ...payload, panelId: nanoid() } }),
     },
-    // Inserts a copy just below the original, with the expression as currently typed.
+    // Inserts a copy just below the original, with the expression as currently typed. The copy
+    // keeps the range on show but not the original's zoom origin, so it starts unzoomed.
     panelDuplicated: {
       reducer: (state, action: ConnectionPayload<{ panelId: string; expr: string; newPanelId: string }>) => {
         const { connectionId, panelId, expr, newPanelId } = action.payload
         const panels = state.connections[connectionId]?.panels
         const idx = panels?.findIndex((p) => p.id === panelId) ?? -1
         if (!panels || idx < 0) return
-        panels.splice(idx + 1, 0, { ...panels[idx], id: newPanelId, expr, runCount: 0 })
+        panels.splice(idx + 1, 0, { ...panels[idx], id: newPanelId, expr, runCount: 0, zoomOrigin: null })
       },
       prepare: (payload: { connectionId: string; panelId: string; expr: string }) =>
         ({ payload: { ...payload, newPanelId: nanoid() } }),
@@ -262,7 +273,13 @@ const promqlSlice = createSlice({
     ) => {
       const { connectionId, panelId, changes } = action.payload
       const panel = state.connections[connectionId]?.panels.find((p) => p.id === panelId)
-      if (panel) Object.assign(panel, changes)
+      if (!panel) return
+      Object.assign(panel, changes)
+      // A zoom carries its origin with the new range, and Reset zoom carries null. Any update to
+      // the range or end time without the key is a hand-set one (the graph controls, or the end
+      // time of a Table or JSON evaluation), which leaves nothing to reset to.
+      if (Object.hasOwn(changes, "zoomOrigin")) panel.zoomOrigin = changes.zoomOrigin ?? null
+      else if (Object.hasOwn(changes, "range") || Object.hasOwn(changes, "endTime")) panel.zoomOrigin = null
     },
     queryExecuted: (state, action: ConnectionPayload<{ panelId: string; expr: string }>) => {
       const { connectionId, panelId, expr } = action.payload

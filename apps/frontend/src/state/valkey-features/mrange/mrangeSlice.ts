@@ -50,6 +50,9 @@ export interface MrangeEntry {
   // How many refs have been handed out, so removed letters are not reused.
   refCount: number
   range: MrangeRange
+  // The range before the chart's first zoom, kept for Reset zoom; null when not zoomed. It lives
+  // here, not in the chart, because the chart unmounts on an error or an empty result.
+  zoomOrigin: MrangeRange | null
   legend: GraphLegendSettings
   runs: Record<string, MrangeRun>
   // The window of the latest run, which sets the chart's time axis.
@@ -90,6 +93,7 @@ const newEntry = (): MrangeEntry => ({
   queries: [],
   refCount: 0,
   range: DEFAULT_MRANGE_RANGE,
+  zoomOrigin: null,
   legend: DEFAULT_LEGEND_SETTINGS,
   runs: {},
   window: null,
@@ -149,9 +153,13 @@ const mrangeSlice = createSlice({
       const query = state.connections[connectionId]?.queries.find((q) => q.id === queryId)
       if (query) Object.assign(query, changes)
     },
-    rangeChanged: (state, action: ConnectionPayload<{ range: MrangeRange }>) => {
-      const { connectionId, range } = action.payload
-      ;(state.connections[connectionId] ??= newEntry()).range = range
+    // A zoom passes the range from before it as `zoomOrigin`, and Reset zoom passes null. Any
+    // other change omits it, which clears it, since a hand-set range leaves nothing to reset to.
+    rangeChanged: (state, action: ConnectionPayload<{ range: MrangeRange; zoomOrigin?: MrangeRange | null }>) => {
+      const { connectionId, range, zoomOrigin } = action.payload
+      const entry = (state.connections[connectionId] ??= newEntry())
+      entry.range = range
+      entry.zoomOrigin = zoomOrigin ?? null
     },
     legendChanged: (state, action: ConnectionPayload<{ changes: Partial<GraphLegendSettings> }>) => {
       const entry = state.connections[action.payload.connectionId]
