@@ -849,19 +849,57 @@ describe("SeriesChart gestures", () => {
     expect(plot.scales.x).toEqual({ min: 0, max: 20_000 })
   })
 
-  it("goes back to the domain when a rebuild cuts a preview short", () => {
+  it("commits an uncommitted preview when a rebuild cuts it short, and builds the new chart on it", () => {
     fakeTimers()
     const onZoom = vi.fn()
     const { rerender } = render(chart({ domain: [0, 10_000], onZoom }))
     pointerEnters(recorder.plots[0])
     pressKey("+")
+    expect(onZoom).not.toHaveBeenCalled()
 
+    // A new series set, as the reply to an earlier zoom may bring, rebuilds the chart.
     rerender(chart({ series: [a], domain: [0, 10_000], onZoom }))
     expect(recorder.plots).toHaveLength(2)
+    expect(onZoom).toHaveBeenCalledTimes(1)
+    expect(onZoom).toHaveBeenCalledWith([1000, 9000])
     const next = recorder.plots[1]
-    expect(next.scales.x).toEqual({ min: 0, max: 10_000 })
+    expect(next.scales.x).toEqual({ min: 1000, max: 9000 })
+    expect(xRange(next)).toEqual([1000, 9000])
 
+    // The old chart's timer was cancelled: no second commit.
+    act(() => vi.advanceTimersByTime(300))
+    expect(onZoom).toHaveBeenCalledTimes(1)
+
+    // The page takes the window, then later domains apply again.
+    rerender(chart({ series: [a], domain: [1000, 9000], onZoom }))
+    expect(next.setScale).not.toHaveBeenCalled()
     rerender(chart({ series: [a], domain: [0, 20_000], onZoom }))
     expect(next.setScale).toHaveBeenCalledWith("x", { min: 0, max: 20_000 })
+  })
+
+  it("commits nothing when it unmounts with an uncommitted preview", () => {
+    fakeTimers()
+    const onZoom = vi.fn()
+    const { unmount } = render(chart({ domain: [0, 10_000], onZoom }))
+    pointerEnters(recorder.plots[0])
+    pressKey("+")
+
+    unmount()
+    act(() => vi.advanceTimersByTime(300))
+    expect(onZoom).not.toHaveBeenCalled()
+  })
+
+  it("commits nothing when it rebuilds with no preview waiting", () => {
+    fakeTimers()
+    const onZoom = vi.fn()
+    const { rerender } = render(chart({ domain: [0, 10_000], onZoom }))
+    pointerEnters(recorder.plots[0])
+    pressKey("+")
+    act(() => vi.advanceTimersByTime(300))
+    expect(onZoom).toHaveBeenCalledTimes(1)
+
+    rerender(chart({ series: [a], domain: [1000, 9000], onZoom }))
+    expect(recorder.plots).toHaveLength(2)
+    expect(onZoom).toHaveBeenCalledTimes(1)
   })
 })

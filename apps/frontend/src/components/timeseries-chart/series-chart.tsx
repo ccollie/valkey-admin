@@ -212,28 +212,41 @@ export function SeriesChart({
   const drawnRef = useRef<{ data: uPlot.AlignedData; hidden: ReadonlySet<string>; xRange: [number, number] | null } | null>(null)
   // What the time axis shows: the x scale's range function answers it for every setScale.
   const xRangeRef = useRef(xRange)
-  // While a gesture's window is on the axis and not yet committed, the axis keeps it and a new domain
-  // waits: the preview is the window the user is looking at.
-  const previewingRef = useRef(false)
+  // A gesture's window that is on the axis and not yet committed. While there is one, the axis keeps
+  // it and a new domain waits: the preview is the window the user is looking at.
+  const uncommittedRef = useRef<TimeWindow | null>(null)
+  // False once the component unmounts, so taking the chart down then commits no gesture.
+  const mountedRef = useRef(true)
   // The current props, for building the chart, which runs only when it must be rebuilt, and for the
   // gestures, which must not rebuild it or attach again when a callback changes.
-  const latestRef = useRef({ table, data, hidden, xRange })
+  const latestRef = useRef({ table, data, hidden })
   const onZoomRef = useRef(onZoom)
   const maxZoomSpanRef = useRef(maxZoomSpan)
 
   // Declared first, so the effects below see this render's values.
   useLayoutEffect(() => {
-    latestRef.current = { table, data, hidden, xRange }
-    if (!previewingRef.current) xRangeRef.current = xRange
+    latestRef.current = { table, data, hidden }
+    if (uncommittedRef.current === null) xRangeRef.current = xRange
     onZoomRef.current = onZoom
     maxZoomSpanRef.current = maxZoomSpan
   })
+
+  // Declared before the chart's effect, so on unmount this cleanup runs before the chart's.
+  useLayoutEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   useLayoutEffect(() => {
     if (figureRef.current) setPalette(readPalette(figureRef.current))
   }, [dark])
 
   useLayoutEffect(() => {
+    // The last chart's cleanup committed any gesture it left; the new chart starts from that
+    // window, which xRangeRef still holds.
+    uncommittedRef.current = null
     const figure = figureRef.current
     const root = rootRef.current
     if (!palette || !hasVisible || !figure || !root) return
@@ -279,11 +292,11 @@ export function SeriesChart({
       },
       getMaxSpan: maxSpan,
       preview: (window) => {
-        previewingRef.current = true
+        uncommittedRef.current = window
         showWindow(plot, window)
       },
       commit: (window) => {
-        previewingRef.current = false
+        uncommittedRef.current = null
         onZoomRef.current?.(window)
       },
     }
@@ -296,11 +309,12 @@ export function SeriesChart({
       plot.destroy()
       plotRef.current = null
       drawnRef.current = null
-      // A preview the rebuild cut short will not commit, so the axis goes back to the domain.
-      if (previewingRef.current) {
-        previewingRef.current = false
-        xRangeRef.current = latestRef.current.xRange
-      }
+      // Detaching cancels a gesture's pending commit, so a rebuild (a new series set from the last
+      // zoom's reply, say) commits it now and the page queries it once. Unmounting commits nothing.
+      // The window stays in uncommittedRef until the next build clears it: React runs every cleanup
+      // before any setup, and the latest-props effect would otherwise move xRangeRef off it first.
+      const uncommitted = uncommittedRef.current
+      if (uncommitted && mountedRef.current) onZoomRef.current?.(uncommitted)
     }
   }, [seriesKeys, stacked, palette, hasVisible, hover, zoomable])
 
@@ -330,7 +344,7 @@ export function SeriesChart({
   useLayoutEffect(() => {
     const plot = plotRef.current
     const drawn = drawnRef.current
-    if (!plot || !drawn || xMin === null || xMax === null || previewingRef.current) return
+    if (!plot || !drawn || xMin === null || xMax === null || uncommittedRef.current !== null) return
     if (drawn.xRange?.[0] === xMin && drawn.xRange[1] === xMax) return
     plot.setScale("x", { min: xMin, max: xMax })
     drawn.xRange = [xMin, xMax]
