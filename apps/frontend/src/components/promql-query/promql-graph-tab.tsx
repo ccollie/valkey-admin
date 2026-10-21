@@ -1,26 +1,38 @@
-import { useMemo, useState } from "react"
-import { ChartArea, ChartLine } from "lucide-react"
+import { useLayoutEffect, useMemo, useRef, useState } from "react"
+import { ChartArea, ChartLine, Loader2, ZoomOut } from "lucide-react"
+import { PENDING } from "@common/src/constants"
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert"
+import { Button } from "../ui/button"
 import { ButtonGroup } from "../ui/button-group"
 import { createColorAssigner } from "../timeseries-chart/chart-data"
 import { SeriesChart } from "../timeseries-chart/series-chart"
+import { maxSpanForStep } from "../timeseries-chart/zoom"
 import { EmptyResult, PromqlResultView, QueryStats } from "./promql-result-view"
 import { RangeInput, ResolutionInput, TimeInput } from "./promql-time-controls"
 import { buildGraphData } from "./promql-graph-data"
 import { usePanelQuery } from "./use-panel-query"
 import type { PromqlMatrixSeries, PromqlRangeQuery } from "@common/src/timeseries-promql"
+import type { TimeWindow } from "../timeseries-chart/zoom"
 import type { GraphDisplayMode, GraphLegendSettings, PromqlPanel } from "@/state/valkey-features/promql/promqlSlice"
 
-function GraphResult({ matrix, query, displayMode, legend, onChangeLegend }: {
+function GraphResult({ matrix, query, displayMode, legend, onChangeLegend, onZoom, maxZoomSpan }: {
   matrix: PromqlMatrixSeries[]
   query: PromqlRangeQuery
   displayMode: GraphDisplayMode
   legend: GraphLegendSettings
   onChangeLegend: (changes: Partial<GraphLegendSettings>) => void
+  onZoom: (window: TimeWindow) => void
+  maxZoomSpan: number
 }) {
   // One per mounted graph, so a series keeps its color across results while it stays in them.
   const [colorFor] = useState(createColorAssigner)
-  const data = useMemo(() => buildGraphData(matrix, query.expr, undefined, query, colorFor), [matrix, query, colorFor])
+  // The query the matrix answers, which sets the steps its lines are drawn on. While the next query
+  // loads, the matrix is still the last result's and `query` is already the next one's, whose steps
+  // would cut the old lines to pieces and blank the chart until the new result arrives.
+  const [answered, setAnswered] = useState({ matrix, query })
+  if (answered.matrix !== matrix) setAnswered({ matrix, query })
+  const grid = answered.matrix === matrix ? answered.query : query
+  const data = useMemo(() => buildGraphData(matrix, query.expr, undefined, grid, colorFor), [matrix, query.expr, grid, colorFor])
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   if (data.series.length === 0) return <EmptyResult />
   return (
@@ -38,8 +50,10 @@ function GraphResult({ matrix, query, displayMode, legend, onChangeLegend }: {
         domain={[query.start, query.end]}
         hidden={hidden}
         legend={legend}
+        maxZoomSpan={maxZoomSpan}
         onChangeLegend={onChangeLegend}
         onHiddenChange={setHidden}
+        onZoom={onZoom}
         series={data.series}
       />
     </>
@@ -49,11 +63,28 @@ function GraphResult({ matrix, query, displayMode, legend, onChangeLegend }: {
 interface PromqlGraphTabProps {
   connectionId: string
   panel: PromqlPanel
-  onChange: (changes: Partial<Pick<PromqlPanel, "endTime" | "range" | "resolution" | "displayMode" | "legend">>) => void
+  onChange: (changes: Partial<Pick<PromqlPanel, "endTime" | "range" | "resolution" | "displayMode" | "legend" | "zoomOrigin">>) => void
 }
 
 export function PromqlGraphTab({ connectionId, panel, onChange }: PromqlGraphTabProps) {
   const query = usePanelQuery(connectionId, panel, "range")
+  // The chart commits a gesture that a rebuild cuts short with the onZoom it was given on an earlier
+  // render, so the zoom and reset handlers read the latest panel from here, not from their closure.
+  const panelRef = useRef(panel)
+  useLayoutEffect(() => {
+    panelRef.current = panel
+  })
+
+  // A zoom sets the range and end time the way the inputs do. The reducer only stores the origin it is
+  // given, so a later zoom passes the first one's on rather than the already zoomed range.
+  const zoom = ([start, end]: TimeWindow) => {
+    const { endTime, range, zoomOrigin } = panelRef.current
+    onChange({ range: Math.round(end - start), endTime: Math.round(end), zoomOrigin: zoomOrigin ?? { endTime, range } })
+  }
+  const resetZoom = () => {
+    const origin = panelRef.current.zoomOrigin
+    if (origin) onChange({ range: origin.range, endTime: origin.endTime, zoomOrigin: null })
+  }
 
   return (
     <div className="flex flex-col gap-3">
@@ -66,6 +97,12 @@ export function PromqlGraphTab({ connectionId, panel, onChange }: PromqlGraphTab
             range={panel.range}
             resolution={panel.resolution}
           />
+          {/* Here rather than in the chart, so it is still reachable over an error or an empty result. */}
+          {panel.zoomOrigin && (
+            <Button onClick={resetZoom} size="sm" variant="outline">
+              <ZoomOut />Reset zoom
+            </Button>
+          )}
         </div>
         <ButtonGroup
           onChange={(displayMode) => onChange({ displayMode: displayMode as GraphDisplayMode })}
@@ -76,17 +113,23 @@ export function PromqlGraphTab({ connectionId, panel, onChange }: PromqlGraphTab
           value={panel.displayMode}
         />
       </div>
-      <QueryStats query={query} />
-      <PromqlResultView query={query}>
+      <div className="flex items-center gap-2 empty:hidden">
+        <QueryStats query={query} />
+        {query?.status === PENDING && <Loader2 aria-label="Loading" className="animate-spin text-muted-foreground" size={14} />}
+      </div>
+      <PromqlResultView interactiveWhilePending query={query}>
         {(result) =>
           result.resultType === "matrix" && query?.query.kind === "range" ? (
             <GraphResult
               displayMode={panel.displayMode}
-              // Remounts on a new result so hidden series do not carry over to unrelated lines.
-              key={JSON.stringify(query.query)}
+              // Remounts for another expression, so hidden series do not carry over to unrelated lines.
+              // A zoom, a new range or a new step keeps them.
+              key={query.query.expr}
               legend={panel.legend}
               matrix={result.result}
+              maxZoomSpan={maxSpanForStep(panel.resolution)}
               onChangeLegend={(changes) => onChange({ legend: { ...panel.legend, ...changes } })}
+              onZoom={zoom}
               query={query.query}
             />
           ) : (

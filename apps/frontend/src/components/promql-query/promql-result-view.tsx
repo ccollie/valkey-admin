@@ -18,12 +18,14 @@ export function QueryStats({ query }: { query: PromqlQueryResult | undefined }) 
 
 interface PromqlResultViewProps {
   query: PromqlQueryResult | undefined
+  // Leaves a result as it is while the next one loads, instead of dimming it and ignoring the pointer.
+  interactiveWhilePending?: boolean
   children: (result: PromqlResult) => ReactNode
 }
 
 // The states every tab shares: nothing run yet, loading, failed, and a result — dimmed while
-// the next one loads.
-export function PromqlResultView({ query, children }: PromqlResultViewProps) {
+// the next one loads, unless the tab keeps it interactive.
+export function PromqlResultView({ query, interactiveWhilePending = false, children }: PromqlResultViewProps) {
   if (!query) {
     return (
       <Typography className="py-6 text-center text-muted-foreground" variant="bodySm">
@@ -54,8 +56,9 @@ export function PromqlResultView({ query, children }: PromqlResultViewProps) {
   }
   if (!query.result) return <LoadingState message="Running query..." />
 
+  const dimmed = query.status === PENDING && !interactiveWhilePending
   return (
-    <div className={cn("flex min-w-0 flex-col gap-3", query.status === PENDING && "pointer-events-none opacity-50")}>
+    <div className={cn("flex min-w-0 flex-col gap-3", dimmed && "pointer-events-none opacity-50")}>
       {children(query.result)}
     </div>
   )
