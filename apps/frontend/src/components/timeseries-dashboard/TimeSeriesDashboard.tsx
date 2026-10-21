@@ -157,6 +157,8 @@ export const TimeSeriesDashboard = () => {
           cluster={snapshot.cluster}
           connectionId={connectionId}
           debugMode={debugModeOf(snapshot.config)}
+          internedStrings={totals.internedStrings}
+          internedStringsBytes={totals.internedStringsBytes}
           primaries={snapshot.nodes.map((node) => node.nodeId)}
         />
         {nodeCount > 1 && <TsNodeTable nodes={snapshot.nodes} />}
