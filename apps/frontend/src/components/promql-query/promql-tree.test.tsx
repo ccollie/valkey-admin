@@ -49,7 +49,8 @@ describe("PromqlTree", () => {
     renderTree("rate(foo[5m])")
 
     expect(await screen.findByText(/boom/)).toBeInTheDocument()
-    expect(screen.getByText("Blocked on child query error")).toBeInTheDocument()
+    // The parent reaches this state a commit after the child shows its error.
+    expect(await screen.findByText("Blocked on child query error")).toBeInTheDocument()
     expect(requestPromqlQuery).toHaveBeenCalledTimes(1)
   })
 
