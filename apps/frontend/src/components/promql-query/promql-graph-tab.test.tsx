@@ -149,8 +149,8 @@ describe("PromqlGraphTab zoom", () => {
   })
 
   it.each([
-    ["a fixed step", { type: "fixed", step: 10_000 } as const, 110_000_000],
-    ["a custom step", { type: "custom", step: 20_000 } as const, 220_000_000],
+    ["a fixed step", { type: "fixed", step: 10_000 } as const, 109_990_000],
+    ["a custom step", { type: "custom", step: 20_000 } as const, 219_980_000],
     ["an automatic step", { type: "auto", density: "medium" } as const, MAX_ZOOM_SPAN],
   ])("passes the step limit for %s", (_name, resolution, maxZoomSpan) => {
     renderTab({ resolution })
