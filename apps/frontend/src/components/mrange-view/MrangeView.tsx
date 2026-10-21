@@ -7,6 +7,7 @@ import RouteContainer from "../ui/route-container"
 import { Button } from "../ui/button"
 import { EmptyState } from "../ui/empty-state"
 import { Typography } from "../ui/typography"
+import { createColorAssigner } from "../timeseries-chart/chart-data"
 import { nextHiddenSeries } from "../timeseries-chart/legend-data"
 import { useTimeSeriesPath } from "../timeseries-dashboard/use-cardinality-path"
 import { MrangeChartPanel } from "./mrange-chart-panel"
@@ -37,6 +38,8 @@ export const MrangeView = () => {
   const timeSeriesPath = useTimeSeriesPath()
   const { runQuery, runAll, rerun } = useMrangeRun(connectionId)
   const [hidden, setHidden] = useState<Set<string>>(new Set())
+  // One per mounted page, so a series keeps its color across runs while it stays in them.
+  const [colorFor] = useState(createColorAssigner)
 
   // Completion for the filter editors, answered by TS.METRICNAMES / TS.LABELNAMES / TS.LABELVALUES.
   const lookupNames = useCallback(
@@ -50,7 +53,7 @@ export const MrangeView = () => {
 
   const queries = entry?.queries
   const runs = entry?.runs
-  const chart = useMemo(() => buildMrangeChart(queries ?? [], runs ?? {}), [queries, runs])
+  const chart = useMemo(() => buildMrangeChart(queries ?? [], runs ?? {}, undefined, colorFor), [queries, runs, colorFor])
   // Series currently drawn, with their line colors, for each query's series table.
   const colors = useMemo(
     () => new Map(chart.series.filter((s) => !hidden.has(s.key)).map((s) => [s.key, s.color])),

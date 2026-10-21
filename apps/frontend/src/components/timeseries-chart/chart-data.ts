@@ -40,6 +40,23 @@ export type GraphRow = { t: number } & Record<string, number | null>
 export const seriesColor = (idx: number): string =>
   idx < 7 ? `var(--chart-${idx + 1})` : `hsl(${Math.round((idx * 137.508) % 360)} 65% 55%)`
 
+// A series' color by its key.
+export type ColorFor = (key: string) => string
+
+// The nth distinct key asked about gets seriesColor(n), and a known key keeps its color, so a
+// series stays the same color when others come and go between results (a zoom, a new range).
+export function createColorAssigner(): ColorFor {
+  const assigned = new Map<string, string>()
+  return (key) => {
+    let color = assigned.get(key)
+    if (color === undefined) {
+      color = seriesColor(assigned.size)
+      assigned.set(key, color)
+    }
+    return color
+  }
+}
+
 export function seriesStats(values: number[]): SeriesStats {
   const finite = values.filter(Number.isFinite)
   if (finite.length === 0) return { min: null, median: null, max: null, range: null, last: null }
