@@ -5,7 +5,8 @@ import {
   aggregateTsModuleStats,
   parseTsModuleStats,
   type TsDashboardSnapshot,
-  type TsMetric
+  type TsMetric,
+  type TsMetricsSource
 } from "@common/src/timeseries-dashboard"
 import reducer, {
   computeTsDashboardRates,
@@ -32,11 +33,16 @@ const node = (nodeId: string, { adds = 0, ranges = 0, rejected = 0, cancelled = 
   }),
 })
 
-const snapshot = (takenAt: number, nodes = [node("n1")], metrics: TsMetric[] | null = null): TsDashboardSnapshot => ({
+const snapshot = (
+  takenAt: number,
+  nodes = [node("n1")],
+  metrics: TsMetric[] | null = null,
+  metricsSource: TsMetricsSource | null = metrics && "debug",
+): TsDashboardSnapshot => ({
   cluster: false,
   nodes,
   config: {},
-  debug: { metrics, inflight: null, configParams: null, error: null },
+  debug: { metrics, metricsSource, inflight: null, configParams: null, error: null },
   takenAt,
 })
 const withTotals = (s: TsDashboardSnapshot) => ({ snapshot: s, totals: aggregateTsModuleStats(s.nodes) })
@@ -97,6 +103,13 @@ describe("computeTsMetricRates", () => {
   it("leaves out metrics that went backwards after METRICS RESET", () => {
     const rates = computeTsMetricRates(snapshot(0, undefined, metrics(10, 4)), snapshot(1000, undefined, metrics(2, 1)))
     expect(rates).toEqual({})
+  })
+
+  it("does not compare METRICS with its INFO fallback", () => {
+    expect(computeTsMetricRates(
+      snapshot(0, undefined, metrics(10, 4), "info"),
+      snapshot(1000, undefined, metrics(30, 10), "debug"),
+    )).toBeNull()
   })
 
   it("has nothing to compare without metrics on both sides", () => {

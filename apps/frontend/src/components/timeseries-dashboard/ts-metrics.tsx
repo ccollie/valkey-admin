@@ -19,7 +19,7 @@ import {
   isClusterOnlyMetric,
   metricUnit
 } from "./ts-dashboard-utils"
-import type { TsHistogram, TsMetric } from "@common/src/timeseries-dashboard"
+import type { TsHistogram, TsMetric, TsMetricsSource } from "@common/src/timeseries-dashboard"
 import { useAppDispatch } from "@/hooks/hooks"
 import {
   metricsResetRequested,
@@ -145,13 +145,33 @@ function ResetButton({ connectionId }: { connectionId: string }) {
 interface TsMetricsProps {
   connectionId: string
   cluster: boolean
-  // Null when TS._DEBUG METRICS was refused; `error` says why.
+  // From INFO when TS._DEBUG METRICS was refused, and null when INFO had none either; `error`
+  // says why METRICS was refused.
   metrics: TsMetric[] | null
+  source: TsMetricsSource | null
   rates: Record<string, TsMetricRate> | null
   error: string | null
 }
 
-export function TsMetrics({ connectionId, cluster, metrics, rates, error }: TsMetricsProps) {
+function describeSource(source: TsMetricsSource | null, cluster: boolean): string {
+  if (source === "info") {
+    return "From the module's INFO sections, which mirror most of TS._DEBUG METRICS without needing debug mode. " +
+      "Counters run since startup; rates cover the last refresh interval. " +
+      (cluster
+        ? "Counters are summed over the primaries (replicas are not read), and gauges are listed per primary."
+        : "Fan-out and slot migration metrics apply only to a cluster, so they are not listed on a standalone server.")
+  }
+  return "From TS._DEBUG METRICS: events inside commands and background work (maintenance tasks, RDB saves and " +
+    "loads, blocking reads, worker lanes, the cluster map, fan-out) that INFO commandstats cannot see. " +
+    "Counters run since startup or the last reset; rates and percentiles cover the last refresh interval. " +
+    (cluster
+      ? "Counters and histograms are summed over every node, replicas included, and gauges are listed per node. " +
+        "Reading them is itself a fan-out, so each refresh adds to the fan-out counters."
+      : "Cluster map, fan-out and slot migration metrics apply only to a cluster, so they are not listed on a " +
+        "standalone server.")
+}
+
+export function TsMetrics({ connectionId, cluster, metrics, source, rates, error }: TsMetricsProps) {
   const [section, setSection] = useState<string>(ALL)
   const [hideIdle, setHideIdle] = useState(true)
   const resetStatus = useSelector(selectTsMetricsResetStatus(connectionId))
@@ -177,21 +197,24 @@ export function TsMetrics({ connectionId, cluster, metrics, rates, error }: TsMe
             <Switch checked={hideIdle} onCheckedChange={setHideIdle} />
             Hide idle
           </Label>
-          <ResetButton connectionId={connectionId} />
+          {/* INFO counts since startup whatever METRICS RESET does. */}
+          {source === "debug" && <ResetButton connectionId={connectionId} />}
         </div>
       )}
-      description={
-        "From TS._DEBUG METRICS: events inside commands and background work (maintenance tasks, RDB saves and " +
-        "loads, blocking reads, worker lanes, the cluster map, fan-out) that INFO commandstats cannot see. " +
-        "Counters run since startup or the last reset; rates and percentiles cover the last refresh interval. " +
-        (cluster
-          ? "Counters and histograms are summed over every node, replicas included, and gauges are listed per node. " +
-            "Reading them is itself a fan-out, so each refresh adds to the fan-out counters."
-          : "Cluster map, fan-out and slot migration metrics apply only to a cluster, so they are not listed on a " +
-            "standalone server.")
-      }
+      description={describeSource(source, cluster)}
       title="Module metrics"
     >
+      {source === "info" && (
+        <div className="px-4 pt-4">
+          <Alert>
+            <AlertTitle>Reduced metrics from INFO</AlertTitle>
+            <AlertDescription>
+              TS._DEBUG METRICS is unavailable, so histograms, descriptions, the worker lane and cluster map metrics,
+              and Reset are missing. {describeDebugError(error ?? "TS._DEBUG METRICS returned nothing", "METRICS")}
+            </AlertDescription>
+          </Alert>
+        </div>
+      )}
       {resetStatus === ERROR && resetError && (
         <div className="px-4 pt-4">
           <Alert variant="destructive">

@@ -10,7 +10,7 @@ The TimeSeries page is a dashboard for the valkey-timeseries module as a whole: 
 - The [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) module must be loaded. Figures come from the module's `INFO ts_index`, `INFO ts_string_interning`, and `INFO ts_promql` sections, plus the `ts.*` entries of `INFO commandstats`.
 - In a cluster, every primary is queried and the figures are summed. A **Primaries** table shows each node's share.
 - The **Configuration** section uses `CONFIG GET ts.*`. If `CONFIG` is disabled or not permitted, the rest of the page still works.
-- **Module metrics**, **In-flight fan-outs**, **String interning**, and the descriptions in **Configuration** use `TS._DEBUG`, which is in the `admin` ACL category and is disabled until `ts.debug-mode` is enabled. See [Enabling TS._DEBUG](#enabling-ts_debug). Without it, those sections explain what is missing and the rest of the page works as before.
+- **Module metrics**, **In-flight fan-outs**, **String interning**, and the descriptions in **Configuration** use `TS._DEBUG`, which is in the `admin` ACL category and is disabled until `ts.debug-mode` is enabled. See [Enabling TS._DEBUG](#enabling-ts_debug). Without it, those sections explain what is missing and the rest of the page works as before. **Module metrics** still lists most metrics, read from `INFO` instead (see [Without TS._DEBUG](#without-ts_debug)).
 
 If the module is not loaded, the page explains that instead of showing an error.
 
@@ -104,6 +104,16 @@ Each row shows the metric's OpenMetrics name (hover the help icon for its descri
 In a cluster, the dashboard reads with `CLUSTER`: counters and histograms are summed over every node, replicas included, and every node must have debug mode enabled. That read is itself a fan-out, so each refresh adds a little to the `fanout` counters. On a standalone server, the cluster map, fan-out, and slot migration metrics (the `asm`, `clustermap`, and `fanout` sections and the `exec_fanout_*` lane metrics) are not listed, since a standalone server has no cluster map, never fans out, and owns every slot.
 
 **Reset** runs `TS._DEBUG METRICS RESET` (with `CLUSTER` in a cluster) after you confirm it. Counters and histograms start over from zero for everyone reading them, and gauges are left alone. Rates are left blank for the interval that contains the reset.
+
+### Without TS._DEBUG
+
+When `TS._DEBUG METRICS` is refused (debug mode off, no `admin` ACL permission, or an older module), the section reads the `INFO` sections that mirror it instead: `ts_asm`, `ts_blocked_read`, `ts_fanout`, `ts_index_reconciliation`, `ts_rdb`, `ts_string_interning`, and `ts_task`. These need neither debug mode nor the `admin` category. A note at the top of the section says why `TS._DEBUG` was refused and what is missing:
+
+- No histograms (durations), no descriptions, and no `exec` (worker lanes) or `clustermap` sections, which `INFO` does not carry.
+- Counters run since startup, and **Reset** is not offered: `INFO` ignores `TS._DEBUG METRICS RESET`.
+- In a cluster, the primaries are read (not the replicas). Counters are summed over them, and gauges are listed per primary.
+
+Rates are left blank for the interval in which the section switches between `TS._DEBUG` and `INFO`.
 
 ## In-flight Fan-outs
 

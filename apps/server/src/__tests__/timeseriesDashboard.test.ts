@@ -85,25 +85,47 @@ describe("getTimeSeriesDashboardStats", () => {
     assert.ok(!commands.some((c: string) => c.includes("INFLIGHT")))
     const { debug } = parse(messages)[0].payload.snapshot
     assert.deepStrictEqual(debug.metrics.map((m: any) => [m.name, m.value]), [["rdb_loads_total", 7]])
+    assert.strictEqual(debug.metricsSource, "debug")
+    assert.ok(!commands.some((c: string) => c.startsWith("INFO ts_asm")))
     assert.strictEqual(debug.configParams[0].name, "debug-mode")
     assert.strictEqual(debug.inflight, null)
     assert.strictEqual(debug.error, null)
   })
 
-  it("skips TS._DEBUG when debug mode is off", async () => {
+  it("skips TS._DEBUG when debug mode is off and reads the metrics from INFO", async () => {
     const { mockWs, messages } = createMockWs()
-    const client = createMockClient({ INFO: info(1), CONFIG: ["ts.debug-mode", "no"] })
+    const client = createMockClient({
+      INFO: info(1),
+      "INFO ts_asm": "# ts_rdb\r\nts_rdb_loads_total:2\r\n# ts_task\r\nts_task_retention_trim_running:0\r\n",
+      CONFIG: ["ts.debug-mode", "no"],
+    })
 
     await getTimeSeriesDashboardStats(client as any, mockWs as any, { connectionId: "c1" })
 
-    const commands = client.customCommand.mock.calls.map((c: any) => c.arguments[0][0])
-    assert.ok(!commands.includes("TS._DEBUG"))
+    const commands = client.customCommand.mock.calls.map((c: any) => c.arguments[0])
+    assert.ok(!commands.some((c: string[]) => c[0] === "TS._DEBUG"))
+    assert.ok(commands.some((c: string[]) => c.join(" ").startsWith("INFO ts_asm ts_blocked_read")))
     const { debug } = parse(messages)[0].payload.snapshot
-    assert.strictEqual(debug.metrics, null)
+    assert.strictEqual(debug.metricsSource, "info")
+    assert.deepStrictEqual(debug.metrics.map((m: any) => [m.name, m.kind, m.value]), [
+      ["rdb_loads_total", "counter", 2],
+      ["task_retention_trim_running", "gauge", 0],
+    ])
     assert.match(debug.error, /disabled/)
   })
 
-  it("reports a TS._DEBUG refusal without failing the snapshot", async () => {
+  it("has no metrics when INFO mirrors none of them either", async () => {
+    const { mockWs, messages } = createMockWs()
+    const client = createMockClient({ INFO: info(1), "INFO ts_asm": "", CONFIG: ["ts.debug-mode", "no"] })
+
+    await getTimeSeriesDashboardStats(client as any, mockWs as any, { connectionId: "c1" })
+
+    const { debug } = parse(messages)[0].payload.snapshot
+    assert.strictEqual(debug.metrics, null)
+    assert.strictEqual(debug.metricsSource, null)
+  })
+
+  it("reports a TS._DEBUG refusal without failing the snapshot, with the metrics from INFO", async () => {
     const { mockWs, messages } = createMockWs()
     const client = createMockClient({ INFO: info(1), CONFIG: [], "TS._DEBUG": new Error("NOPERM no permissions") })
 
@@ -111,8 +133,10 @@ describe("getTimeSeriesDashboardStats", () => {
 
     const [msg] = parse(messages)
     assert.strictEqual(msg.type, VALKEY.TIMESERIES_DASHBOARD.statsFulfilled)
-    assert.strictEqual(msg.payload.snapshot.debug.metrics, null)
-    assert.match(msg.payload.snapshot.debug.error, /NOPERM/)
+    const { debug } = msg.payload.snapshot
+    assert.strictEqual(debug.metricsSource, "info")
+    assert.deepStrictEqual(debug.metrics.map((m: any) => m.name), ["string_interning_bytes", "string_interning_strings"])
+    assert.match(debug.error, /NOPERM/)
   })
 
   it("asks every primary in a cluster", async () => {
