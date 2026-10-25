@@ -131,10 +131,16 @@ export interface TsNodeStats extends TsModuleStats {
   nodeId: string
 }
 
+// Where the module metrics came from: TS._DEBUG METRICS, or the INFO sections that mirror most of
+// it when TS._DEBUG is refused (see parseTsInfoMetrics).
+export type TsMetricsSource = "debug" | "info"
+
 // The TS._DEBUG reads polled with the INFO sections. Each is null when it was not read: debug
 // mode is off, the user lacks the admin ACL category, or the module predates the subcommand.
 export interface TsDebugSnapshot {
+  // Falls back to INFO when TS._DEBUG METRICS is refused; null only when neither answered.
   metrics: TsMetric[] | null
+  metricsSource: TsMetricsSource | null
   // Cluster only: a standalone server never has a request in flight.
   inflight: TsInflightRequest[] | null
   configParams: TsConfigParam[] | null
@@ -468,6 +474,66 @@ function parseMetric(reply: unknown): TsMetric | null {
 // An array with one map per metric, in the module's order: by section, then by name.
 export const parseTsMetrics = (reply: unknown): TsMetric[] =>
   (Array.isArray(reply) ? reply : []).map(parseMetric).filter((m): m is TsMetric => m != null)
+
+// --- INFO fallback for TS._DEBUG METRICS ------------------------------------------------------
+
+// The METRICS sections the module mirrors into INFO, where neither debug mode nor the admin ACL
+// category is needed. INFO leaves out the histograms, the descriptions, and the `exec` and
+// `clustermap` sections, and its counters run since startup: METRICS RESET doesn't move them.
+export const TS_METRICS_INFO_SECTIONS = [
+  "asm", "blocked_read", "fanout", "index_reconciliation", "rdb", "string_interning", "task",
+] as const
+export const TS_METRICS_INFO_ARGS = ["INFO", ...TS_METRICS_INFO_SECTIONS.map((section) => `ts_${section}`)]
+const METRICS_INFO_SECTIONS = new Set<string>(TS_METRICS_INFO_SECTIONS)
+
+interface InfoMetricField {
+  section: string
+  name: string
+  value: number
+}
+
+// One node's raw INFO reply. Each field lands under its `# ts_<section>` header and is named as
+// METRICS names it, without the `ts_` prefix; the `_human` renderings are display strings. Other
+// sections (ts_index, ts_promql) are not metrics sections and are skipped.
+function infoMetricFields(text: string): InfoMetricField[] {
+  const fields: InfoMetricField[] = []
+  let section: string | null = null
+  for (const line of text.split(/\r?\n/)) {
+    if (line.startsWith("#")) {
+      const name = /^#\s*ts_(\w+)/.exec(line)?.[1]
+      section = name && METRICS_INFO_SECTIONS.has(name) ? name : null
+      continue
+    }
+    const at = line.indexOf(":")
+    const key = line.slice(0, at)
+    if (section == null || at < 0 || !key.startsWith("ts_") || key.endsWith("_human")) continue
+    fields.push({ section, name: key.slice("ts_".length), value: toCount(line.slice(at + 1)) })
+  }
+  return fields
+}
+
+// Every node's INFO metrics in the layout of METRICS VERBOSE: counters (named `_total`) summed,
+// and in a cluster each gauge's value an `address => value` map, as METRICS CLUSTER gives it.
+// The server asks the primaries, so unlike METRICS CLUSTER the replicas are left out.
+export function parseTsInfoMetrics(replies: [nodeId: string, info: string][], cluster: boolean): TsMetric[] {
+  const merged = new Map<string, TsMetric>()
+  const byAddress = [...replies].sort(([a], [b]) => a.localeCompare(b))
+  for (const [nodeId, info] of byAddress) {
+    for (const { section, name, value } of infoMetricFields(info)) {
+      const base = { name, section, description: "" }
+      const prev = merged.get(name)
+      if (name.endsWith("_total")) {
+        merged.set(name, { ...base, kind: "counter", value: (prev?.kind === "counter" ? prev.value : 0) + value })
+      } else if (cluster) {
+        const perNode = prev?.kind === "gauge" && typeof prev.value === "object" ? prev.value : {}
+        merged.set(name, { ...base, kind: "gauge", value: { ...perNode, [nodeId]: value } })
+      } else {
+        merged.set(name, { ...base, kind: "gauge", value })
+      }
+    }
+  }
+  return [...merged.values()].sort((a, b) => a.section.localeCompare(b.section) || a.name.localeCompare(b.name))
+}
 
 // --- TS._DEBUG INFLIGHT ----------------------------------------------------------------------
 

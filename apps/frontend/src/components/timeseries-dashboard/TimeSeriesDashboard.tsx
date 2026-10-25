@@ -152,6 +152,7 @@ export const TimeSeriesDashboard = () => {
           error={debug.error}
           metrics={debug.metrics}
           rates={metricRates}
+          source={debug.metricsSource}
         />
         {snapshot.cluster && <TsInflight error={debug.error} requests={debug.inflight} />}
         <TsStringPool

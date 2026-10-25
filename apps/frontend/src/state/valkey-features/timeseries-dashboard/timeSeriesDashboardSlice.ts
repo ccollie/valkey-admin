@@ -172,7 +172,8 @@ function intervalHistogram(prev: TsHistogram, next: TsHistogram): TsHistogram | 
 
 // Per-second rates for TS._DEBUG METRICS between two snapshots, under the same conditions as
 // computeTsDashboardRates. Counters are compared one by one: METRICS RESET rebases them without
-// touching commandstats, so only the metrics lose their rate for that interval.
+// touching commandstats, so only the metrics lose their rate for that interval. Nothing compares
+// across a switch between METRICS and its INFO fallback, whose counters ignore the reset baseline.
 export function computeTsMetricRates(
   prev: TsDashboardSnapshot,
   next: TsDashboardSnapshot,
@@ -180,6 +181,7 @@ export function computeTsMetricRates(
   const seconds = (next.takenAt - prev.takenAt) / 1000
   const before = new Map(prev.debug?.metrics?.map((metric) => [metric.name, metric]))
   if (seconds <= 0 || before.size === 0 || !next.debug?.metrics || !sameNodes(prev, next)) return null
+  if (prev.debug.metricsSource !== next.debug.metricsSource) return null
 
   const rates: Record<string, TsMetricRate> = {}
   for (const metric of next.debug.metrics) {

@@ -4,7 +4,7 @@ import { Provider } from "react-redux"
 import { describe, expect, it } from "vitest"
 import { VALKEY } from "@common/src/constants"
 import { TsMetrics } from "./ts-metrics"
-import type { TsMetric } from "@common/src/timeseries-dashboard"
+import type { TsMetric, TsMetricsSource } from "@common/src/timeseries-dashboard"
 import timeSeriesDashboardReducer from "@/state/valkey-features/timeseries-dashboard/timeSeriesDashboardSlice"
 
 const metric = (section: string, name: string): TsMetric =>
@@ -19,11 +19,18 @@ const metrics: TsMetric[] = [
   metric("fanout", "fanout_operations_total"),
 ]
 
-function renderMetrics(cluster: boolean) {
+function renderMetrics(cluster: boolean, source: TsMetricsSource = "debug", error: string | null = null) {
   const store = configureStore({ reducer: { [VALKEY.TIMESERIES_DASHBOARD.name]: timeSeriesDashboardReducer } })
   render(
     <Provider store={store}>
-      <TsMetrics cluster={cluster} connectionId="localhost-6379" error={null} metrics={metrics} rates={null} />
+      <TsMetrics
+        cluster={cluster}
+        connectionId="localhost-6379"
+        error={error}
+        metrics={metrics}
+        rates={null}
+        source={source}
+      />
     </Provider>,
   )
 }
@@ -55,4 +62,19 @@ describe("TsMetrics", () => {
     }
   })
 
+  it("offers Reset for TS._DEBUG METRICS", () => {
+    renderMetrics(false)
+
+    expect(screen.getByRole("button", { name: "Reset" })).toBeInTheDocument()
+    expect(screen.queryByText("Reduced metrics from INFO")).not.toBeInTheDocument()
+  })
+
+  it("explains the INFO fallback and has no Reset", () => {
+    renderMetrics(false, "info", "TSDB: TS._DEBUG is disabled")
+
+    expect(screen.getByText("Reduced metrics from INFO")).toBeInTheDocument()
+    expect(screen.getByText(/CONFIG SET ts.debug-mode yes/)).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument()
+    expect(screen.getByText("task_retention_trim_running")).toBeInTheDocument()
+  })
 })
