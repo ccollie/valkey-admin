@@ -2,6 +2,7 @@ import { describe, it } from "node:test"
 import assert from "node:assert"
 import {
   TS_DASHBOARD,
+  TS_METRICS_INFO_ARGS,
   aggregateTsModuleStats,
   buildDebugMetricsArgs,
   buildDebugMetricsResetArgs,
@@ -11,6 +12,7 @@ import {
   parseTsConfig,
   parseTsConfigParams,
   parseTsInflight,
+  parseTsInfoMetrics,
   parseTsMetrics,
   parseTsModuleStats,
   tsCommandKind
@@ -253,6 +255,45 @@ describe("parseTsMetrics", () => {
       description: "",
     }])
     assert.deepStrictEqual(gauge.value, { "10.0.0.1:6379": 2, "10.0.0.2:6379": 0 })
+  })
+})
+
+describe("parseTsInfoMetrics", () => {
+  const info = (loads: number, blocked: number) => [
+    "# ts_rdb",
+    `ts_rdb_loads_total:${loads}`,
+    "# ts_blocked_read",
+    `ts_blocked_read_blocked_clients:${blocked}`,
+    "# ts_string_interning",
+    "ts_string_interning_bytes:2048",
+    "ts_string_interning_bytes_human:2.00K",
+    "",
+  ].join("\r\n")
+
+  it("asks for the sections that mirror METRICS", () => {
+    assert.deepStrictEqual(TS_METRICS_INFO_ARGS.slice(0, 3), ["INFO", "ts_asm", "ts_blocked_read"])
+    assert.ok(TS_METRICS_INFO_ARGS.includes("ts_task"))
+  })
+
+  it("names fields as METRICS does, by section, without the _human renderings", () => {
+    const metrics = parseTsInfoMetrics([["c1", info(3, 1)]], false)
+    assert.deepStrictEqual(metrics, [
+      { name: "blocked_read_blocked_clients", section: "blocked_read", description: "", kind: "gauge", value: 1 },
+      { name: "rdb_loads_total", section: "rdb", description: "", kind: "counter", value: 3 },
+      { name: "string_interning_bytes", section: "string_interning", description: "", kind: "gauge", value: 2048 },
+    ])
+  })
+
+  it("sums counters over the primaries and lists gauges per primary in a cluster", () => {
+    const metrics = parseTsInfoMetrics([["10.0.0.2:6379", info(4, 0)], ["10.0.0.1:6379", info(3, 2)]], true)
+    const byName = new Map(metrics.map((metric) => [metric.name, metric.value]))
+    assert.strictEqual(byName.get("rdb_loads_total"), 7)
+    assert.deepStrictEqual(byName.get("blocked_read_blocked_clients"), { "10.0.0.1:6379": 2, "10.0.0.2:6379": 0 })
+  })
+
+  it("ignores sections that do not mirror METRICS", () => {
+    const other = "# Server\r\nredis_version:8.0.0\r\n# ts_index\r\nts_index_series:5\r\n# ts_promql\r\nts_promql_queries_running:1\r\n"
+    assert.deepStrictEqual(parseTsInfoMetrics([["c1", other]], false), [])
   })
 })
 

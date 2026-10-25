@@ -14,6 +14,7 @@ import {
   TS_DASHBOARD_INFO_ARGS,
   TS_DEBUG_INFLIGHT_ARGS,
   TS_DEBUG_LIST_CONFIGS_ARGS,
+  TS_METRICS_INFO_ARGS,
   buildDebugMetricsArgs,
   buildDebugMetricsResetArgs,
   buildStringPoolStatsArgs,
@@ -24,6 +25,7 @@ import {
   parseTsConfig,
   parseTsConfigParams,
   parseTsInflight,
+  parseTsInfoMetrics,
   parseTsMetrics,
   parseTsModuleStats,
   toReplyEntries,
@@ -74,7 +76,7 @@ const onAnyNode = (client: Client, args: string[]) =>
 // TS._DEBUG reads for the snapshot. Each fails on its own (debug mode off, no admin ACL, an older
 // module), and none of them fails the rest of the dashboard.
 async function readDebug(client: Client, config: Record<string, string>): Promise<TsDebugSnapshot> {
-  const empty: TsDebugSnapshot = { metrics: null, inflight: null, configParams: null, error: null }
+  const empty: TsDebugSnapshot = { metrics: null, metricsSource: null, inflight: null, configParams: null, error: null }
   // Skip the round trips when CONFIG says the module would refuse them all.
   if (config[TS_CONFIG.DEBUG_MODE] === "no") {
     return { ...empty, error: "TS._DEBUG is disabled (ts.debug-mode is no)" }
@@ -99,7 +101,23 @@ async function readDebug(client: Client, config: Record<string, string>): Promis
       : Promise.resolve(null),
     attempt(async () => parseTsConfigParams(await onAnyNode(client, TS_DEBUG_LIST_CONFIGS_ARGS))),
   ])
-  return { metrics, inflight, configParams, error: errors[0] ?? null }
+  return { metrics, metricsSource: metrics && "debug", inflight, configParams, error: errors[0] ?? null }
+}
+
+// Without TS._DEBUG METRICS, the INFO sections that mirror most of it, which need neither debug
+// mode nor the admin ACL category. `error` still says why METRICS was refused.
+async function withInfoMetrics(client: Client, connectionId: string, debug: TsDebugSnapshot): Promise<TsDebugSnapshot> {
+  if (debug.metrics) return debug
+  try {
+    const replies = await perPrimary(client, connectionId, TS_METRICS_INFO_ARGS)
+    const metrics = parseTsInfoMetrics(
+      replies.map(([nodeId, reply]) => [nodeId, String(reply ?? "")]),
+      client instanceof GlideClusterClient,
+    )
+    return metrics.length > 0 ? { ...debug, metrics, metricsSource: "info" } : debug
+  } catch {
+    return debug
+  }
 }
 
 const isUnsupported = (error: string) => error === MODULE_MISSING || isUnknownCommandError(error)
@@ -124,7 +142,7 @@ export async function getTimeSeriesDashboardStats(client: Client, ws: WebSocket,
       perPrimary(client, connectionId, TS_DASHBOARD_INFO_ARGS),
       readConfig(client),
     ])
-    const debug = await readDebug(client, config)
+    const debug = await withInfoMetrics(client, connectionId, await readDebug(client, config))
     const parsed = infoReplies.map(([nodeId, reply]) => [nodeId, parseInfo(String(reply ?? ""))] as const)
     if (!parsed.some(([, fields]) => hasTsModuleInfo(fields))) throw new Error(MODULE_MISSING)
 
