@@ -7,7 +7,7 @@ The TimeSeries page is a dashboard for the valkey-timeseries module as a whole: 
 
 ## Requirements
 
-- The [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) module must be loaded. Figures come from the module's `INFO ts_memory` and `INFO ts_promql` sections, plus the `ts.*` entries of `INFO commandstats`.
+- The [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) module must be loaded. Figures come from the module's `INFO ts_index`, `INFO ts_string_interning`, and `INFO ts_promql` sections, plus the `ts.*` entries of `INFO commandstats`.
 - In a cluster, every primary is queried and the figures are summed. A **Primaries** table shows each node's share.
 - The **Configuration** section uses `CONFIG GET ts.*`. If `CONFIG` is disabled or not permitted, the rest of the page still works.
 - **Module metrics**, **In-flight fan-outs**, **String interning**, and the descriptions in **Configuration** use `TS._DEBUG`, which is in the `admin` ACL category and is disabled until `ts.debug-mode` is enabled. See [Enabling TS._DEBUG](#enabling-ts_debug). Without it, those sections explain what is missing and the rest of the page works as before.
@@ -36,7 +36,7 @@ or at startup with the module load argument `debug-mode yes`. When `CONFIG GET` 
 | --- | --- |
 | Series | Series in the label index |
 | Label terms | Distinct label names and label=value pairs in the index |
-| Module heap | Label index plus string pool: memory the module holds outside any key |
+| Module heap | Label index, string pool, and PromQL query cache: memory the module holds outside any key |
 | Ingest calls | `TS.ADD`, `TS.MADD`, `TS.INCRBY`, `TS.DECRBY`, and `TS.ADDBULK` calls per second. This counts calls, not samples: one `TS.MADD` can carry many samples. |
 | PromQL queued | `TS.QUERY` / `TS.QUERYRANGE` queries waiting for a worker |
 
@@ -53,6 +53,7 @@ Trend charts show series, module heap, ingest calls per second, and read calls p
 | Series ID → key | The map from internal series IDs back to key names |
 | Index bookkeeping | The every-series posting list and tombstones for deleted series |
 | String pool | Interned label names and values |
+| PromQL query cache | Parsed `TS.QUERY` / `TS.QUERYRANGE` expressions kept for reuse (only on a build with PromQL) |
 
 The term dictionary and series ID map exclude their internal node overhead, so the totals are a lower bound. Every row except the string pool is *in addition to* your keys' `MEMORY USAGE`. Each series' `MEMORY USAGE` already includes its share of the string pool, so adding the pool to summed key memory counts it twice.
 
@@ -62,11 +63,15 @@ The term dictionary and series ID map exclude their internal node overhead, so t
 
 - **Running** compared with `ts.ts-promql-max-concurrent-queries`.
 - **Queued** compared with `ts.ts-promql-max-queued-queries`.
+- **Samples in flight** compared with `ts.ts-promql-max-samples-in-flight`: what running queries, and the shard reads served for them, have charged against the limit. These are running totals, not samples held in memory now. With the limit at `0` (unlimited) there is no meter.
 - **Rejected**: queries refused because the queue was full, per second and since startup.
+- **Cancelled by disconnect**: queries abandoned, queued or running, because their client disconnected, per second and since startup.
+
+**Parsed-query cache** shows the cache of parsed expressions: entries compared with `ts.ts-promql-query-cache-max-entries`, the hit ratio and number of lookups since startup, evictions that kept the cache within its limits, and its estimated memory. When `ts.ts-promql-query-cache-max-entries` is `0`, the cache is disabled and the section says so.
 
 A build of the module without PromQL leaves `INFO ts_promql` empty. The section then says the build has no query pool, and the **PromQL queued** figure shows a dash instead of zero.
 
-In a cluster, the limits shown are the per-node configuration multiplied by the number of primaries. A growing queue with rejections climbing means the pool is overrun: the queries are too slow, or there are too few workers for the load.
+In a cluster, the limits shown are the per-node configuration multiplied by the number of primaries, and the counts are summed. A growing queue with rejections climbing means the pool is overrun: the queries are too slow, or there are too few workers for the load.
 
 ## Commands
 
@@ -74,26 +79,31 @@ Every `ts.*` command from `INFO commandstats`, with calls per second, average la
 
 ## Module Metrics
 
-Events inside commands and background work that `INFO commandstats` cannot see, from `TS._DEBUG STATS VERBOSE`. Metrics are grouped by the module's sections:
+Events inside commands and background work that `INFO commandstats` cannot see, from `TS._DEBUG METRICS VERBOSE`. Metrics are grouped by the module's sections:
 
 | Section | What it covers |
 | --- | --- |
+| `asm` | Cluster only: work around atomic slot migration (Valkey 9.0+), indexing imported keys and cleaning up after exported slots |
+| `blocked_read` | Blocking reads (`TS.READ ... BLOCK`): reads blocked, served at once, refused, timed out, or released by a deletion |
 | `clustermap` | Cluster only: rebuilds of the cluster map that fan-outs choose their targets from, and its age and refresh interval |
-| `cron` | Cron ticks that dispatch background tasks, and the time each takes |
 | `exec` | Jobs queued, running, and rejected on the fan-out and analysis worker lanes (the fan-out lane's metrics are cluster only) |
 | `fanout` | Cluster only: fan-out operations as coordinator, requests served as a peer, errors by kind, timeouts, and bytes sent |
+| `index_reconciliation` | The pass that checks a preloaded label index against the keys after an RDB load |
+| `rdb` | Saves and loads of the label index carried in the RDB, and their failures |
+| `string_interning` | Size and string count of the label string pool |
+| `task` | Background maintenance (retention trimming, tombstone cleanup, index optimization): runs started, completed, and skipped, run times, and work done |
 
 Each row shows the metric's OpenMetrics name (hover the help icon for its description), its kind, and its value:
 
 - **Counters** show their total and a per-second rate for the last refresh interval.
-- **Gauges** show their current value. In a cluster, each node's value is listed separately.
+- **Gauges** show their current value. In a cluster, each node's value is listed separately. A timestamp, such as when a task last completed, shows how long ago it was, or `never`.
 - **Histograms** show their observation count, observations per second, and the average, p50, and p99 for the last interval (or since the last reset when the interval had none). Percentiles are bucket bounds, so they are accurate to within a factor of two.
 
 **Hide idle** (on by default) hides counters and histograms that are still at zero. Pick a section tab to narrow the list.
 
-In a cluster, the dashboard reads with `CLUSTER`: counters and histograms are summed over every node, replicas included, and every node must have debug mode enabled. That read is itself a fan-out, so each refresh adds a little to the `fanout` counters. On a standalone server, the cluster map and fan-out metrics (the `clustermap` and `fanout` sections and the `exec_fanout_*` lane metrics) are not listed, since a standalone server has no cluster map and never fans out.
+In a cluster, the dashboard reads with `CLUSTER`: counters and histograms are summed over every node, replicas included, and every node must have debug mode enabled. That read is itself a fan-out, so each refresh adds a little to the `fanout` counters. On a standalone server, the cluster map, fan-out, and slot migration metrics (the `asm`, `clustermap`, and `fanout` sections and the `exec_fanout_*` lane metrics) are not listed, since a standalone server has no cluster map, never fans out, and owns every slot.
 
-**Reset** runs `TS._DEBUG STATS RESET` (with `CLUSTER` in a cluster) after you confirm it. Counters and histograms start over from zero for everyone reading them, and gauges are left alone. Rates are left blank for the interval that contains the reset.
+**Reset** runs `TS._DEBUG METRICS RESET` (with `CLUSTER` in a cluster) after you confirm it. Counters and histograms start over from zero for everyone reading them, and gauges are left alone. Rates are left blank for the interval that contains the reset.
 
 ## In-flight Fan-outs
 

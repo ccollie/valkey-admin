@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest"
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest"
 import { parseTsModuleStats, type StringPoolBucket, type TsConfigParam } from "@common/src/timeseries-dashboard"
 import {
   bucketPowersOfTwo,
@@ -19,12 +19,12 @@ import {
 } from "./ts-dashboard-utils"
 
 const totals = parseTsModuleStats({
-  ts_index_total_bytes: "600",
+  ts_index_bytes: "600",
   ts_index_terms_bytes: "100",
   ts_index_postings_bytes: "300",
   ts_index_id_to_key_bytes: "150",
   ts_index_bookkeeping_bytes: "50",
-  ts_interned_strings_bytes: "400",
+  ts_string_interning_bytes: "400",
 })
 
 const bucket = (count: number, bytes = count): StringPoolBucket =>
@@ -41,6 +41,18 @@ describe("buildMemoryRows", () => {
       ["bookkeeping", 50, 5],
       ["stringPool", 400, 40],
     ])
+  })
+
+  it("adds the PromQL query cache on a build with PromQL", () => {
+    const withCache = parseTsModuleStats({
+      ts_index_bytes: "600",
+      ts_index_postings_bytes: "600",
+      ts_string_interning_bytes: "200",
+      ts_promql_queries_running: "0",
+      ts_promql_query_cache_bytes: "200",
+    })
+    expect(moduleHeapBytes(withCache)).toBe(1000)
+    expect(buildMemoryRows(withCache).at(-1)).toMatchObject({ id: "queryCache", bytes: 200, share: 20 })
   })
 
   it("has zero shares for an empty heap", () => {
@@ -155,12 +167,12 @@ describe("describeDebugError", () => {
   it("names the subcommand an older module lacks", () => {
     expect(describeDebugError("ERR unknown subcommand 'INFLIGHT'", "INFLIGHT")).toMatch(/does not support TS._DEBUG INFLIGHT/)
     // As Glide reports a module reply without an error code.
-    expect(describeDebugError("Unknown: subcommand: STATS try HELP subcommand", "STATS"))
-      .toBe("This version of valkey-timeseries does not support TS._DEBUG STATS.")
+    expect(describeDebugError("Unknown: subcommand: METRICS try HELP subcommand", "METRICS"))
+      .toBe("This version of valkey-timeseries does not support TS._DEBUG METRICS.")
   })
 })
 
-describe("TS._DEBUG STATS formatting", () => {
+describe("TS._DEBUG METRICS formatting", () => {
   const histogram = {
     count: 100,
     sum: 0.01,
@@ -171,8 +183,25 @@ describe("TS._DEBUG STATS formatting", () => {
     expect(metricUnit("fanout_duration_seconds")).toBe("seconds")
     expect(metricUnit("fanout_request_sent_bytes_total")).toBe("bytes")
     expect(metricUnit("fanout_operations_total")).toBe("count")
-    expect(formatMetricValue("cron_interval_seconds", 0.1)).toBe("100.00 ms")
+    expect(metricUnit("task_retention_trim_last_completed_timestamp_seconds")).toBe("timestamp")
+    expect(formatMetricValue("clustermap_refresh_interval_seconds", 0.1)).toBe("100.00 ms")
     expect(formatMetricValue("clustermap_age_seconds", -1)).toBe("—")
+  })
+
+  describe("timestamps", () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date("2026-10-25T12:00:00Z"))
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it("shows a Unix time in seconds as how long ago it was", () => {
+      const now = Date.now() / 1000
+      expect(formatMetricValue("task_retention_trim_last_completed_timestamp_seconds", now - 90)).toBe("1m 30s ago")
+      expect(formatMetricValue("index_reconciliation_last_completed_timestamp_seconds", 0)).toBe("never")
+    })
   })
 
   it("estimates quantiles from cumulative buckets", () => {

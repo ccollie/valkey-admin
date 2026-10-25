@@ -36,12 +36,14 @@ function createMockClusterClient(responses: Record<string, any>) {
 const parse = (messages: string[]) => messages.map((msg) => JSON.parse(msg))
 
 const info = (series: number) => [
-  "# ts_memory",
+  "# ts_index",
   `ts_index_series:${series}`,
-  "ts_index_total_bytes:1000",
-  "ts_interned_strings_bytes:256",
+  "ts_index_bytes:1000",
+  "# ts_string_interning",
+  "ts_string_interning_bytes:256",
+  "ts_string_interning_strings:12",
   "# ts_promql",
-  "ts_queries_rejected:0",
+  "ts_promql_queries_rejected_total:0",
   "# Commandstats",
   "cmdstat_ts.add:calls=3,usec=30,usec_per_call=10.00,rejected_calls=0,failed_calls=0",
   "",
@@ -55,7 +57,7 @@ describe("getTimeSeriesDashboardStats", () => {
     await getTimeSeriesDashboardStats(client as any, mockWs as any, { connectionId: "c1" })
 
     const commands = client.customCommand.mock.calls.map((c: any) => c.arguments[0])
-    assert.deepStrictEqual(commands[0], ["INFO", "ts_memory", "ts_promql", "commandstats"])
+    assert.deepStrictEqual(commands[0], ["INFO", "ts_index", "ts_string_interning", "ts_promql", "commandstats"])
     assert.deepStrictEqual(commands[1], ["CONFIG", "GET", "ts.*"])
     const [msg] = parse(messages)
     assert.strictEqual(msg.type, VALKEY.TIMESERIES_DASHBOARD.statsFulfilled)
@@ -72,17 +74,17 @@ describe("getTimeSeriesDashboardStats", () => {
     const client = createMockClient({
       INFO: info(1),
       CONFIG: ["ts.debug-mode", "yes"],
-      "TS._DEBUG STATS": [["name", "cron_ticks_total", "section", "cron", "kind", "counter", "value", 7, "description", ""]],
+      "TS._DEBUG METRICS": [["name", "rdb_loads_total", "section", "rdb", "kind", "counter", "value", 7, "description", ""]],
       "TS._DEBUG LIST_CONFIGS": [["name", "debug-mode", "type", "boolean", "default", "no", "value", "yes", "mutable", "yes"]],
     })
 
     await getTimeSeriesDashboardStats(client as any, mockWs as any, { connectionId: "c1" })
 
     const commands = client.customCommand.mock.calls.map((c: any) => c.arguments[0].join(" "))
-    assert.ok(commands.includes("TS._DEBUG STATS VERBOSE"))
+    assert.ok(commands.includes("TS._DEBUG METRICS VERBOSE"))
     assert.ok(!commands.some((c: string) => c.includes("INFLIGHT")))
     const { debug } = parse(messages)[0].payload.snapshot
-    assert.deepStrictEqual(debug.metrics.map((m: any) => [m.name, m.value]), [["cron_ticks_total", 7]])
+    assert.deepStrictEqual(debug.metrics.map((m: any) => [m.name, m.value]), [["rdb_loads_total", 7]])
     assert.strictEqual(debug.configParams[0].name, "debug-mode")
     assert.strictEqual(debug.inflight, null)
     assert.strictEqual(debug.error, null)
@@ -134,7 +136,7 @@ describe("getTimeSeriesDashboardStats", () => {
     const client = createMockClusterClient({
       INFO: [{ key: "10.0.0.1:6379", value: info(1) }],
       CONFIG: [],
-      "TS._DEBUG STATS": [],
+      "TS._DEBUG METRICS": [],
       "TS._DEBUG INFLIGHT": [{ key: "10.0.0.1:6379", value: inflight(5) }, { key: "10.0.0.2:6379", value: inflight(50) }],
       "TS._DEBUG LIST_CONFIGS": [],
     })
@@ -142,8 +144,8 @@ describe("getTimeSeriesDashboardStats", () => {
     await getTimeSeriesDashboardStats(client, mockWs as any, { connectionId: "c1" })
 
     const calls = client.customCommand.mock.calls.map((c: any) => [c.arguments[0].join(" "), c.arguments[1]])
-    assert.deepStrictEqual(calls.find(([cmd]: any) => cmd.startsWith("TS._DEBUG STATS")), [
-      "TS._DEBUG STATS VERBOSE CLUSTER", { route: "randomNode" },
+    assert.deepStrictEqual(calls.find(([cmd]: any) => cmd.startsWith("TS._DEBUG METRICS")), [
+      "TS._DEBUG METRICS VERBOSE CLUSTER", { route: "randomNode" },
     ])
     assert.deepStrictEqual(calls.find(([cmd]: any) => cmd === "TS._DEBUG INFLIGHT")[1], { route: "allNodes" })
     const { snapshot } = parse(messages)[0].payload
@@ -241,19 +243,19 @@ describe("getTimeSeriesStringPool", () => {
 describe("resetTimeSeriesMetrics", () => {
   it("resets every node in a cluster", async () => {
     const { mockWs, messages } = createMockWs()
-    const client = createMockClusterClient({ "TS._DEBUG STATS": "OK" })
+    const client = createMockClusterClient({ "TS._DEBUG METRICS": "OK" })
 
     await resetTimeSeriesMetrics(client, mockWs as any, { connectionId: "c1" })
 
     assert.deepStrictEqual(client.customCommand.mock.calls[0].arguments, [
-      ["TS._DEBUG", "STATS", "RESET", "CLUSTER"], { route: "randomNode" },
+      ["TS._DEBUG", "METRICS", "RESET", "CLUSTER"], { route: "randomNode" },
     ])
     assert.strictEqual(parse(messages)[0].type, VALKEY.TIMESERIES_DASHBOARD.metricsResetFulfilled)
   })
 
   it("reports a refusal", async () => {
     const { mockWs, messages } = createMockWs()
-    const client = createMockClient({ "TS._DEBUG STATS": new Error("TSDB: TS._DEBUG is disabled") })
+    const client = createMockClient({ "TS._DEBUG METRICS": new Error("TSDB: TS._DEBUG is disabled") })
 
     await resetTimeSeriesMetrics(client as any, mockWs as any, { connectionId: "c1" })
 

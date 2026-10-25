@@ -117,7 +117,7 @@ function ResetButton({ connectionId }: { connectionId: string }) {
         disabled={status === PENDING}
         onClick={() => setConfirming(true)}
         size="sm"
-        title="Start counters and histograms over from zero (TS._DEBUG STATS RESET)"
+        title="Start counters and histograms over from zero (TS._DEBUG METRICS RESET)"
         variant="outline"
       >
         <RotateCcw className={cn(status === PENDING && "animate-spin")} size={15} />
@@ -145,7 +145,7 @@ function ResetButton({ connectionId }: { connectionId: string }) {
 interface TsMetricsProps {
   connectionId: string
   cluster: boolean
-  // Null when TS._DEBUG STATS was refused; `error` says why.
+  // Null when TS._DEBUG METRICS was refused; `error` says why.
   metrics: TsMetric[] | null
   rates: Record<string, TsMetricRate> | null
   error: string | null
@@ -181,13 +181,14 @@ export function TsMetrics({ connectionId, cluster, metrics, rates, error }: TsMe
         </div>
       )}
       description={
-        "From TS._DEBUG STATS: events inside commands and background work (the cluster map, cron, worker lanes, " +
-        "fan-out) that INFO commandstats cannot see. Counters run since startup or the last reset; rates and " +
-        "percentiles cover the last refresh interval. " +
+        "From TS._DEBUG METRICS: events inside commands and background work (maintenance tasks, RDB saves and " +
+        "loads, blocking reads, worker lanes, the cluster map, fan-out) that INFO commandstats cannot see. " +
+        "Counters run since startup or the last reset; rates and percentiles cover the last refresh interval. " +
         (cluster
           ? "Counters and histograms are summed over every node, replicas included, and gauges are listed per node. " +
             "Reading them is itself a fan-out, so each refresh adds to the fan-out counters."
-          : "Cluster map and fan-out metrics apply only to a cluster, so they are not listed on a standalone server.")
+          : "Cluster map, fan-out and slot migration metrics apply only to a cluster, so they are not listed on a " +
+            "standalone server.")
       }
       title="Module metrics"
     >
@@ -195,7 +196,7 @@ export function TsMetrics({ connectionId, cluster, metrics, rates, error }: TsMe
         <div className="px-4 pt-4">
           <Alert variant="destructive">
             <AlertTitle>Unable to reset the metrics</AlertTitle>
-            <AlertDescription>{describeDebugError(resetError.message, "STATS RESET")}</AlertDescription>
+            <AlertDescription>{describeDebugError(resetError.message, "METRICS RESET")}</AlertDescription>
           </Alert>
         </div>
       )}
@@ -203,7 +204,7 @@ export function TsMetrics({ connectionId, cluster, metrics, rates, error }: TsMe
         <div className="p-4">
           <Alert>
             <AlertTitle>Module metrics are unavailable</AlertTitle>
-            <AlertDescription>{describeDebugError(error ?? "TS._DEBUG STATS returned nothing", "STATS")}</AlertDescription>
+            <AlertDescription>{describeDebugError(error ?? "TS._DEBUG METRICS returned nothing", "METRICS")}</AlertDescription>
           </Alert>
         </div>
       ) : rows.length === 0 ? (
