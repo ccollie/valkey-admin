@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react"
-import { ArrowRight, ChevronRight, Tag } from "lucide-react"
+import { ArrowRight, ChevronRight } from "lucide-react"
 import { formatBytes } from "@common/src/bytes-conversion"
 import {
   TIMESERIES,
@@ -192,9 +192,8 @@ export function TimeSeriesInfoPanel({ info, readOnly, onSave }: TimeSeriesInfoPa
             {Object.keys(info.labels).length > 0 ? (
               <ul className="flex flex-wrap gap-2">
                 {Object.entries(info.labels).map(([name, value]) => (
-                  <li className="flex items-center gap-1 rounded-full border border-border px-2 py-0.5" key={name}>
-                    <Tag aria-hidden className="text-muted-foreground" size={12} />
-                    <Typography variant="code">{name}={value}</Typography>
+                  <li key={name}>
+                    <Typography className="rounded-full bg-primary/30 px-2 py-1" variant="code">{name}={value}</Typography>
                   </li>
                 ))}
               </ul>
