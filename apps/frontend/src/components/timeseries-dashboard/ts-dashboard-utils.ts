@@ -1,4 +1,5 @@
 import { formatBytes } from "@common/src/bytes-conversion"
+import { timeAgo } from "@common/src/time-utils"
 import {
   isUnknownCommandError,
   type StringPoolBucketBy,
@@ -36,8 +37,10 @@ export const formatMicros = (usec: number | null | undefined) => {
   return `${usec.toFixed(usec < 10 ? 1 : 0)} µs`
 }
 
-// Memory the module holds outside any key: the label index plus the string pool.
-export const moduleHeapBytes = (totals: TsModuleStats) => totals.index.totalBytes + totals.internedStringsBytes
+// Memory the module holds outside any key: the label index, the string pool, and the PromQL query
+// cache (zero on a build without PromQL).
+export const moduleHeapBytes = (totals: TsModuleStats) =>
+  totals.index.totalBytes + totals.internedStringsBytes + totals.promql.cache.bytes
 
 export interface MemoryRow {
   id: string
@@ -87,6 +90,14 @@ export function buildMemoryRows(totals: TsModuleStats): MemoryRow[] {
         "its share, so do not add this to summed key memory.",
       bytes: totals.internedStringsBytes,
     },
+    ...(totals.promql.available
+      ? [{
+        id: "queryCache",
+        label: "PromQL query cache",
+        description: "Parsed TS.QUERY and TS.QUERYRANGE expressions kept for reuse. An estimate of what the entries hold.",
+        bytes: totals.promql.cache.bytes,
+      }]
+      : []),
   ]
   return rows.map((row) => ({ ...row, share: heap > 0 ? (row.bytes / heap) * 100 : 0 }))
 }
@@ -176,24 +187,28 @@ export function describeDebugError(message: string, subcommand: string): string 
   return message
 }
 
-// --- TS._DEBUG STATS ---
+// --- TS._DEBUG METRICS ---
 
-type MetricUnit = "seconds" | "bytes" | "count"
+type MetricUnit = "timestamp" | "seconds" | "bytes" | "count"
 
 // OpenMetrics names carry their unit: "fanout_duration_seconds", "fanout_request_sent_bytes_total".
+// A Unix time in seconds is a gauge named for it: "task_retention_trim_last_completed_timestamp_seconds".
 export const metricUnit = (name: string): MetricUnit => {
   const base = name.replace(/_total$/, "")
+  if (base.endsWith("_timestamp_seconds")) return "timestamp"
   return base.endsWith("_seconds") ? "seconds" : base.endsWith("_bytes") ? "bytes" : "count"
 }
 
-// The cluster map ("clustermap_*"), the cluster RPC metrics ("fanout_*"), and their worker lane
-// ("exec_fanout_*"). A standalone server has no cluster map and never fans out, so there is nothing
-// to read in them.
-export const isClusterOnlyMetric = (name: string) => /^clustermap_|(^|_)fanout_/.test(name)
+// The cluster map ("clustermap_*"), the cluster RPC metrics ("fanout_*"), their worker lane
+// ("exec_fanout_*"), and atomic slot migration ("asm_*"). A standalone server has no cluster map,
+// never fans out, and owns every slot, so there is nothing to read in them.
+export const isClusterOnlyMetric = (name: string) => /^clustermap_|^asm_|(^|_)fanout_/.test(name)
 
 export function formatMetricValue(name: string, value: number): string {
   switch (metricUnit(name)) {
-  // Negative only as a sentinel, such as a cluster map that was never built.
+    // Zero before the event has ever happened.
+    case "timestamp": return value > 0 ? `${timeAgo(value * 1000)} ago` : "never"
+    // Negative only as a sentinel, such as a cluster map that was never built.
     case "seconds": return value < 0 ? "—" : formatMicros(value * 1_000_000)
     case "bytes": return formatBytes(value)
     default: return formatCount(value)

@@ -21,11 +21,12 @@ import reducer, {
   stringPoolRequested
 } from "./timeSeriesDashboardSlice"
 
-const node = (nodeId: string, { adds = 0, ranges = 0, rejected = 0, series = 1 } = {}) => ({
+const node = (nodeId: string, { adds = 0, ranges = 0, rejected = 0, cancelled = 0, series = 1 } = {}) => ({
   nodeId,
   ...parseTsModuleStats({
     ts_index_series: String(series),
-    ts_queries_rejected: String(rejected),
+    ts_promql_queries_rejected_total: String(rejected),
+    ts_promql_queries_cancelled_total: String(cancelled),
     "cmdstat_ts.add": `calls=${adds},usec=${adds * 10},failed_calls=0`,
     "cmdstat_ts.range": `calls=${ranges},usec=${ranges * 50},failed_calls=0`,
   }),
@@ -43,10 +44,12 @@ const withTotals = (s: TsDashboardSnapshot) => ({ snapshot: s, totals: aggregate
 describe("computeTsDashboardRates", () => {
   it("derives per-second rates and latency from counter deltas", () => {
     const rates = computeTsDashboardRates(
-      withTotals(snapshot(0, [node("n1", { adds: 100, ranges: 10, rejected: 1 })])),
-      withTotals(snapshot(10_000, [node("n1", { adds: 300, ranges: 20, rejected: 3 })])),
+      withTotals(snapshot(0, [node("n1", { adds: 100, ranges: 10, rejected: 1, cancelled: 0 })])),
+      withTotals(snapshot(10_000, [node("n1", { adds: 300, ranges: 20, rejected: 3, cancelled: 5 })])),
     )
-    expect(rates).toMatchObject({ ingestCallsPerSec: 20, readCallsPerSec: 1, writeCallsPerSec: 0, promqlRejectedPerSec: 0.2 })
+    expect(rates).toMatchObject({
+      ingestCallsPerSec: 20, readCallsPerSec: 1, writeCallsPerSec: 0, promqlRejectedPerSec: 0.2, promqlCancelledPerSec: 0.5,
+    })
     expect(rates?.commands[0]).toEqual({
       command: "ts.add", kind: "ingest", callsPerSec: 20, usecPerCall: 10, failedPerSec: 0,
     })
@@ -91,7 +94,7 @@ describe("computeTsMetricRates", () => {
     expect(rates).not.toHaveProperty("exec_fanout_queued")
   })
 
-  it("leaves out metrics that went backwards after STATS RESET", () => {
+  it("leaves out metrics that went backwards after METRICS RESET", () => {
     const rates = computeTsMetricRates(snapshot(0, undefined, metrics(10, 4)), snapshot(1000, undefined, metrics(2, 1)))
     expect(rates).toEqual({})
   })

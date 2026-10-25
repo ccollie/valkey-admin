@@ -11,8 +11,9 @@ const metric = (section: string, name: string): TsMetric =>
   ({ name, section, description: "", kind: "gauge", value: 1 })
 
 const metrics: TsMetric[] = [
+  metric("asm", "asm_drain_running"),
   metric("clustermap", "clustermap_age_seconds"),
-  metric("cron", "cron_ticks"),
+  metric("task", "task_retention_trim_running"),
   metric("exec", "exec_analysis_running"),
   metric("exec", "exec_fanout_queued"),
   metric("fanout", "fanout_operations_total"),
@@ -28,29 +29,30 @@ function renderMetrics(cluster: boolean) {
 }
 
 describe("TsMetrics", () => {
-  it("leaves out the cluster map and fan-out metrics and their tabs on a standalone server", () => {
+  it("leaves out the cluster map, fan-out and slot migration metrics and their tabs on a standalone server", () => {
     renderMetrics(false)
 
-    for (const name of ["clustermap_age_seconds", "exec_fanout_queued", "fanout_operations_total"]) {
+    for (const name of ["asm_drain_running", "clustermap_age_seconds", "exec_fanout_queued", "fanout_operations_total"]) {
       expect(screen.queryByText(name)).not.toBeInTheDocument()
     }
-    for (const tab of ["clustermap", "fanout"]) {
+    for (const tab of ["asm", "clustermap", "fanout"]) {
       expect(screen.queryByRole("button", { name: tab })).not.toBeInTheDocument()
     }
-    for (const name of ["cron_ticks", "exec_analysis_running"]) {
+    for (const name of ["task_retention_trim_running", "exec_analysis_running"]) {
       expect(screen.getByText(name)).toBeInTheDocument()
     }
     expect(screen.getByRole("button", { name: "exec" })).toBeInTheDocument()
   })
 
-  it("lists the cluster map and fan-out metrics in a cluster", () => {
+  it("lists the cluster map, fan-out and slot migration metrics in a cluster", () => {
     renderMetrics(true)
 
-    for (const name of ["clustermap_age_seconds", "exec_fanout_queued", "fanout_operations_total"]) {
+    for (const name of ["asm_drain_running", "clustermap_age_seconds", "exec_fanout_queued", "fanout_operations_total"]) {
       expect(screen.getByText(name)).toBeInTheDocument()
     }
-    for (const tab of ["clustermap", "fanout"]) {
+    for (const tab of ["asm", "clustermap", "fanout"]) {
       expect(screen.getByRole("button", { name: tab })).toBeInTheDocument()
     }
   })
+
 })

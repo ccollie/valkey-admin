@@ -14,8 +14,8 @@ import {
   TS_DASHBOARD_INFO_ARGS,
   TS_DEBUG_INFLIGHT_ARGS,
   TS_DEBUG_LIST_CONFIGS_ARGS,
-  buildDebugStatsArgs,
-  buildDebugStatsResetArgs,
+  buildDebugMetricsArgs,
+  buildDebugMetricsResetArgs,
   buildStringPoolStatsArgs,
   clampStringPoolTopK,
   hasTsModuleInfo,
@@ -90,7 +90,7 @@ async function readDebug(client: Client, config: Record<string, string>): Promis
     }
   }
   const [metrics, inflight, configParams] = await Promise.all([
-    attempt(async () => parseTsMetrics(await onAnyNode(client, buildDebugStatsArgs(cluster)))),
+    attempt(async () => parseTsMetrics(await onAnyNode(client, buildDebugMetricsArgs(cluster)))),
     // Any node can coordinate a fan-out, replicas included.
     cluster
       ? attempt(async () => toReplyEntries(await client.customCommand(TS_DEBUG_INFLIGHT_ARGS, { route: "allNodes" }))
@@ -200,7 +200,7 @@ export async function getTimeSeriesStringPool(
 // Shared by everyone reading the counters, so the dashboard asks before sending it.
 export async function resetTimeSeriesMetrics(client: Client, ws: WebSocket, { connectionId }: StatsPayload) {
   try {
-    await onAnyNode(client, buildDebugStatsResetArgs(client instanceof GlideClusterClient))
+    await onAnyNode(client, buildDebugMetricsResetArgs(client instanceof GlideClusterClient))
     safeSend(ws, JSON.stringify({ type: VALKEY.TIMESERIES_DASHBOARD.metricsResetFulfilled, payload: { connectionId } }))
   } catch (err) {
     const error = errorMessage(err)

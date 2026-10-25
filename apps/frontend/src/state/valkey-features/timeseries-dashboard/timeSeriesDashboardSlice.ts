@@ -34,6 +34,7 @@ export interface TsDashboardRates {
   writeCallsPerSec: number
   readCallsPerSec: number
   promqlRejectedPerSec: number
+  promqlCancelledPerSec: number
   commands: TsCommandRate[]
 }
 
@@ -50,7 +51,7 @@ export interface TsDashboardPoint {
   series: number
   indexBytes: number
   internedBytes: number
-  // Index plus string pool: what the module holds outside any key.
+  // Index, string pool, and PromQL query cache: what the module holds outside any key.
   heapBytes: number
   promqlRunning: number
   promqlQueued: number
@@ -79,8 +80,8 @@ interface TsDashboardEntry {
   // Summed over primaries.
   totals: TsModuleStats | null
   rates: TsDashboardRates | null
-  // TS._DEBUG STATS counters and histograms, keyed by metric name. A metric is missing where it
-  // could not be compared, such as right after STATS RESET.
+  // TS._DEBUG METRICS counters and histograms, keyed by metric name. A metric is missing where it
+  // could not be compared, such as right after METRICS RESET.
   metricRates: Record<string, TsMetricRate> | null
   history: TsDashboardPoint[]
   error: TsDashboardError | null
@@ -144,7 +145,8 @@ export function computeTsDashboardRates(
     })
   }
   const rejected = next.totals.promql.rejected - prev.totals.promql.rejected
-  if (rejected < 0) return null
+  const cancelled = next.totals.promql.cancelled - prev.totals.promql.cancelled
+  if (rejected < 0 || cancelled < 0) return null
 
   const rateOf = (kind: TsCommandKind) =>
     commands.filter((c) => c.kind === kind).reduce((total, c) => total + c.callsPerSec, 0)
@@ -153,6 +155,7 @@ export function computeTsDashboardRates(
     writeCallsPerSec: rateOf("write"),
     readCallsPerSec: rateOf("read"),
     promqlRejectedPerSec: rejected / seconds,
+    promqlCancelledPerSec: cancelled / seconds,
     commands: commands.sort((a, b) => b.callsPerSec - a.callsPerSec || a.command.localeCompare(b.command)),
   }
 }
@@ -167,8 +170,8 @@ function intervalHistogram(prev: TsHistogram, next: TsHistogram): TsHistogram | 
   return { count, sum: next.sum - prev.sum, buckets }
 }
 
-// Per-second rates for TS._DEBUG STATS between two snapshots, under the same conditions as
-// computeTsDashboardRates. Counters are compared one by one: STATS RESET rebases them without
+// Per-second rates for TS._DEBUG METRICS between two snapshots, under the same conditions as
+// computeTsDashboardRates. Counters are compared one by one: METRICS RESET rebases them without
 // touching commandstats, so only the metrics lose their rate for that interval.
 export function computeTsMetricRates(
   prev: TsDashboardSnapshot,
@@ -197,7 +200,7 @@ const toPoint = (takenAt: number, totals: TsModuleStats, rates: TsDashboardRates
   series: totals.index.series,
   indexBytes: totals.index.totalBytes,
   internedBytes: totals.internedStringsBytes,
-  heapBytes: totals.index.totalBytes + totals.internedStringsBytes,
+  heapBytes: totals.index.totalBytes + totals.internedStringsBytes + totals.promql.cache.bytes,
   promqlRunning: totals.promql.running,
   promqlQueued: totals.promql.queued,
   ingestCallsPerSec: rates?.ingestCallsPerSec ?? null,

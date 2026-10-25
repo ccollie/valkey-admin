@@ -93,7 +93,7 @@ describe("runPromqlQuery", () => {
     const { mockWs, messages } = createMockWs()
     const client = createMockClient({
       "TS.QUERY": new Error("ERR unknown command 'TS.QUERY', with args beginning with: 'up'"),
-      INFO: "# ts_memory\r\nts_index_series:3\r\n",
+      INFO: "# ts_string_interning\r\nts_string_interning_strings:3\r\n",
     })
 
     await runPromqlQuery(client as any, mockWs as any, {
@@ -102,7 +102,7 @@ describe("runPromqlQuery", () => {
       query: { kind: "instant", expr: "up", time: null },
     })
 
-    assert.deepStrictEqual(client.customCommand.mock.calls[1].arguments[0], ["INFO", "ts_memory"])
+    assert.deepStrictEqual(client.customCommand.mock.calls[1].arguments[0], ["INFO", "ts_string_interning"])
     const [msg] = parse(messages)
     assert.strictEqual(msg.payload.unsupported, true)
     assert.strictEqual(msg.payload.missingCommand, "TS.QUERY")
