@@ -138,6 +138,7 @@ export const TimeSeriesDashboard = () => {
         <div className="grid gap-4 xl:grid-cols-2">
           <TsMemoryBreakdown totals={totals} />
           <TsPromqlPool
+            cancelledPerSec={rates?.promqlCancelledPerSec ?? null}
             config={snapshot.config}
             nodeCount={nodeCount}
             pool={totals.promql}

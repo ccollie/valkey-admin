@@ -6,7 +6,7 @@ import {
   type GlideClient,
   type GlideClusterClient
 } from "@valkey/valkey-glide"
-import { VALKEY, TS_DASHBOARD_INFO_ARGS, hasTsModuleInfo } from "valkey-common"
+import { VALKEY, TS_MODULE_PROBE_ARGS, hasTsModuleInfo } from "valkey-common"
 import { parseInfo } from "../utils"
 import { runIndexCommand, safeSend } from "./utils"
 
@@ -20,10 +20,10 @@ export const unknownCommand = (error: string): string | null => {
   return /unknown command '([^']+)'/i.exec(error)?.[1].toUpperCase() ?? ""
 }
 
-// INFO ts_memory is filled in by any build of the module.
+// INFO ts_string_interning is filled in by any build of the module.
 async function hasTimeseriesModule(client: GlideClient | GlideClusterClient): Promise<boolean> {
   try {
-    const reply = await runIndexCommand(client, TS_DASHBOARD_INFO_ARGS.slice(0, 2))
+    const reply = await runIndexCommand(client, TS_MODULE_PROBE_ARGS)
     return hasTsModuleInfo(parseInfo(String(reply ?? "")))
   } catch {
     return false

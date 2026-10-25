@@ -7,7 +7,15 @@ const totals: TsModuleStats = {
   index: { totalBytes: 1024, termsBytes: 1, postingsBytes: 1, idToKeyBytes: 1, bookkeepingBytes: 1, terms: 20, series: 10, databases: 1 },
   internedStrings: 6722,
   internedStringsBytes: 2048,
-  promql: { available: true, running: 0, queued: 0, rejected: 0 },
+  promql: {
+    available: true,
+    running: 0,
+    queued: 0,
+    rejected: 0,
+    cancelled: 0,
+    samplesInFlight: 0,
+    cache: { entries: 0, bytes: 0, hits: 0, misses: 0, evictions: 0 },
+  },
   commands: [],
 }
 

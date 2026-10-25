@@ -3,8 +3,8 @@ import assert from "node:assert"
 import {
   TS_DASHBOARD,
   aggregateTsModuleStats,
-  buildDebugStatsArgs,
-  buildDebugStatsResetArgs,
+  buildDebugMetricsArgs,
+  buildDebugMetricsResetArgs,
   buildStringPoolStatsArgs,
   hasTsModuleInfo,
   parseStringPoolStats,
@@ -17,7 +17,8 @@ import {
 } from "../timeseries-dashboard"
 
 const infoFields = (overrides: Record<string, string> = {}): Record<string, string> => ({
-  ts_index_total_bytes: "1000",
+  ts_index_bytes: "1000",
+  ts_index_bytes_human: "1000B",
   ts_index_terms_bytes: "400",
   ts_index_postings_bytes: "300",
   ts_index_id_to_key_bytes: "200",
@@ -25,11 +26,20 @@ const infoFields = (overrides: Record<string, string> = {}): Record<string, stri
   ts_index_terms: "12",
   ts_index_series: "5",
   ts_index_databases: "1",
-  ts_interned_strings: "30",
-  ts_interned_strings_bytes: "2048",
-  ts_queries_running: "1",
-  ts_queries_queued: "2",
-  ts_queries_rejected: "3",
+  ts_string_interning_bytes: "2048",
+  ts_string_interning_bytes_human: "2.00K",
+  ts_string_interning_strings: "30",
+  ts_promql_queries_running: "1",
+  ts_promql_queries_queued: "2",
+  ts_promql_queries_rejected_total: "3",
+  ts_promql_queries_cancelled_total: "4",
+  ts_promql_samples_in_flight: "500",
+  ts_promql_query_cache_entries: "6",
+  ts_promql_query_cache_bytes: "4096",
+  ts_promql_query_cache_bytes_human: "4.00K",
+  ts_promql_query_cache_hits_total: "70",
+  ts_promql_query_cache_misses_total: "30",
+  ts_promql_query_cache_evictions_total: "2",
   "cmdstat_ts.madd": "calls=4,usec=40,usec_per_call=10.00,rejected_calls=0,failed_calls=1",
   "cmdstat_ts.add": "calls=10,usec=100,usec_per_call=10.00,rejected_calls=2,failed_calls=0",
   "cmdstat_ts._debug": "calls=1,usec=5,usec_per_call=5.00,rejected_calls=0,failed_calls=1",
@@ -39,7 +49,7 @@ const infoFields = (overrides: Record<string, string> = {}): Record<string, stri
 })
 
 describe("parseTsModuleStats", () => {
-  it("reads the ts_memory and ts_promql fields", () => {
+  it("reads the ts_index, ts_string_interning and ts_promql fields", () => {
     const stats = parseTsModuleStats(infoFields())
     assert.deepStrictEqual(stats.index, {
       totalBytes: 1000,
@@ -53,11 +63,19 @@ describe("parseTsModuleStats", () => {
     })
     assert.strictEqual(stats.internedStrings, 30)
     assert.strictEqual(stats.internedStringsBytes, 2048)
-    assert.deepStrictEqual(stats.promql, { available: true, running: 1, queued: 2, rejected: 3 })
+    assert.deepStrictEqual(stats.promql, {
+      available: true,
+      running: 1,
+      queued: 2,
+      rejected: 3,
+      cancelled: 4,
+      samplesInFlight: 500,
+      cache: { entries: 6, bytes: 4096, hits: 70, misses: 30, evictions: 2 },
+    })
   })
 
   it("marks the PromQL pool unavailable for a build without ts_promql", () => {
-    const fields = Object.fromEntries(Object.entries(infoFields()).filter(([key]) => !key.startsWith("ts_queries_")))
+    const fields = Object.fromEntries(Object.entries(infoFields()).filter(([key]) => !key.startsWith("ts_promql_")))
     assert.strictEqual(parseTsModuleStats(fields).promql.available, false)
   })
 
@@ -106,7 +124,15 @@ describe("aggregateTsModuleStats", () => {
     assert.strictEqual(total.index.series, 12)
     assert.strictEqual(total.index.databases, 3)
     assert.strictEqual(total.internedStringsBytes, 4096)
-    assert.deepStrictEqual(total.promql, { available: true, running: 2, queued: 4, rejected: 6 })
+    assert.deepStrictEqual(total.promql, {
+      available: true,
+      running: 2,
+      queued: 4,
+      rejected: 6,
+      cancelled: 8,
+      samplesInFlight: 1000,
+      cache: { entries: 12, bytes: 8192, hits: 140, misses: 60, evictions: 4 },
+    })
     assert.deepStrictEqual(
       total.commands.map(({ command, calls, usec }) => [command, calls, usec]),
       [["ts.add", 11, 105], ["ts.madd", 4, 40], ["ts.range", 2, 8]],
@@ -138,8 +164,8 @@ describe("buildStringPoolStatsArgs", () => {
 
   it("adds CLUSTER only for a cluster", () => {
     assert.deepStrictEqual(buildStringPoolStatsArgs(5, true), ["TS._DEBUG", "STRINGPOOLSTATS", "5", "CLUSTER"])
-    assert.deepStrictEqual(buildDebugStatsArgs(false), ["TS._DEBUG", "STATS", "VERBOSE"])
-    assert.deepStrictEqual(buildDebugStatsResetArgs(true), ["TS._DEBUG", "STATS", "RESET", "CLUSTER"])
+    assert.deepStrictEqual(buildDebugMetricsArgs(false), ["TS._DEBUG", "METRICS", "VERBOSE"])
+    assert.deepStrictEqual(buildDebugMetricsResetArgs(true), ["TS._DEBUG", "METRICS", "RESET", "CLUSTER"])
   })
 })
 
@@ -189,24 +215,32 @@ describe("parseStringPoolStats", () => {
 describe("parseTsMetrics", () => {
   // RESP2: each metric a flat field list, doubles as bulk strings.
   const resp2 = [
-    ["name", "cron_interval_seconds", "section", "cron", "kind", "gauge", "value", "0.1", "description", "Tick"],
+    ["name", "clustermap_age_seconds", "section", "clustermap", "kind", "gauge", "value", "0.1", "description", "Age"],
     [
-      "name", "cron_tick_duration_seconds", "section", "cron", "kind", "histogram",
+      "name", "fanout_duration_seconds", "section", "fanout", "kind", "histogram",
       "value", ["count", 3, "sum", "4.2e-4", "buckets", [["0.000002", 1], ["0.000001", 0]]],
-      "description", "Per tick",
+      "description", "Per operation",
     ],
-    ["name", "cron_ticks_total", "section", "cron", "kind", "counter", "value", 1843, "description", "Ticks"],
+    // A byte metric carries a display rendering after its value.
+    [
+      "name", "fanout_request_sent_bytes_total", "section", "fanout", "kind", "counter",
+      "value", 1843, "valueHuman", "1.80K", "description", "Bytes",
+    ],
   ]
 
   it("reads counters, gauges and histograms", () => {
     const [gauge, histogram, counter] = parseTsMetrics(resp2)
-    assert.deepStrictEqual(gauge, { name: "cron_interval_seconds", section: "cron", description: "Tick", kind: "gauge", value: 0.1 })
+    assert.deepStrictEqual(gauge, {
+      name: "clustermap_age_seconds", section: "clustermap", description: "Age", kind: "gauge", value: 0.1,
+    })
     assert.deepStrictEqual(histogram.value, {
       count: 3,
       sum: 4.2e-4,
       buckets: [{ le: 0.000001, count: 0 }, { le: 0.000002, count: 1 }],
     })
-    assert.deepStrictEqual(counter.value, 1843)
+    assert.deepStrictEqual(counter, {
+      name: "fanout_request_sent_bytes_total", section: "fanout", description: "Bytes", kind: "counter", value: 1843,
+    })
   })
 
   it("keeps a CLUSTER gauge's value per node", () => {
