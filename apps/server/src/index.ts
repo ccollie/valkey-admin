@@ -28,7 +28,7 @@ import {
 } from "./actions/keys"
 import { hotKeysRequested } from "./actions/hotkeys"
 import { bigKeysRequested } from "./actions/bigkeys"
-import { cardinalityRequested } from "./actions/cardinality"
+import { cardinalityRequested, labelStatsRequested } from "./actions/cardinality"
 import { promqlNamesRequested, promqlQueryRequested } from "./actions/promql"
 import { mrangeQueryRequested } from "./actions/mrange"
 import {
@@ -333,6 +333,7 @@ wss.on("connection", (ws: AliveWebSocket) => {
     [VALKEY.HOTKEYS.hotKeysRequested]: hotKeysRequested,
     [VALKEY.BIGKEYS.bigKeysRequested]: bigKeysRequested,
     [VALKEY.CARDINALITY.cardinalityRequested]: cardinalityRequested,
+    [VALKEY.CARDINALITY.labelStatsRequested]: labelStatsRequested,
     [VALKEY.PROMQL.queryRequested]: promqlQueryRequested,
     [VALKEY.PROMQL.namesRequested]: promqlNamesRequested,
     [VALKEY.MRANGE.queryRequested]: mrangeQueryRequested,
