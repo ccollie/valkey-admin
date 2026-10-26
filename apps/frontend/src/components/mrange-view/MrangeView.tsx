@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useSelector } from "react-redux"
 import { Link, useParams } from "react-router"
 import { ChartSpline, ChartNoAxesCombined, Play, Plus, ZoomOut } from "lucide-react"
+import { CARDINALITY } from "@common/src/timeseries-cardinality"
 import { AppHeader } from "../ui/app-header"
 import RouteContainer from "../ui/route-container"
 import { Button } from "../ui/button"
@@ -18,6 +19,7 @@ import { useMrangeRun } from "./use-mrange-run"
 import type { MrangeRange } from "@common/src/timeseries-mrange"
 import type { TimeWindow } from "../timeseries-chart/zoom"
 import type { PromqlNameLookup } from "@common/src/timeseries-promql"
+import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
 import { useAppDispatch } from "@/hooks/hooks"
 import {
   legendChanged,
@@ -30,6 +32,7 @@ import {
   selectMrangeEntry
 } from "@/state/valkey-features/mrange/mrangeSlice"
 import { requestPromqlNames } from "@/state/valkey-features/promql/promqlRequests"
+import { requestLabelStats } from "@/state/valkey-features/cardinality/cardinalityRequests"
 
 export const MrangeView = () => {
   const dispatch = useAppDispatch()
@@ -45,6 +48,12 @@ export const MrangeView = () => {
   // Completion for the filter editors, answered by TS.METRICNAMES / TS.LABELNAMES / TS.LABELVALUES.
   const lookupNames = useCallback(
     (lookup: PromqlNameLookup) => requestPromqlNames(dispatch, connectionId, lookup),
+    [dispatch, connectionId],
+  )
+
+  // Counts for the metrics explorer, answered by TS.LABELSTATS.
+  const labelStats = useCallback<LabelStatsFetcher>(
+    ({ filter, label }) => requestLabelStats(dispatch, connectionId, { match: filter, focusLabel: label ?? "", topN: CARDINALITY.MAX_TOP_N }),
     [dispatch, connectionId],
   )
 
@@ -167,6 +176,7 @@ export const MrangeView = () => {
               cluster={clusterId !== undefined}
               colors={colors}
               key={query.id}
+              labelStats={labelStats}
               lookupNames={lookupNames}
               onChange={(changes) => dispatch(queryChanged({ connectionId, queryId: query.id, changes }))}
               onDuplicate={() => dispatch(queryDuplicated({ connectionId, queryId: query.id }))}
