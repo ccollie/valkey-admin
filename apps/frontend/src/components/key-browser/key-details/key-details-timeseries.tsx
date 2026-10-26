@@ -13,6 +13,7 @@ import {
 } from "@common/src/timeseries"
 import { Typography } from "../../ui/typography"
 import { Alert, AlertDescription } from "../../ui/alert"
+import { TsSection } from "../../timeseries-dashboard/ts-section"
 import { TimeSeriesInfoPanel } from "./timeseries/timeseries-info"
 import { TimeSeriesChart } from "./timeseries/timeseries-chart"
 import { TimeSeriesRangeControls } from "./timeseries/timeseries-range-controls"
@@ -71,18 +72,17 @@ export default function KeyDetailsTimeSeries(
   const handleDelete = (timestamp: number) => update({ tsDeleteRanges: [{ from: timestamp, to: timestamp }] })
   const handleAlter = (alter: TimeSeriesAlter) => update({ tsAlter: alter })
 
+  // Keeps a section revealed on expand clear of the key header, which stays pinned above it.
+  const sectionClass = "scroll-mt-20"
   const bucket = range?.query.aggregation?.bucketDuration
   const showingRecentOnly = !range && elements.info.totalSamples > elements.samples.length
 
   return (
-    <div className="flex flex-col w-full p-4 gap-6">
-      <TimeSeriesInfoPanel info={elements.info} onSave={handleAlter} readOnly={readOnly} />
+    <div className="flex flex-col w-full py-4 gap-4">
+      <TimeSeriesInfoPanel className={sectionClass} info={elements.info} onSave={handleAlter} readOnly={readOnly} />
 
-      <section aria-labelledby="ts-chart-heading" className="flex flex-col gap-3">
-        <header className="bg-muted/60 py-2 px-4">
-          <Typography as="h3" id="ts-chart-heading" variant="label">Chart</Typography>
-        </header>
-        <div className="flex flex-col gap-3 px-4">
+      <TsSection className={sectionClass} title="Chart">
+        <div className="flex flex-col gap-3 p-4">
           <TimeSeriesRangeControls loading={range?.loading ?? false} onChange={handleViewChange} view={view} />
 
           {range?.error && (
@@ -102,10 +102,11 @@ export default function KeyDetailsTimeSeries(
               `Limited to the first ${TIMESERIES.RANGE_SAMPLE_LIMIT.toLocaleString()} points; narrow the window or aggregate.`}
           </Typography>
         </div>
-      </section>
+      </TsSection>
 
       <TimeSeriesSamplesTable
         aggregated={aggregated}
+        className={sectionClass}
         onAdd={handleAdd}
         onDelete={handleDelete}
         readOnly={readOnly}
