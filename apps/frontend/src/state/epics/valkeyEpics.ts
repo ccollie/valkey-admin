@@ -37,7 +37,7 @@ import { action$, select, selectMany } from "../middleware/rxjsMiddleware/rxjsMi
 import { connectFulfilled as wsConnectFulfilled } from "../wsconnection/wsConnectionSlice"
 import { hotKeysRequested } from "../valkey-features/hotkeys/hotKeysSlice.ts"
 import { bigKeysRequested } from "../valkey-features/bigkeys/bigKeysSlice.ts"
-import { cardinalityRequested } from "../valkey-features/cardinality/cardinalitySlice.ts"
+import { cardinalityRequested, labelStatsRequested } from "../valkey-features/cardinality/cardinalitySlice.ts"
 import {
   favoriteToggled as promqlFavoriteToggled,
   namesRequested as promqlNamesRequested,
@@ -599,22 +599,33 @@ export const getBigKeysEpic = () =>
   )
 
 export const getCardinalityEpic = () =>
-  action$.pipe(
-    select(cardinalityRequested),
-    tap((action) => {
-      try {
-        const { connectionId, query } = action.payload
-        const socket = getSocket()
-        socket.next({
-          type: action.type,
-          payload: { connectionId, query },
-        })
-      } catch (error) {
-        console.error("[getCardinalityEpic] Error sending action:", error)
-      }
-    }),
-    ignoreElements(),
-  )
+  merge(
+    action$.pipe(
+      select(cardinalityRequested),
+      tap((action) => {
+        try {
+          const { connectionId, query } = action.payload
+          const socket = getSocket()
+          socket.next({
+            type: action.type,
+            payload: { connectionId, query },
+          })
+        } catch (error) {
+          console.error("[getCardinalityEpic] Error sending action:", error)
+        }
+      }),
+    ),
+    action$.pipe(
+      select(labelStatsRequested),
+      tap(({ type, payload: { connectionId, requestId, query } }) => {
+        try {
+          getSocket().next({ type, payload: { connectionId, requestId, query } })
+        } catch (error) {
+          console.error("[getCardinalityEpic] Error sending action:", error)
+        }
+      }),
+    ),
+  ).pipe(ignoreElements())
 
 // Only what the server needs is sent; the panel a query belongs to stays in the store.
 export const getPromqlEpic = () =>
