@@ -48,7 +48,7 @@ The book icon at the right of the Series selector opens the metrics explorer, wh
 1. Pick a metric from the list of metric names, ranked by series count. **Use metric** takes the bare name.
 2. Narrow it by labels: each label lists its values with their series counts. Click a value, or use **Filter…** for another operator, and the matching series count updates. **Use selector** takes the result, such as `http_requests_total{env="prod"}`.
 
-If the box already holds a selector, the explorer starts from its metric and matchers. Accepting replaces the box's text (**Cmd/Ctrl+Z** undoes it) without running the query; press **Run** to apply it. Cancel, Escape, or clicking outside leaves the box as it was.
+If the box already holds a selector, the explorer starts from its metric and matchers. Accepting replaces the box's text (**Cmd/Ctrl+Z** undoes it) without running the query; press **Run** to apply it. Closing the explorer (✕ or Escape) leaves the box as it was; Escape inside a **Filter…** editor only cancels that editor.
 
 The explorer's counts come from its own `TS.LABELSTATS` requests (at most 1,000 entries each), so it needs the same [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) module and leaves the page's tables untouched.
 

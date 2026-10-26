@@ -110,6 +110,12 @@ describe("MetricList", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument()
   })
 
+  it("says so when the server has no metrics", async () => {
+    listing([])
+    expect(await screen.findByText("No metrics found")).toBeInTheDocument()
+    expect(screen.queryByText("No metrics match")).not.toBeInTheDocument()
+  })
+
   it("calls onExplore on row click and onUse from the row action", async () => {
     const { onExplore, onUse, user } = listing(METRICS)
     const row = await screen.findByRole("row", { name: "cpu_usage" })
