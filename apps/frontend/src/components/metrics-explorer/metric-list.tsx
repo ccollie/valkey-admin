@@ -99,7 +99,11 @@ export function MetricList({ labelStats, onExplore, onUse }: MetricListProps) {
       </div>
     )
   } else if (matches.length === 0) {
-    results = <p className="py-6 text-center text-muted-foreground">No metrics match</p>
+    results = (
+      <p className="py-6 text-center text-muted-foreground">
+        {metrics.length === 0 ? "No metrics found" : "No metrics match"}
+      </p>
+    )
   } else {
     results = (
       <>

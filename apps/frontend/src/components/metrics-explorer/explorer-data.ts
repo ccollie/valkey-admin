@@ -76,7 +76,7 @@ export function filterMetrics(query: string, metrics: CardinalityStat[]): FuzzyM
 
 export interface LabelRow {
   name: string
-  // Sorted by series count, then name.
+  // By series count, then name, as parseLabelStats sorts them; kept in the order they are given.
   values: CardinalityStat[]
   // The value list may be incomplete, so its length is shown as "N+".
   truncated: boolean
@@ -107,9 +107,10 @@ export function buildLabelRows({ selector, main, ownValues, expanded, sort }: {
   // Stats for the full selector.
   main: CardinalityStats
   // Each label's own request, which leaves out that label's matchers so its other values stay
-  // listed; null when no positive matcher is left to send, and `main` is used instead.
+  // listed; null when no positive matcher is left to send or the request failed, and `main` is
+  // used instead. Lists keep parseLabelStats's order.
   ownValues: Record<string, CardinalityStat[] | null>
-  // Full lists fetched by "show more".
+  // Full lists fetched by "show more", in the same order.
   expanded: Record<string, CardinalityStat[]>
   sort: LabelSort
 }): LabelRow[] {
