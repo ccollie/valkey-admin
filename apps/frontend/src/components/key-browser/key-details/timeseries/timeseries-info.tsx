@@ -26,8 +26,12 @@ interface TimeSeriesInfoPanelProps {
 
 const formatRetention = (ms: number) => (ms === 0 ? "Unlimited" : formatTimeSeriesDuration(ms))
 
+// By name, as the labels are shown and edited.
+const sortedLabels = (labels: Record<string, string>) =>
+  Object.entries(labels).sort(([a], [b]) => a.localeCompare(b))
+
 const labelsToText = (labels: Record<string, string>) =>
-  Object.entries(labels).map(([name, value]) => `${name}=${value}`).join("\n")
+  sortedLabels(labels).map(([name, value]) => `${name}=${value}`).join("\n")
 
 // One `name=value` per line. Returns an error message instead of labels when a line is malformed.
 function parseLabelsText(text: string): { labels: Record<string, string> } | { error: string } {
@@ -43,8 +47,7 @@ function parseLabelsText(text: string): { labels: Record<string, string> } | { e
   return { labels }
 }
 
-const sameLabels = (a: Record<string, string>, b: Record<string, string>) =>
-  labelsToText(Object.fromEntries(Object.entries(a).sort())) === labelsToText(Object.fromEntries(Object.entries(b).sort()))
+const sameLabels = (a: Record<string, string>, b: Record<string, string>) => labelsToText(a) === labelsToText(b)
 
 // Series from Prometheus-style sources can carry a dozen labels, so the section folds away. Open by default.
 function CollapsibleLabels({ count, children }: { count?: number; children: ReactNode }) {
@@ -187,7 +190,7 @@ export function TimeSeriesInfoPanel({ info, readOnly, onSave, className }: TimeS
           <CollapsibleLabels count={Object.keys(info.labels).length}>
             {Object.keys(info.labels).length > 0 ? (
               <ul className="flex flex-wrap gap-2">
-                {Object.entries(info.labels).map(([name, value]) => (
+                {sortedLabels(info.labels).map(([name, value]) => (
                   <li key={name}>
                     <Typography className="rounded-full bg-primary/30 px-2 py-1" variant="code">{name}={value}</Typography>
                   </li>
