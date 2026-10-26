@@ -1,0 +1,56 @@
+// Ported from Prometheus web/ui/mantine-ui/src/pages/query/MetricsExplorer/MetricsExplorer.tsx (Apache-2.0).
+import { useState } from "react"
+import { ChartModal } from "../ui/chart-modal"
+import { LabelsExplorer } from "./labels-explorer"
+import { MetricList } from "./metric-list"
+import { formatSelector, readSelector } from "./explorer-selector"
+import type { LabelStatsFetcher } from "./explorer-data"
+
+interface MetricsExplorerDialogProps {
+  open: boolean
+  // The text of the selector being edited; the explorer opens on the labels of the one it spells.
+  initialText: string
+  // Callers keep it referentially stable: a new function refetches.
+  labelStats: LabelStatsFetcher
+  // Receives the selector as text. Closing the dialog is up to the caller.
+  onAccept: (text: string) => void
+  onClose: () => void
+}
+
+function OpenDialog({ initialText, labelStats, onAccept, onClose }: Omit<MetricsExplorerDialogProps, "open">) {
+  const [selector, setSelector] = useState(() => readSelector(initialText))
+
+  return (
+    <ChartModal
+      onClose={onClose}
+      open
+      subtitle={selector ? "Filter by label values, then use the selector." : "Pick a metric to explore or use."}
+      title={selector ? selector.metric ?? "Labels" : "Metrics explorer"}
+    >
+      {/* Keyed by step so each starts scrolled to the top. */}
+      <div className="max-h-[70vh] overflow-y-auto" key={selector ? "labels" : "metrics"}>
+        {selector ? (
+          <LabelsExplorer
+            labelStats={labelStats}
+            onBack={() => setSelector(null)}
+            onChange={setSelector}
+            onUse={(chosen) => onAccept(formatSelector(chosen))}
+            selector={selector}
+          />
+        ) : (
+          <MetricList
+            labelStats={labelStats}
+            onExplore={(metric) => setSelector({ metric, matchers: [] })}
+            onUse={(metric) => onAccept(formatSelector({ metric, matchers: [] }))}
+          />
+        )}
+      </div>
+    </ChartModal>
+  )
+}
+
+// A two-step explorer for building a series selector: pick a metric, then narrow it by labels.
+export function MetricsExplorerDialog({ open, ...props }: MetricsExplorerDialogProps) {
+  // Mounted only while open, so every opening starts from the text it is given.
+  return open ? <OpenDialog {...props} /> : null
+}
