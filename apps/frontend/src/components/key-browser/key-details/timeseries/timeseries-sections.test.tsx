@@ -42,6 +42,19 @@ describe("time series key sections", () => {
     expect(screen.getByText("env=prod")).toBeInTheDocument()
   })
 
+  it("lists the labels by name", () => {
+    render(
+      <TimeSeriesInfoPanel
+        info={{ ...info, labels: { region: "eu", __name__: "up", env: "prod", cluster: "a" } }}
+        onSave={vi.fn()}
+        readOnly={false}
+      />,
+    )
+
+    const labels = within(sectionOf("Info")).getAllByRole("listitem").map((item) => item.textContent)
+    expect(labels).toEqual(["__name__=up", "cluster=a", "env=prod", "region=eu"])
+  })
+
   it("collapses the samples, keeping the title", () => {
     render(
       <TimeSeriesSamplesTable
