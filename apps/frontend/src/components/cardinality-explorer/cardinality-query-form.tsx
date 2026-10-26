@@ -9,6 +9,7 @@ import { Button } from "../ui/button"
 import { TooltipIcon } from "../ui/tooltip-icon"
 import { SeriesFilterInput } from "../series-filter/series-filter-input"
 import type { PromqlNameLookup } from "@common/src/timeseries-promql"
+import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
 
 interface CardinalityQueryFormProps {
   // The last submitted query; the form keeps its own draft until Run.
@@ -18,9 +19,11 @@ interface CardinalityQueryFormProps {
   onRun: (query: CardinalityQuery) => void
   // Completion lookups for the series selector.
   lookupNames: (lookup: PromqlNameLookup) => Promise<string[]>
+  // Label statistics for the metrics explorer.
+  labelStats: LabelStatsFetcher
 }
 
-export function CardinalityQueryForm({ query, pending, onRun, lookupNames }: CardinalityQueryFormProps) {
+export function CardinalityQueryForm({ query, pending, onRun, lookupNames, labelStats }: CardinalityQueryFormProps) {
   const formRef = useRef<HTMLFormElement>(null)
   const [match, setMatch] = useState(query.match)
   const [focusLabel, setFocusLabel] = useState(query.focusLabel)
@@ -38,6 +41,7 @@ export function CardinalityQueryForm({ query, pending, onRun, lookupNames }: Car
         <Label>Series selector</Label>
         <SeriesFilterInput
           aria-label="Series selector"
+          labelStats={labelStats}
           lookupNames={lookupNames}
           onChange={setMatch}
           onSubmit={() => formRef.current?.requestSubmit()}

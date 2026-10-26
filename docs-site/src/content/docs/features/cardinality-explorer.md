@@ -41,6 +41,17 @@ Below the totals, tables rank the entries with the most series. Each table can b
 
 Press **Run** (or Enter) to apply the fields, and **Reset** to return to the unfiltered view. While the completion list is open, Enter picks the highlighted entry instead.
 
+### Metrics explorer
+
+The book icon at the right of the Series selector opens the metrics explorer, which builds a selector from what the server holds:
+
+1. Pick a metric from the list of metric names, ranked by series count. **Use metric** takes the bare name.
+2. Narrow it by labels: each label lists its values with their series counts. Click a value, or use **Filter…** for another operator, and the matching series count updates. **Use selector** takes the result, such as `http_requests_total{env="prod"}`.
+
+If the box already holds a selector, the explorer starts from its metric and matchers. Accepting replaces the box's text (**Cmd/Ctrl+Z** undoes it) without running the query; press **Run** to apply it. Cancel, Escape, or clicking outside leaves the box as it was.
+
+The explorer's counts come from its own `TS.LABELSTATS` requests (at most 1,000 entries each), so it needs the same [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) module and leaves the page's tables untouched.
+
 ## Drilling Down
 
 Select any row (or bar) to narrow the view to it. The selector is extended rather than replaced, so each step refines the previous one:
