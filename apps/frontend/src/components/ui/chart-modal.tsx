@@ -7,10 +7,12 @@ import { Typography } from "./typography"
 interface ChartModalProps {
   open: boolean
   onClose: () => void
-  title: string
+  title: ReactNode
   subtitle?: string
   children: ReactNode
   action?: ReactNode
+  // Called before Escape closes the dialog; preventDefault() keeps it open.
+  onEscapeKeyDown?: (event: KeyboardEvent) => void
 }
 
 export function ChartModal({
@@ -20,12 +22,13 @@ export function ChartModal({
   subtitle,
   children,
   action,
+  onEscapeKeyDown,
 }: ChartModalProps) {
   return (
     <Dialog.Root onOpenChange={onClose} open={open}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-30 bg-black/50" />
-        <Dialog.Content asChild>
+        <Dialog.Content asChild onEscapeKeyDown={onEscapeKeyDown}>
           <div className="fixed inset-0 z-40 flex items-center justify-center p-4">
             <div className="w-full max-w-4xl p-6 bg-white dark:bg-tw-dark-primary rounded-md">
               <div className="flex justify-between items-start mb-4">
@@ -44,7 +47,7 @@ export function ChartModal({
                 <div className="flex items-center gap-2">
                   {action && <div>{action}</div>}
                   <Dialog.Close asChild>
-                    <Button className="hover:text-primary p-0" variant="ghost">
+                    <Button aria-label="Close" className="hover:text-primary p-0" variant="ghost">
                       <X size={20} />
                     </Button>
                   </Dialog.Close>
