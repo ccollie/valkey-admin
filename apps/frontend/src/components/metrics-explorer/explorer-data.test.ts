@@ -21,13 +21,24 @@ const manyStats = (prefix: string, length: number) =>
   Array.from({ length }, (_, i) => stat(`${prefix}${i}`, length - i))
 
 describe("fuzzyMatch", () => {
-  it("scores the first index plus the gaps between matched characters", () => {
-    expect(fuzzyMatch("cu", "xcpu")).toEqual({ indices: [1, 3], score: 2 })
-    expect(fuzzyMatch("cpu", "cpu_usage")).toEqual({ indices: [0, 1, 2], score: 0 })
+  it("scores the sum of squared run lengths", () => {
+    expect(fuzzyMatch("cpu", "cpu_usage")).toEqual({ indices: [0, 1, 2], score: 9 })
+    expect(fuzzyMatch("cu", "cpu")?.score).toBeCloseTo(2 - 1 / 3)
   })
 
-  it("matches greedily from the earliest character", () => {
-    expect(fuzzyMatch("ab", "aabb")?.indices).toEqual([0, 2])
+  it("prefers the start that gives the longest runs", () => {
+    expect(fuzzyMatch("ab", "aabb")?.indices).toEqual([1, 2])
+    expect(fuzzyMatch("cpu", "container_cpu_usage")).toEqual({ indices: [10, 11, 12], score: 9 })
+    expect(fuzzyMatch("cpu", "process_cpu_seconds_total")?.indices).toEqual([8, 9, 10])
+  })
+
+  it("breaks ties between equal runs by the characters skipped", () => {
+    expect(fuzzyMatch("mu", "memory_used")?.indices).toEqual([2, 7])
+  })
+
+  it("keeps indices on the original text when lowercasing changes a character's length", () => {
+    // "İ" lowercases to two code units.
+    expect(fuzzyMatch("x", "İx")?.indices).toEqual([1])
   })
 
   it("ignores case and spaces in the query", () => expect(fuzzyMatch("C U", "cpu")).not.toBeNull())
@@ -36,10 +47,21 @@ describe("fuzzyMatch", () => {
 })
 
 describe("filterMetrics", () => {
-  it("matches subsequences and ranks tighter matches first", () => {
-    const out = filterMetrics("cpu", [stat("c_p_u", 9), stat("cpu_usage", 1), stat("memory", 5)])
-    expect(out.map((m) => m.name)).toEqual(["cpu_usage", "c_p_u"])
-    expect(out[0].indices).toEqual([0, 1, 2])
+  it("ranks contiguous matches above scattered ones", () => {
+    const out = filterMetrics("cpu", [
+      stat("cache_pull_used", 50),
+      stat("container_cpu_usage", 3),
+      stat("node_cpu_seconds_total", 2),
+      stat("process_cpu_seconds_total", 1),
+      stat("memory", 5),
+    ])
+    expect(out.map((m) => m.name)).toEqual([
+      "container_cpu_usage",
+      "node_cpu_seconds_total",
+      "process_cpu_seconds_total",
+      "cache_pull_used",
+    ])
+    expect(out.map((m) => m.indices)).toEqual([[10, 11, 12], [5, 6, 7], [8, 9, 10], [2, 6, 7]])
   })
 
   it("breaks score ties by series count", () => {
@@ -54,7 +76,7 @@ describe("filterMetrics", () => {
   })
 
   it("keeps the series count on each match", () => {
-    expect(filterMetrics("mem", [stat("memory", 5)])).toEqual([{ name: "memory", count: 5, indices: [0, 1, 2], score: 0 }])
+    expect(filterMetrics("mem", [stat("memory", 5)])).toEqual([{ name: "memory", count: 5, indices: [0, 1, 2], score: 9 }])
   })
 })
 
