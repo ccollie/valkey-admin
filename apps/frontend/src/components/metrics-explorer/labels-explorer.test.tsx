@@ -86,6 +86,27 @@ describe("LabelsExplorer", () => {
     expect(env.getByText("env=\"prod\"")).toBeInTheDocument()
   })
 
+  it("falls back to the main pairs when a label's own request fails", async () => {
+    renderExplorer(http({ label: "env", op: "=", value: "prod" }), async ({ label }) => {
+      if (label === "env") throw new Error("ERR TSDB: invalid filter")
+      return makeStats(130, [["__name__=http", 130], ["env=prod", 130], ["host=a", 70], ["host=b", 60]])
+    })
+    expect(await screen.findByText("130 series")).toBeInTheDocument()
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(within(labelRow("env")).getByRole("button", { name: "\"prod\" (130 series)" }))
+      .toHaveAttribute("aria-pressed", "true")
+    expect(within(labelRow("host")).getByText("2 values")).toBeInTheDocument()
+  })
+
+  it("still shows an error when the main request fails", async () => {
+    renderExplorer(http({ label: "env", op: "=", value: "prod" }), async ({ label }) => {
+      if (label === "env") return makeStats(6300, [], ENV_VALUES)
+      throw new Error("Timeout has occurred")
+    })
+    expect(await screen.findByRole("alert")).toHaveTextContent("Timeout has occurred")
+    expect(screen.queryByRole("table")).not.toBeInTheDocument()
+  })
+
   it("applies an operator from the Filter… editor", async () => {
     const { onChange, user } = renderExplorer(http(), async () => HTTP_STATS)
     const env = within(await screen.findByRole("row", { name: "env" }))
@@ -235,8 +256,11 @@ describe("LabelsExplorer", () => {
     expect(onChange).toHaveBeenCalledWith(http())
   })
 
-  it("disables Use selector and skips fetching with only negative matchers", () => {
-    const { labelStats } = renderExplorer({ metric: null, matchers: [{ label: "env", op: "!=", value: "prod" }] }, async () => HTTP_STATS)
+  it.each([
+    ["only negative matchers", { label: "env", op: "!=", value: "prod" }],
+    ["a regex that also matches an empty value", { label: "env", op: "=~", value: ".*" }],
+  ] as const)("disables Use selector and skips fetching with %s", (_, matcher) => {
+    const { labelStats } = renderExplorer({ metric: null, matchers: [matcher] }, async () => HTTP_STATS)
     expect(screen.getByText("Add a filter that selects a value, or pick a metric")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Use selector" })).toBeDisabled()
     expect(screen.queryByText("loading…")).not.toBeInTheDocument()
