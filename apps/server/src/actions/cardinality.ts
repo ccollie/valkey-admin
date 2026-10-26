@@ -13,6 +13,7 @@ import {
   type CardinalityQuery
 } from "valkey-common"
 import { type Deps, runIndexCommand, safeSend, withDeps } from "./utils"
+import { errorMessage, reportConnectionError } from "./timeseries-errors"
 
 type CardinalityPayload = {
   connectionId: string
@@ -107,7 +108,7 @@ export async function getLabelStats(
       payload: { connectionId, requestId, stats },
     }))
   } catch (err) {
-    const error = err instanceof Error ? err.message : String(err)
+    const error = errorMessage(err)
     safeSend(ws, JSON.stringify({
       type: VALKEY.CARDINALITY.labelStatsFailed,
       payload: {
@@ -119,17 +120,7 @@ export async function getLabelStats(
       },
     }))
 
-    if (err instanceof ConnectionError || err instanceof TimeoutError || err instanceof ClosingError) {
-      console.error(`Valkey connection error for ${connectionId}:`, err)
-      safeSend(ws, JSON.stringify({
-        type: VALKEY.CONNECTION.connectRejected,
-        payload: {
-          connectionId,
-          errorMessage: "Error querying label stats - Valkey instance could be down",
-          shouldRetry: true,
-        },
-      }))
-    }
+    reportConnectionError(ws, connectionId, err, "Error querying label stats - Valkey instance could be down")
   }
 }
 
