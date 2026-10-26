@@ -89,6 +89,9 @@ export const VALKEY = {
     cardinalityRequested: "cardinalityRequested",
     cardinalityFulfilled: "cardinalityFulfilled",
     cardinalityFailed: "cardinalityFailed",
+    labelStatsRequested: "labelStatsRequested",
+    labelStatsFulfilled: "labelStatsFulfilled",
+    labelStatsFailed: "labelStatsFailed",
   }),
   PROMQL: makeNamespace("promql", {
     queryRequested: "queryRequested",

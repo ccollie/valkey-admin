@@ -88,3 +88,68 @@ export const cardinalityRequested = withDeps<Deps, void>(
     }
   },
 )
+
+type LabelStatsPayload = CardinalityPayload & {
+  requestId: string
+}
+
+// One-off TS.LABELSTATS keyed by requestId, so concurrent callers can correlate replies.
+export async function getLabelStats(
+  client: GlideClient | GlideClusterClient,
+  ws: WebSocket,
+  { connectionId, requestId, query }: LabelStatsPayload,
+) {
+  try {
+    const stats = parseLabelStats(await runIndexCommand(client, buildLabelStatsArgs(query)))
+
+    safeSend(ws, JSON.stringify({
+      type: VALKEY.CARDINALITY.labelStatsFulfilled,
+      payload: { connectionId, requestId, stats },
+    }))
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err)
+    safeSend(ws, JSON.stringify({
+      type: VALKEY.CARDINALITY.labelStatsFailed,
+      payload: {
+        connectionId,
+        requestId,
+        error,
+        // Servers without valkey-timeseries are expected; the UI explains instead of erroring.
+        unsupported: /unknown command/i.test(error),
+      },
+    }))
+
+    if (err instanceof ConnectionError || err instanceof TimeoutError || err instanceof ClosingError) {
+      console.error(`Valkey connection error for ${connectionId}:`, err)
+      safeSend(ws, JSON.stringify({
+        type: VALKEY.CONNECTION.connectRejected,
+        payload: {
+          connectionId,
+          errorMessage: "Error querying label stats - Valkey instance could be down",
+          shouldRetry: true,
+        },
+      }))
+    }
+  }
+}
+
+export const labelStatsRequested = withDeps<Deps, void>(
+  async ({ ws, clients, connectionId, action }) => {
+    const payload = action.payload as unknown as LabelStatsPayload
+    const connection = clients.get(connectionId)
+    if (connection) {
+      await getLabelStats(connection.client, ws, payload)
+    } else {
+      console.warn("No client found for connectionId:", connectionId)
+      safeSend(ws, JSON.stringify({
+        type: VALKEY.CARDINALITY.labelStatsFailed,
+        payload: {
+          connectionId,
+          requestId: payload.requestId,
+          error: "Invalid connection Id",
+          unsupported: false,
+        },
+      }))
+    }
+  },
+)
