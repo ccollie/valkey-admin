@@ -56,7 +56,7 @@ function CollapsibleLabels({ count, children }: { count?: number; children: Reac
       <Typography
         asChild
         className="flex cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden"
-        variant="bodyXs"
+        variant="label"
       >
         <summary>
           <ChevronRight aria-hidden className="transition-transform group-open:rotate-90" size={14} />
@@ -181,7 +181,7 @@ export function TimeSeriesInfoPanel({ info, readOnly, onSave, className }: TimeS
           <dl className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-4">
             {stats.map(([term, value]) => (
               <div key={term}>
-                <Typography asChild variant="bodyXs"><dt>{term}</dt></Typography>
+                <Typography asChild variant="label"><dt>{term}</dt></Typography>
                 <Typography asChild className="tabular-nums" variant="bodySm"><dd>{value}</dd></Typography>
               </div>
             ))}
@@ -203,7 +203,7 @@ export function TimeSeriesInfoPanel({ info, readOnly, onSave, className }: TimeS
 
           {(info.sourceKey || info.rules.length > 0) && (
             <div className="flex flex-col gap-2">
-              <Typography variant="bodyXs">Compaction</Typography>
+              <Typography variant="label">Compaction</Typography>
               {info.sourceKey && (
                 <Typography variant="bodySm">
                   Compacted from <Typography as="span" variant="code">{info.sourceKey}</Typography>
