@@ -27,8 +27,9 @@ function OpenDialog({ initialText, labelStats, onAccept, onClose }: Omit<Metrics
       subtitle={selector ? "Filter by label values, then use the selector." : "Pick a metric to explore or use."}
       title={selector ? selector.metric ?? "Labels" : "Metrics explorer"}
     >
-      {/* Keyed by step so each starts scrolled to the top. */}
-      <div className="max-h-[70vh] overflow-y-auto" key={selector ? "labels" : "metrics"}>
+      {/* Keyed by step so each starts scrolled to the top. React bubbles events out of the portal to
+          the host's tree, so a submit in here stops before it reaches a form the editor sits in. */}
+      <div className="max-h-[70vh] overflow-y-auto" key={selector ? "labels" : "metrics"} onSubmit={(e) => e.stopPropagation()}>
         {selector ? (
           <LabelsExplorer
             labelStats={labelStats}
