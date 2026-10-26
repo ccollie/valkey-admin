@@ -17,27 +17,51 @@ export interface FuzzyMatch {
   count: number
   // Positions in `name` of the characters the query matched.
   indices: number[]
-  // Lower is better.
+  // Higher is better; see fuzzyMatch.
   score: number
 }
 
 const byName = (a: { name: string }, b: { name: string }) =>
   a.name.localeCompare(b.name, undefined, { numeric: true })
 
-// The query's characters must appear in order in the text, case and query spaces aside. Each is
-// taken at its earliest position; a match scores its start plus the breaks between its characters.
+// The query's characters must appear in order in the text, case and query spaces aside. Like
+// Prometheus's @nexucis/fuzzy, each place the first character occurs is tried as a start, the rest
+// taken at their earliest positions from there, and the best start kept. A match scores the sum of
+// its squared run lengths, less the characters skipped inside it over the text length, which is
+// under 1 and so only breaks ties between matches with the same runs.
 export function fuzzyMatch(query: string, text: string): { indices: number[]; score: number } | null {
-  const haystack = text.toLowerCase()
-  const indices: number[] = []
-  let from = 0
-  for (const char of query.replace(/\s+/g, "").toLowerCase()) {
-    const at = haystack.indexOf(char, from)
-    if (at < 0) return null
-    indices.push(at)
-    from = at + char.length
+  // Lowercased a character at a time, so positions stay those of `text`.
+  const chars: { char: string; at: number }[] = []
+  let at = 0
+  for (const char of text) {
+    chars.push({ char: char.toLowerCase(), at })
+    at += char.length
   }
-  const gaps = indices.filter((at, i) => i > 0 && at !== indices[i - 1] + 1).length
-  return { indices, score: (indices[0] ?? 0) + gaps }
+  const pattern = [...query.replace(/\s+/g, "")].map((char) => char.toLowerCase())
+  if (pattern.length === 0) return { indices: [], score: 0 }
+
+  let best: { indices: number[]; score: number } | null = null
+  for (let start = 0; start < chars.length; start++) {
+    if (chars[start].char !== pattern[0]) continue
+    const positions = [start]
+    for (let i = start + 1; i < chars.length && positions.length < pattern.length; i++) {
+      if (chars[i].char === pattern[positions.length]) positions.push(i)
+    }
+    // A later start can only get less far.
+    if (positions.length < pattern.length) break
+
+    // The rth character of a run adds 2r - 1, so a run of n adds n².
+    let runs = 0
+    let run = 0
+    positions.forEach((position, i) => {
+      run = i > 0 && position === positions[i - 1] + 1 ? run + 1 : 1
+      runs += 2 * run - 1
+    })
+    const skipped = positions[positions.length - 1] - start + 1 - positions.length
+    const score = runs - skipped / chars.length
+    if (!best || score > best.score) best = { indices: positions.map((i) => chars[i].at), score }
+  }
+  return best
 }
 
 export function filterMetrics(query: string, metrics: CardinalityStat[]): FuzzyMatch[] {
@@ -47,7 +71,7 @@ export function filterMetrics(query: string, metrics: CardinalityStat[]): FuzzyM
     if (match) matches.push({ name, count, ...match })
   }
   // Without a query the list keeps the order it arrived in.
-  return /\S/.test(query) ? matches.sort((a, b) => a.score - b.score || b.count - a.count) : matches
+  return /\S/.test(query) ? matches.sort((a, b) => b.score - a.score || b.count - a.count) : matches
 }
 
 export interface LabelRow {
