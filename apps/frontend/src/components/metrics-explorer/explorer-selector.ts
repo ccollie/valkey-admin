@@ -39,9 +39,8 @@ export function readSelector(text: string): ExplorerSelector | null {
   const part = selectors[0].getChild("Alternative")?.firstChild
   if (!part) return null
 
-  let metric: string | null = part.name === "SeriesSelector" && part.getChild("MetricName")
-    ? nameOf(text, part.getChild("MetricName"))
-    : null
+  const name = part.getChild("MetricName")
+  let metric: string | null = name ? nameOf(text, name) : null
   const nodes = part.name === "BasicMatcher"
     ? [part]
     : part.getChild("LabelMatchers")?.getChild("MatcherGroup")?.getChildren("LabelMatcher") ?? []

@@ -67,6 +67,16 @@ describe("quoting", () => {
     expect(isBareValue("10.0.0.1")).toBe(false)
   })
 
+  it("quotes the or keyword in any letter case", () => {
+    for (const word of ["or", "OR", "Or"]) {
+      expect(nameLiteral(word)).toBe(`"${word}"`)
+      expect(isBareWord(word)).toBe(false)
+      expect(isBareValue(word)).toBe(false)
+    }
+    expect(nameLiteral("order")).toBe("order")
+    expect(nameLiteral("or_x")).toBe("or_x")
+  })
+
   it("escapes regex metacharacters", () => {
     expect(escapeRegex("a.b*(c)")).toBe(String.raw`a\.b\*\(c\)`)
   })
