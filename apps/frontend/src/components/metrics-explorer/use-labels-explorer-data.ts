@@ -21,7 +21,8 @@ export const toError = (error: unknown): LabelsExplorerError => ({
 })
 
 // Each labelled matcher's values are counted without that label's matchers, so its row keeps
-// listing the values to switch to; null when nothing positive is left to send.
+// listing the values to switch to; null when nothing positive is left to send or the request
+// fails, as the main request reports any failure that matters.
 async function fetchOwnValues(
   selector: ExplorerSelector,
   labelStats: LabelStatsFetcher,
@@ -30,8 +31,9 @@ async function fetchOwnValues(
   const entries = await Promise.all(labels.map(async (label) => {
     const rest = removeLabelMatchers(selector, label)
     if (!hasPositiveMatcher(rest)) return [label, null] as const
-    const stats = await labelStats({ filter: formatSelector(rest), label })
-    return [label, stats.seriesCountByFocusLabelValue ?? []] as const
+    const values = await labelStats({ filter: formatSelector(rest), label })
+      .then((stats) => stats.seriesCountByFocusLabelValue ?? [], () => null)
+    return [label, values] as const
   }))
   return Object.fromEntries(entries)
 }
