@@ -122,7 +122,8 @@ export function LabelTableRow({ row, onPick, onApply, onRemove, onExpand }: Labe
         </ul>
         {full ? (
           <Button className="h-auto p-0" onClick={() => setFull(false)} size="sm" variant="link">Hide full values</Button>
-        ) : row.values.length > TOP_VALUES && (
+        ) : (row.truncated || row.values.length > TOP_VALUES) && (
+          // A cut-off list may be missing values (even all of them), so its count is unknown.
           <Button
             className="h-auto p-0"
             onClick={() => {
@@ -132,7 +133,7 @@ export function LabelTableRow({ row, onPick, onApply, onRemove, onExpand }: Labe
             size="sm"
             variant="link"
           >
-            Show {(row.values.length - TOP_VALUES).toLocaleString()} more values…
+            {row.truncated ? "Show all values…" : `Show ${(row.values.length - TOP_VALUES).toLocaleString()} more values…`}
           </Button>
         )}
       </td>

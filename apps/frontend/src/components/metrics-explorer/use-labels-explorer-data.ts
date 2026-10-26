@@ -38,9 +38,10 @@ async function fetchOwnValues(
 
 // The labels explorer's statistics for `selector`, refetched whenever it changes. The previous
 // result stays shown until the new one arrives, and replies to older selectors are dropped.
+// Callers keep `selector` and `labelStats` referentially stable: a new object refetches.
 export function useLabelsExplorerData(selector: ExplorerSelector, labelStats: LabelStatsFetcher, sort: LabelSort) {
   const [result, setResult] = useState<LabelsExplorerResult | null>(null)
-  const [pending, setPending] = useState(true)
+  const [pending, setPending] = useState(() => hasPositiveMatcher(selector))
   const [error, setError] = useState<LabelsExplorerError | null>(null)
   const [expanded, setExpanded] = useState<Record<string, CardinalityStat[]>>({})
   const generation = useRef(0)
@@ -83,6 +84,7 @@ export function useLabelsExplorerData(selector: ExplorerSelector, labelStats: La
       })
       .catch((e: unknown) => {
         if (current !== generation.current) return
+        expanding.current.delete(label)
         setError(toError(e))
       })
   }, [selector, labelStats, result])
