@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest"
 import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { CARDINALITY, type CardinalityStat, type CardinalityStats } from "@common/src/timeseries-cardinality"
 import { LabelsExplorer } from "./labels-explorer"
-import type { CardinalityStat, CardinalityStats } from "@common/src/timeseries-cardinality"
 import type { ExplorerSelector } from "./explorer-selector"
 import type { LabelStatsRequest } from "./explorer-data"
 import { LabelStatsError } from "@/state/valkey-features/cardinality/cardinalityRequests"
@@ -197,6 +197,23 @@ describe("LabelsExplorer", () => {
     expect(host.getAllByRole("button", { name: /series\)$/ })).toHaveLength(5)
   })
 
+  it("lets a row cut off by the pair limit fetch all of its values", async () => {
+    // The main reply's pairs hit the limit, so env's three may not be all of its values.
+    const pods = Array.from({ length: CARDINALITY.MAX_TOP_N - 3 }, (_, i): [string, number] => [`pod=p${i}`, 9])
+    const envValues: [string, number][] = [["staging", 5900], ["dev", 270], ["prod", 130], ["qa", 40], ["ci", 7], ["perf", 1]]
+    const { labelStats, user } = renderExplorer(http(), async ({ label }) =>
+      label === "env"
+        ? makeStats(9000, [], envValues)
+        : makeStats(9000, [...envValues.slice(0, 3).map(([v, n]): [string, number] => [`env=${v}`, n]), ...pods]))
+    const env = within(await screen.findByRole("row", { name: "env" }))
+    expect(env.getByText("3+ values")).toBeInTheDocument()
+    await user.click(env.getByRole("button", { name: "Show all values…" }))
+    expect(labelStats).toHaveBeenCalledWith({ filter: "http", label: "env" })
+    expect(await env.findByRole("button", { name: "\"perf\" (1 series)" })).toBeInTheDocument()
+    expect(env.getByText("6 values")).toBeInTheDocument()
+    expect(env.getByRole("button", { name: "Hide full values" })).toBeInTheDocument()
+  })
+
   it("shows the unsupported message and keeps Back working", async () => {
     const { onBack, user } = renderExplorer(http(), async () => {
       throw new LabelStatsError("ERR unknown command 'TS.LABELSTATS'", true)
@@ -222,6 +239,7 @@ describe("LabelsExplorer", () => {
     const { labelStats } = renderExplorer({ metric: null, matchers: [{ label: "env", op: "!=", value: "prod" }] }, async () => HTTP_STATS)
     expect(screen.getByText("Add a filter that selects a value, or pick a metric")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Use selector" })).toBeDisabled()
+    expect(screen.queryByText("loading…")).not.toBeInTheDocument()
     expect(screen.queryByRole("table")).not.toBeInTheDocument()
     expect(labelStats).not.toHaveBeenCalled()
   })
