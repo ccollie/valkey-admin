@@ -23,9 +23,13 @@ function OpenDialog({ initialText, labelStats, onAccept, onClose }: Omit<Metrics
   return (
     <ChartModal
       onClose={onClose}
+      onEscapeKeyDown={(e) => {
+        // Escape in a Filter… editor cancels the editor, not the selector built so far.
+        if (e.target instanceof Element && e.target.closest("form[data-filter-editor]")) e.preventDefault()
+      }}
       open
       subtitle={selector ? "Filter by label values, then use the selector." : "Pick a metric to explore or use."}
-      title={selector ? selector.metric ?? "Labels" : "Metrics explorer"}
+      title={<span className="break-all">{selector ? (selector.metric ?? "Labels") : "Metrics explorer"}</span>}
     >
       {/* Keyed by step so each starts scrolled to the top. React bubbles events out of the portal to
           the host's tree, so a submit in here stops before it reaches a form the editor sits in. */}

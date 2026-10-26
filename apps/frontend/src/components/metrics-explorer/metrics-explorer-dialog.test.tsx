@@ -123,6 +123,28 @@ describe("MetricsExplorerDialog", () => {
     expect(onAccept).not.toHaveBeenCalled()
   })
 
+  it("closes from the labelled ✕ button", async () => {
+    const { onClose, user } = renderDialog("")
+    await user.click(screen.getByRole("button", { name: "Close" }))
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it("cancels the Filter… editor on Escape without closing the dialog", async () => {
+    const { onClose, user } = renderDialog("cpu")
+    const host = within(await screen.findByRole("row", { name: "host" }))
+    await user.click(host.getByRole("button", { name: "Filter…" }))
+    expect(host.getByRole("combobox", { name: "Value" })).toHaveFocus()
+
+    await user.keyboard("{Escape}")
+    expect(host.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument()
+    expect(host.getByRole("button", { name: "Filter…" })).toBeInTheDocument()
+    expect(title("cpu")).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+
+    await user.keyboard("{Escape}")
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
   it("starts over from the new text each time it opens", async () => {
     const { reopen, user } = renderDialog("")
     await user.click(await screen.findByRole("row", { name: "cpu" }))
