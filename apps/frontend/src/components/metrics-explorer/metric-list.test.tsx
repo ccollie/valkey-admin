@@ -77,26 +77,26 @@ describe("MetricList", () => {
     listing(METRICS)
     await screen.findByRole("row", { name: "http_requests_total" })
 
-    typeFilter("cpu")
+    typeFilter("used")
     wait(249)
     expect(metricNames()).toHaveLength(4)
 
     wait(1)
     // The better match comes first, whatever its series count.
-    expect(metricNames()).toEqual(["cpu_usage", "process_cpu_seconds_total"])
+    expect(metricNames()).toEqual(["memory_used", "process_cpu_seconds_total"])
   })
 
   it("bolds the characters the filter matched", async () => {
     listing(METRICS)
     await screen.findByRole("row", { name: "http_requests_total" })
 
-    typeFilter("cpu")
+    typeFilter("cpus")
     wait(250)
 
     const boldIn = (name: string) => [...metricRow(name).querySelectorAll("b")].map((b) => b.textContent)
-    expect(boldIn("cpu_usage")).toEqual(["cpu"])
-    // Each character is matched where it first occurs: the "c" of "process", then "pu".
-    expect(boldIn("process_cpu_seconds_total")).toEqual(["c", "pu"])
+    expect(boldIn("cpu_usage")).toEqual(["cpu", "s"])
+    // The "cpu" run wins over the "c" of "process".
+    expect(boldIn("process_cpu_seconds_total")).toEqual(["cpu", "s"])
   })
 
   it("says so when no metric matches", async () => {
