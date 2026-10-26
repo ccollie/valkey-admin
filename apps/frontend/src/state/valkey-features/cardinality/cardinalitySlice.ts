@@ -1,4 +1,4 @@
-import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
+import { createAction, createSlice, nanoid, type PayloadAction } from "@reduxjs/toolkit"
 import * as R from "ramda"
 import { ERROR, FULFILLED, PENDING, VALKEY } from "@common/src/constants.ts"
 import {
@@ -82,6 +82,24 @@ export function buildCardinalitySections(query: CardinalityQuery, stats: Cardina
     return { id, rows: toRows(source, stats.totalSeries) }
   })
 }
+
+// One-off lookups for the metrics explorer. The reply is awaited off the action stream (see
+// cardinalityRequests.ts) rather than stored, so these change no state.
+export const labelStatsRequested = createAction(
+  `${VALKEY.CARDINALITY.name}/labelStatsRequested`,
+  (payload: { connectionId: string; query: CardinalityQuery }) => ({ payload: { ...payload, requestId: nanoid() } }),
+)
+export const labelStatsFulfilled = createAction<{
+  connectionId: string
+  requestId: string
+  stats: CardinalityStats
+}>(`${VALKEY.CARDINALITY.name}/labelStatsFulfilled`)
+export const labelStatsFailed = createAction<{
+  connectionId: string
+  requestId: string
+  error: string
+  unsupported: boolean
+}>(`${VALKEY.CARDINALITY.name}/labelStatsFailed`)
 
 const cardinalitySlice = createSlice({
   name: VALKEY.CARDINALITY.name,
