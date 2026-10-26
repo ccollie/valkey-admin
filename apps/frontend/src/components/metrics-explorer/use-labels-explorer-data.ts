@@ -15,7 +15,7 @@ export interface LabelsExplorerError {
   unsupported: boolean
 }
 
-const toError = (error: unknown): LabelsExplorerError => ({
+export const toError = (error: unknown): LabelsExplorerError => ({
   message: error instanceof Error ? error.message : String(error),
   unsupported: error instanceof LabelStatsError && error.unsupported,
 })
