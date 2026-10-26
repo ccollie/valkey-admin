@@ -3,7 +3,12 @@ import { useSelector } from "react-redux"
 import { useParams } from "react-router"
 import { ChartBarDecreasing, Lightbulb, RefreshCcw } from "lucide-react"
 import { PENDING } from "@common/src/constants"
-import { drillDownCardinality, type CardinalityQuery, type CardinalitySection as SectionId } from "@common/src/timeseries-cardinality"
+import {
+  CARDINALITY,
+  drillDownCardinality,
+  type CardinalityQuery,
+  type CardinalitySection as SectionId
+} from "@common/src/timeseries-cardinality"
 import { AppHeader } from "../ui/app-header"
 import RouteContainer from "../ui/route-container"
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert"
@@ -16,6 +21,7 @@ import { CardinalityTotals } from "./cardinality-totals"
 import { CardinalityTips } from "./cardinality-tips"
 import { CardinalitySection } from "./cardinality-section"
 import type { PromqlNameLookup } from "@common/src/timeseries-promql"
+import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
 import { useAppDispatch } from "@/hooks/hooks"
 import {
   cardinalityRequested,
@@ -26,6 +32,7 @@ import {
   selectCardinalityStatus,
   selectCardinalityTotals
 } from "@/state/valkey-features/cardinality/cardinalitySlice"
+import { requestLabelStats } from "@/state/valkey-features/cardinality/cardinalityRequests"
 import { requestPromqlNames } from "@/state/valkey-features/promql/promqlRequests"
 import { cn } from "@/lib/utils"
 
@@ -47,6 +54,12 @@ export const CardinalityExplorer = () => {
   // Completion for the selector editor, answered by TS.METRICNAMES / TS.LABELNAMES / TS.LABELVALUES.
   const lookupNames = useCallback(
     (lookup: PromqlNameLookup) => requestPromqlNames(dispatch, connectionId, lookup),
+    [dispatch, connectionId],
+  )
+
+  // The metrics explorer's counts, kept apart from this page's own TS.LABELSTATS result.
+  const labelStats = useCallback<LabelStatsFetcher>(
+    ({ filter, label }) => requestLabelStats(dispatch, connectionId, { match: filter, focusLabel: label ?? "", topN: CARDINALITY.MAX_TOP_N }),
     [dispatch, connectionId],
   )
 
@@ -116,7 +129,14 @@ export const CardinalityExplorer = () => {
         title="Cardinality Explorer"
       />
       {/* Remounts with the new query when it changes outside the form (drill-down, reset). */}
-      <CardinalityQueryForm key={JSON.stringify(query)} lookupNames={lookupNames} onRun={run} pending={pending} query={query} />
+      <CardinalityQueryForm
+        key={JSON.stringify(query)}
+        labelStats={labelStats}
+        lookupNames={lookupNames}
+        onRun={run}
+        pending={pending}
+        query={query}
+      />
       <div className="flex items-center justify-between gap-3">
         <Typography variant="bodyXs">
           {pending

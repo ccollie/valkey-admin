@@ -10,6 +10,7 @@ import { MrangeQueryFields } from "./mrange-query-fields"
 import { MrangeSeriesTable } from "./mrange-series-table"
 import { countSeries, describeQuery, toMrangeCommand } from "./mrange-chart-data"
 import type { PromqlNameLookup } from "@common/src/timeseries-promql"
+import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
 import { commandKey, type MrangeQuery, type MrangeQueryChanges, type MrangeRun } from "@/state/valkey-features/mrange/mrangeSlice"
 import { cn } from "@/lib/utils"
 
@@ -24,6 +25,7 @@ interface MrangeQueryRowProps {
   onRemove: () => void
   onIsolate: (key: string) => void
   lookupNames: (lookup: PromqlNameLookup) => Promise<string[]>
+  labelStats: LabelStatsFetcher
   // The color of each series shown on the chart, by key, for the series table.
   colors: ReadonlyMap<string, string>
 }
@@ -59,6 +61,7 @@ export function MrangeQueryRow({
   onRemove,
   onIsolate,
   lookupNames,
+  labelStats,
   colors,
 }: MrangeQueryRowProps) {
   const [showSeries, setShowSeries] = useState(false)
@@ -143,6 +146,7 @@ export function MrangeQueryRow({
           <div className="flex flex-col gap-1">
             <SeriesFilterInput
               aria-label={`Filter for query ${query.ref}`}
+              labelStats={labelStats}
               lookupNames={lookupNames}
               multiline
               onChange={(filter) => onChange({ filter })}

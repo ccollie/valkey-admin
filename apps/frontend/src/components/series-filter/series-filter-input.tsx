@@ -1,9 +1,14 @@
-import { useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import CodeMirror from "@uiw/react-codemirror"
-import { Filter } from "lucide-react"
+import { BookOpen, Filter } from "lucide-react"
 import { ValkeyPrometheusClient } from "../promql-query/promql-codemirror"
+import { MetricsExplorerDialog } from "../metrics-explorer/metrics-explorer-dialog"
+import { Button } from "../ui/button"
 import { filterEditorExtensions } from "./series-filter-extensions"
+import { applyExplorerResult, explorerTarget, type ExplorerTarget } from "./explorer-target"
+import type { EditorView } from "@codemirror/view"
 import type { PromqlNameLookup } from "@common/src/timeseries-promql"
+import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
 import { cn } from "@/lib/utils"
 
 interface SeriesFilterInputProps {
@@ -13,11 +18,19 @@ interface SeriesFilterInputProps {
   onSubmit: () => void
   // Fetches names for completion; leave it out to only highlight and lint.
   lookupNames?: (lookup: PromqlNameLookup) => Promise<string[]>
+  // Fetches TS.LABELSTATS for a selector; passing it shows the metrics explorer icon.
+  labelStats?: LabelStatsFetcher
   // One selector per line, each its own FILTER argument (split them with filterArgs).
   multiline?: boolean
   placeholder?: string
   "aria-label": string
   className?: string
+}
+
+// The text the explorer opened on, and the part of it an accepted selector replaces.
+interface OpenExplorer {
+  doc: string
+  target: ExplorerTarget
 }
 
 // An editor for FILTER series selectors: highlighting, completion from the server, and the
@@ -27,6 +40,7 @@ export function SeriesFilterInput({
   onChange,
   onSubmit,
   lookupNames,
+  labelStats,
   multiline = false,
   placeholder,
   "aria-label": ariaLabel,
@@ -38,6 +52,10 @@ export function SeriesFilterInput({
   const lookupRef = useRef(lookupNames)
   lookupRef.current = lookupNames
   const completes = lookupNames !== undefined
+  const viewRef = useRef<EditorView | null>(null)
+  const [explorer, setExplorer] = useState<OpenExplorer | null>(null)
+  const explorerOpen = explorer !== null
+  const explorerOpened = useRef(false)
 
   const extensions = useMemo(
     () =>
@@ -51,6 +69,34 @@ export function SeriesFilterInput({
       }),
     [ariaLabel, multiline, placeholder, completes],
   )
+
+  // Focus goes back to the editor once the dialog has unmounted; until then its focus trap takes it away.
+  useEffect(() => {
+    if (explorerOpen) explorerOpened.current = true
+    else if (explorerOpened.current) viewRef.current?.focus()
+  }, [explorerOpen])
+
+  // The text and cursor the explorer works from; without an editor, the cursor is at the end.
+  const current = () => {
+    const view = viewRef.current
+    const doc = view ? view.state.doc.toString() : value
+    return { doc, cursor: view ? view.state.selection.main.head : doc.length }
+  }
+
+  const openExplorer = () => {
+    const { doc, cursor } = current()
+    setExplorer({ doc, target: explorerTarget(doc, cursor, multiline) })
+  }
+
+  const acceptExplorer = (text: string) => {
+    if (!explorer) return
+    const { doc, cursor } = current()
+    // The text changed under the dialog, so the range found on opening may no longer be the selector.
+    const target = doc === explorer.doc ? explorer.target : explorerTarget(doc, cursor, multiline)
+    if (viewRef.current) applyExplorerResult(viewRef.current, target, text)
+    else onChange(doc.slice(0, target.from) + text + doc.slice(target.to))
+    setExplorer(null)
+  }
 
   return (
     <div
@@ -67,9 +113,32 @@ export function SeriesFilterInput({
         className="min-w-0 flex-1 text-sm"
         extensions={extensions}
         onChange={onChange}
+        onCreateEditor={(view) => (viewRef.current = view)}
         theme="none"
         value={value}
       />
+      {labelStats && (
+        <>
+          <Button
+            aria-label="Open metrics explorer"
+            className="-mr-1.5 mt-1.5 size-6 self-start text-muted-foreground hover:text-foreground"
+            onClick={openExplorer}
+            size="icon"
+            title="Open metrics explorer"
+            type="button"
+            variant="ghost"
+          >
+            <BookOpen size={16} />
+          </Button>
+          <MetricsExplorerDialog
+            initialText={explorer?.target.text ?? ""}
+            labelStats={labelStats}
+            onAccept={acceptExplorer}
+            onClose={() => setExplorer(null)}
+            open={explorerOpen}
+          />
+        </>
+      )}
     </div>
   )
 }

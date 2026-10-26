@@ -36,6 +36,7 @@ const renderProps = (q: MrangeQuery, run?: MrangeRun) => ({
   onRemove: vi.fn(),
   onIsolate: vi.fn(),
   lookupNames: async () => [],
+  labelStats: vi.fn(),
   colors: new Map([["A:cpu:1", "red"]]),
 })
 
@@ -99,6 +100,11 @@ describe("MrangeQueryRow", () => {
     await expect(navigator.clipboard.readText()).resolves.toBe(
       "TS.MRANGE - + WITHLABELS FILTER region=us \"{env=\\\"prod\\\", zone=\\\"a\\\"}\"",
     )
+  })
+
+  it("passes labelStats to the filter editor", () => {
+    renderRow(query())
+    expect(screen.getByRole("button", { name: "Open metrics explorer" })).toBeInTheDocument()
   })
 
   it("hides the body when collapsed and toggles visibility on the chart", async () => {

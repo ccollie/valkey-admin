@@ -9,7 +9,7 @@ Open it with the **MRANGE** button on the [TimeSeries](/features/timeseries/) pa
 
 ## Requirements
 
-- The [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) module must be loaded. Each query runs `TS.MRANGE`; filter completion reads `TS.METRICNAMES`, `TS.LABELNAMES`, and `TS.LABELVALUES`.
+- The [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) module must be loaded. Each query runs `TS.MRANGE`; filter completion reads `TS.METRICNAMES`, `TS.LABELNAMES`, and `TS.LABELVALUES`, and the [metrics explorer](#metrics-explorer) reads `TS.LABELSTATS`.
 - In cluster mode the module fans each query out across shards.
 
 If the module is not loaded, the page explains that instead of showing an error.
@@ -38,6 +38,17 @@ Queries are listed below the chart and named A, B, C, and so on. Add one with **
 | Hashtags | `HASHTAG`: query only the nodes owning these hash tags (cluster only) |
 
 A field the server would reject is marked, and that query's **Run** stays disabled until it is fixed.
+
+### Metrics explorer
+
+The book icon at the right of a query's Filter opens the metrics explorer, which builds a selector from what the server holds:
+
+1. Pick a metric from the list of metric names, ranked by series count. **Use metric** takes the bare name.
+2. Narrow it by labels: each label lists its values with their series counts. Click a value, or use **Filter…** for another operator, and the matching series count updates. **Use selector** takes the result, such as `cpu{host="a"}`.
+
+Opened on a line that already holds a selector, the explorer starts from its metric and matchers. Accepting replaces only the selector under the cursor (its line, or every line of a selector that spans several), so the other lines keep their filters; **Cmd/Ctrl+Z** undoes it. Cancel, Escape, or clicking outside leaves the filter as it was. Accepting does not run the query.
+
+The counts come from `TS.LABELSTATS` in [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries), at most 1,000 entries per request.
 
 ## Time range
 
