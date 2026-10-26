@@ -7,7 +7,8 @@ import {
   removeLabelMatchers,
   removeMatcher,
   setLabelMatcher,
-  type ExplorerSelector
+  type ExplorerSelector,
+  type MatchOp
 } from "./explorer-selector"
 
 describe("readSelector", () => {
@@ -53,6 +54,9 @@ describe("formatSelector", () => {
     { metric: "my metric", matchers: [] },
     { metric: "cpu", matchers: [{ label: "odd label", op: "=", value: "say \"hi\" \\ back=slash" }] },
     { metric: "cpu.usage", matchers: [{ label: "région", op: "=~", value: "eu-.*" }] },
+    { metric: "or", matchers: [] },
+    { metric: "OR", matchers: [] },
+    { metric: "cpu", matchers: [{ label: "or", op: "=", value: "a" }, { label: "Or", op: "!=", value: "b" }] },
     { metric: null, matchers: [{ label: "a", op: "=", value: "line\nbreak" }, { label: "a", op: "!=", value: "" }] },
   ] as ExplorerSelector[])("round-trips %j", (sel) => expect(readSelector(formatSelector(sel))).toEqual(sel))
 })
@@ -111,7 +115,7 @@ describe("editing", () => {
 })
 
 describe("matcherSelects", () => {
-  const matcher = (op: "=" | "!=" | "=~" | "!~", value: string) => ({ label: "h", op, value })
+  const matcher = (op: MatchOp, value: string) => ({ label: "h", op, value })
 
   it("compares literally for = and !=", () => {
     expect(matcherSelects(matcher("=", "a"), "a")).toBe(true)

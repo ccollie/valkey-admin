@@ -8,10 +8,14 @@ const NUMBER = /^-?(\d[\d_]*(\.\d[\d_]*)?|\.\d[\d_]*)([eE][+-]?\d+)?$/
 
 export const isQuote = (ch: string | undefined): ch is Quote => ch === "\"" || ch === "'" || ch === "`"
 
-// True when the text can stand unquoted as a label name, metric name, or basic-syntax value.
-export const isBareWord = (s: string): boolean => IDENTIFIER.test(s)
+// `or` joins selectors in any letter case, as in the module's lexer, so a name spelled that way
+// has to be quoted.
+export const isOrKeyword = (s: string): boolean => s.toLowerCase() === "or"
 
-export const isBareValue = (s: string): boolean => IDENTIFIER.test(s) || NUMBER.test(s)
+// True when the text can stand unquoted as a label name, metric name, or basic-syntax value.
+export const isBareWord = (s: string): boolean => IDENTIFIER.test(s) && !isOrKeyword(s)
+
+export const isBareValue = (s: string): boolean => isBareWord(s) || NUMBER.test(s)
 
 const SIMPLE_ESCAPES: Record<string, string> = {
   a: "\x07", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v",
