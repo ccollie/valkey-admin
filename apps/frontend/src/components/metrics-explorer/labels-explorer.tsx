@@ -18,7 +18,7 @@ const SORT_OPTIONS = [
   { value: "alphabetic", label: "Alphabetic" },
 ]
 
-const UNSUPPORTED_MESSAGE = "The metrics explorer needs TS.LABELSTATS from the valkey-timeseries module."
+export const UNSUPPORTED_MESSAGE = "The metrics explorer needs TS.LABELSTATS from the valkey-timeseries module."
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
