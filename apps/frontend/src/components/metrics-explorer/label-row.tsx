@@ -31,6 +31,11 @@ function FilterEditor({ label, values, onApply, onCancel }: FilterEditorProps) {
   return (
     <form
       className="flex items-center gap-1.5"
+      // The explorer dialog leaves Escape in here to the editor.
+      data-filter-editor
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onCancel()
+      }}
       onSubmit={(e) => {
         e.preventDefault()
         onApply({ label, op, value })
