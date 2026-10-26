@@ -72,9 +72,10 @@ export function formatSelector({ metric, matchers }: ExplorerSelector): string {
   return `${name}{${body}}`
 }
 
-// The server needs something that selects series: a metric, a label that equals a value, or a regex.
+// The server needs something that selects series: a metric, or a label that equals a value or
+// matches a regex, either of which must not also select an empty value.
 export const hasPositiveMatcher = ({ metric, matchers }: ExplorerSelector): boolean =>
-  !!metric || matchers.some((m) => (m.op === "=" && m.value !== "") || m.op === "=~")
+  !!metric || matchers.some((m) => (m.op === "=" || m.op === "=~") && !matcherSelects(m, ""))
 
 export const setLabelMatcher = (selector: ExplorerSelector, matcher: ExplorerMatcher): ExplorerSelector => ({
   ...selector,

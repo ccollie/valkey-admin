@@ -30,7 +30,7 @@ describe("readSelector", () => {
 
   it.each([
     "", "  ", "cpu{", "cpu or mem", "cpu{a=\"1\" or b=\"2\"}", "cpu{a=\"1\"}{b=\"2\"}", "host=(a,b)",
-    "cpu{host=(a,b)}", "host=", "host!=", "{host!=\"a\"}", "cpu\nmem", "cpu{\"other\"}", "{\"a\", \"b\"}",
+    "cpu{host=(a,b)}", "host=", "host!=", "{host!=\"a\"}", "{host=~\".*\"}", "cpu\nmem", "cpu{\"other\"}", "{\"a\", \"b\"}",
   ])("returns null for %j", (text) => expect(readSelector(text)).toBeNull())
 })
 
@@ -65,7 +65,12 @@ describe("hasPositiveMatcher", () => {
   it.each([
     [{ metric: "cpu", matchers: [] }, true],
     [{ metric: null, matchers: [{ label: "h", op: "=", value: "a" }] }, true],
-    [{ metric: null, matchers: [{ label: "h", op: "=~", value: "" }] }, true],
+    [{ metric: null, matchers: [{ label: "h", op: "=~", value: "a.*" }] }, true],
+    // The server decides about a regex JavaScript cannot compile.
+    [{ metric: null, matchers: [{ label: "h", op: "=~", value: "(" }] }, true],
+    [{ metric: null, matchers: [{ label: "h", op: "=~", value: "" }] }, false],
+    [{ metric: null, matchers: [{ label: "h", op: "=~", value: ".*" }] }, false],
+    [{ metric: null, matchers: [{ label: "h", op: "=~", value: "a|" }] }, false],
     [{ metric: null, matchers: [{ label: "h", op: "=", value: "" }] }, false],
     [{ metric: null, matchers: [{ label: "h", op: "!=", value: "a" }, { label: "h", op: "!~", value: "b" }] }, false],
     [{ metric: null, matchers: [] }, false],
