@@ -14,12 +14,14 @@ import { Label } from "../../../ui/label"
 import { Select } from "../../../ui/select"
 import { Textarea } from "../../../ui/textarea"
 import { Typography } from "../../../ui/typography"
+import { TsSection } from "../../../timeseries-dashboard/ts-section"
 import { formatSummaryTime } from "./format"
 
 interface TimeSeriesInfoPanelProps {
   info: TimeSeriesInfo
   readOnly: boolean
   onSave: (alter: TimeSeriesAlter) => void
+  className?: string
 }
 
 const formatRetention = (ms: number) => (ms === 0 ? "Unlimited" : formatTimeSeriesDuration(ms))
@@ -63,7 +65,7 @@ function CollapsibleLabels({ count, children }: { count?: number; children: Reac
   )
 }
 
-export function TimeSeriesInfoPanel({ info, readOnly, onSave }: TimeSeriesInfoPanelProps) {
+export function TimeSeriesInfoPanel({ info, readOnly, onSave, className }: TimeSeriesInfoPanelProps) {
   const [isEditable, setIsEditable] = useState(false)
   const [retention, setRetention] = useState("")
   const [duplicatePolicy, setDuplicatePolicy] = useState("")
@@ -119,19 +121,13 @@ export function TimeSeriesInfoPanel({ info, readOnly, onSave }: TimeSeriesInfoPa
   ]
 
   return (
-    <section aria-labelledby="ts-info-heading" className="flex flex-col gap-3">
-      <header className="flex items-center justify-between bg-muted/60 py-1 px-4">
-        <Typography as="h3" id="ts-info-heading" variant="label">Series</Typography>
-        <EditActionButtons
-          isEditable={isEditable}
-          onEdit={handleEdit}
-          onSave={handleSave}
-          readOnly={readOnly}
-        />
-      </header>
-
+    <TsSection
+      actions={<EditActionButtons isEditable={isEditable} onEdit={handleEdit} onSave={handleSave} readOnly={readOnly} />}
+      className={className}
+      title="Info"
+    >
       {isEditable ? (
-        <div className="grid gap-4 px-4 md:grid-cols-2">
+        <div className="grid gap-4 p-4 md:grid-cols-2">
           <div className="flex flex-col gap-2">
             <Label htmlFor="ts-retention">Retention (ms)</Label>
             <Input
@@ -178,7 +174,7 @@ export function TimeSeriesInfoPanel({ info, readOnly, onSave }: TimeSeriesInfoPa
           )}
         </div>
       ) : (
-        <div className="flex flex-col gap-4 px-4">
+        <div className="flex flex-col gap-4 p-4">
           <dl className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-4">
             {stats.map(([term, value]) => (
               <div key={term}>
@@ -227,6 +223,6 @@ export function TimeSeriesInfoPanel({ info, readOnly, onSave }: TimeSeriesInfoPa
           )}
         </div>
       )}
-    </section>
+    </TsSection>
   )
 }

@@ -5,6 +5,7 @@ import DeleteModal from "../../../ui/delete-modal"
 import { Input } from "../../../ui/input"
 import { CustomTooltip } from "../../../ui/tooltip"
 import { Typography } from "../../../ui/typography"
+import { TsSection } from "../../../timeseries-dashboard/ts-section"
 import { formatSampleTime, formatSampleValue } from "./format"
 import type { TimeSeriesSample } from "@common/src/timeseries"
 import { cn } from "@/lib/utils"
@@ -17,6 +18,7 @@ interface TimeSeriesSamplesTableProps {
   readOnly: boolean
   onAdd: (timestamp: number | "*", value: number) => void
   onDelete: (timestamp: number) => void
+  className?: string
 }
 
 // Rendering thousands of rows adds nothing the chart doesn't already show.
@@ -76,7 +78,7 @@ function AddSampleForm({ onAdd }: Pick<TimeSeriesSamplesTableProps, "onAdd">) {
 }
 
 export function TimeSeriesSamplesTable({
-  samples, valueLabel, aggregated, readOnly, onAdd, onDelete,
+  samples, valueLabel, aggregated, readOnly, onAdd, onDelete, className,
 }: TimeSeriesSamplesTableProps) {
   const [pendingDelete, setPendingDelete] = useState<number | null>(null)
   const canDelete = !readOnly && !aggregated
@@ -84,21 +86,20 @@ export function TimeSeriesSamplesTable({
   const rows = samples.slice(-MAX_ROWS).reverse()
 
   return (
-    <section aria-labelledby="ts-samples-heading" className="flex flex-col gap-3">
-      <header className="flex items-center justify-between bg-muted/60 py-2 px-4">
-        <Typography as="h3" id="ts-samples-heading" variant="label">
-          {aggregated ? "Buckets" : "Samples"}
-        </Typography>
+    <TsSection
+      actions={
         <Typography variant="bodyXs">
           {samples.length > MAX_ROWS
             ? `Showing newest ${MAX_ROWS.toLocaleString()} of ${samples.length.toLocaleString()}`
             : `${samples.length.toLocaleString()} rows`}
         </Typography>
-      </header>
+      }
+      className={className}
+      title={aggregated ? "Buckets" : "Samples"}
+    >
+      {!readOnly && <div className="pt-4"><AddSampleForm onAdd={onAdd} /></div>}
 
-      {!readOnly && <AddSampleForm onAdd={onAdd} />}
-
-      <div className="max-h-96 overflow-y-auto">
+      <div className={cn("max-h-96 overflow-y-auto", !readOnly && "mt-3")}>
         <table className="w-full table-fixed">
           <thead className="sticky top-0 bg-background">
             <tr className="border-b border-border">
@@ -150,6 +151,6 @@ export function TimeSeriesSamplesTable({
           </tbody>
         </table>
       </div>
-    </section>
+    </TsSection>
   )
 }
