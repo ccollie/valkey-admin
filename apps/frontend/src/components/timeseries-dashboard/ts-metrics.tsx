@@ -1,7 +1,6 @@
 import { useId, useState } from "react"
 import { useSelector } from "react-redux"
 import { CircleChevronDown, CircleChevronUp, Dot, RotateCcw, Search } from "lucide-react"
-import { formatBytes } from "@common/src/bytes-conversion"
 import { ERROR, PENDING } from "@common/src/constants"
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert"
 import { Button } from "../ui/button"
@@ -13,11 +12,10 @@ import { Typography } from "../ui/typography"
 import { TsSection, type TsColumn } from "./ts-section"
 import {
   describeDebugError,
+  formatCompact,
   formatMetricValue,
   formatQuantile,
-  formatRate,
-  isClusterOnlyMetric,
-  metricUnit
+  isClusterOnlyMetric
 } from "./ts-dashboard-utils"
 import type { TsHistogram, TsMetric, TsMetricsSource } from "@common/src/timeseries-dashboard"
 import { useAppDispatch } from "@/hooks/hooks"
@@ -33,14 +31,6 @@ type MetricRow = TsMetric & { rate: TsMetricRate | null }
 
 const isIdle = (row: TsMetric) =>
   row.kind === "counter" ? row.value === 0 : row.kind === "histogram" ? row.value.count === 0 : false
-
-const formatMetricRate = (row: MetricRow) => {
-  if (row.kind === "gauge") return ""
-  if (row.rate == null) return "—"
-  return row.kind === "counter" && metricUnit(row.name) === "bytes"
-    ? `${formatBytes(row.rate.perSec)}/s`
-    : formatRate(row.rate.perSec)
-}
 
 function GaugeValue({ name, value }: { name: string; value: number | Record<string, number> }) {
   if (typeof value === "number") return <>{formatMetricValue(name, value)}</>
@@ -82,27 +72,21 @@ const columns: TsColumn<MetricRow>[] = [
       </span>
     ),
   },
-  { id: "kind", header: "Kind", className: "w-24", cell: (row) => row.kind },
   {
     id: "value",
     header: "Value",
     align: "right",
-    className: "w-48",
+    className: "w-48 whitespace-nowrap",
     cell: (row) => row.kind === "histogram"
-      ? `${formatMetricValue("", row.value.count)} obs`
+      ? (
+        <>
+          <Distribution histogram={row.value} interval={row.rate?.interval ?? null} name={row.name} />
+          {` (${formatCompact(row.value.count)} obs)`}
+        </>
+      )
       : row.kind === "gauge"
         ? <GaugeValue name={row.name} value={row.value} />
         : formatMetricValue(row.name, row.value),
-  },
-  { id: "rate", header: "Per second", align: "right", className: "w-28", cell: formatMetricRate },
-  {
-    id: "distribution",
-    header: "Distribution",
-    align: "right",
-    className: "w-80 whitespace-nowrap",
-    cell: (row) => row.kind === "histogram"
-      ? <Distribution histogram={row.value} interval={row.rate?.interval ?? null} name={row.name} />
-      : "",
   },
 ]
 
@@ -225,14 +209,14 @@ interface TsMetricsProps {
 function describeSource(source: TsMetricsSource | null, cluster: boolean): string {
   if (source === "info") {
     return "From the module's INFO sections, which mirror most of TS._DEBUG METRICS without needing debug mode. " +
-      "Counters run since startup; rates cover the last refresh interval. " +
+      "Counters run since startup. " +
       (cluster
         ? "Counters are summed over the primaries (replicas are not read), and gauges are listed per primary."
         : "Fan-out and slot migration metrics apply only to a cluster, so they are not listed on a standalone server.")
   }
   return "From TS._DEBUG METRICS: events inside commands and background work (maintenance tasks, RDB saves and " +
     "loads, blocking reads, worker lanes, the cluster map, fan-out) that INFO commandstats cannot see. " +
-    "Counters run since startup or the last reset; rates and percentiles cover the last refresh interval. " +
+    "Counters run since startup or the last reset; percentiles cover the last refresh interval. " +
     (cluster
       ? "Counters and histograms are summed over every node, replicas included, and gauges are listed per node. " +
         "Reading them is itself a fan-out, so each refresh adds to the fan-out counters."

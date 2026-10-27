@@ -1,5 +1,5 @@
 import { configureStore } from "@reduxjs/toolkit"
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import { Provider } from "react-redux"
 import { describe, expect, it } from "vitest"
 import { VALKEY } from "@common/src/constants"
@@ -73,6 +73,34 @@ describe("TsMetrics", () => {
     expect(groupToggle("task")).toHaveTextContent("1 metric")
     expect(screen.queryByRole("table")).not.toBeInTheDocument()
     expect(screen.queryByRole("tab")).not.toBeInTheDocument()
+  })
+
+  it("lists a metric's name and value without its kind or rate", () => {
+    renderMetrics(false)
+
+    fireEvent.click(groupToggle("exec"))
+    expect(screen.getByRole("row", { name: /exec_analysis_running/ })).toBeInTheDocument()
+    expect(screen.queryByRole("columnheader", { name: "Kind" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("columnheader", { name: "Per second" })).not.toBeInTheDocument()
+    // The value is the last cell, so values line up at the right edge.
+    expect(within(screen.getByRole("row", { name: /exec_analysis_running/ })).getAllByRole("cell").at(-1)).toHaveTextContent(/^1$/)
+    expect(screen.queryByText("gauge")).not.toBeInTheDocument()
+  })
+
+  it("shows a histogram's distribution with its compact observation count in parentheses", () => {
+    const histogram: TsMetric = {
+      name: "task_optimize_index_duration_seconds",
+      section: "task",
+      description: "",
+      kind: "histogram",
+      value: { count: 11_833, sum: 100, buckets: [{ le: 1, count: 11_833 }] },
+    }
+    renderMetrics(false, "debug", null, [histogram])
+
+    fireEvent.click(groupToggle("task"))
+    const cells = within(screen.getByRole("row", { name: /task_optimize_index_duration_seconds/ })).getAllByRole("cell")
+    expect(cells).toHaveLength(2)
+    expect(cells[1]).toHaveTextContent(/^avg .+ · p50 .+ · p99 .+ \(11\.8K obs\)$/)
   })
 
   it("opens and closes a group from its header", () => {
