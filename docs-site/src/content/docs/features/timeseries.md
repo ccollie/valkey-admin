@@ -38,7 +38,6 @@ or at startup with the module load argument `debug-mode yes`. When `CONFIG GET` 
 | Label terms | Distinct label names and label=value pairs in the index |
 | Module heap | Label index, string pool, and PromQL query cache: memory the module holds outside any key |
 | Ingest calls | `TS.ADD`, `TS.MADD`, `TS.INCRBY`, `TS.DECRBY`, and `TS.ADDBULK` calls per second. This counts calls, not samples: one `TS.MADD` can carry many samples. |
-| PromQL queued | `TS.QUERY` / `TS.QUERYRANGE` queries waiting for a worker |
 
 Trend charts show series, module heap, ingest calls per second, and read calls per second over the retained history.
 
@@ -69,7 +68,7 @@ The term dictionary and series ID map exclude their internal node overhead, so t
 
 **Parsed-query cache** shows the cache of parsed expressions: entries compared with `ts.ts-promql-query-cache-max-entries`, the hit ratio and number of lookups since startup, evictions that kept the cache within its limits, and its estimated memory. When `ts.ts-promql-query-cache-max-entries` is `0`, the cache is disabled and the section says so.
 
-A build of the module without PromQL leaves `INFO ts_promql` empty. The section then says the build has no query pool, and the **PromQL queued** figure shows a dash instead of zero.
+A build of the module without PromQL leaves `INFO ts_promql` empty. The section then says the build has no query pool.
 
 In a cluster, the limits shown are the per-node configuration multiplied by the number of primaries, and the counts are summed. A growing queue with rejections climbing means the pool is overrun: the queries are too slow, or there are too few workers for the load.
 
