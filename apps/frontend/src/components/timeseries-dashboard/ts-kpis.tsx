@@ -1,3 +1,4 @@
+import { Database } from "lucide-react"
 import { formatBytes } from "@common/src/bytes-conversion"
 import { StatCard } from "../ui/stat-card"
 import { TooltipIcon } from "../ui/tooltip-icon"
@@ -31,6 +32,7 @@ export function TsKpis({ totals, rates, nodeCount }: TsKpisProps) {
         value={formatCount(totals.index.terms)}
       />
       <StatCard
+        icon={<Database className="text-primary" size={24} />}
         label="Module heap"
         tooltip={
           <TooltipIcon
