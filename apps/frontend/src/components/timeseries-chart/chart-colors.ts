@@ -31,3 +31,12 @@ export const readPalette = (host: HTMLElement): ChartPalette => ({
   mutedForeground: resolveCssColor("var(--muted-foreground)", host),
   background: resolveCssColor("var(--background)", host),
 })
+
+// The app themes by a "dark" class on the root element (see DarkModeContext). Watching the class keeps
+// the chart's resolved colors in step without needing that provider.
+export const subscribeToTheme = (onChange: () => void) => {
+  const observer = new MutationObserver(onChange)
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] })
+  return () => observer.disconnect()
+}
+export const isDarkTheme = () => document.documentElement.classList.contains("dark")
