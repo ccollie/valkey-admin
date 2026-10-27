@@ -47,6 +47,9 @@ interface LabelsExplorerProps {
 // lets the user add, change and remove matchers.
 export function LabelsExplorer({ selector, labelStats, onChange, onBack, onUse }: LabelsExplorerProps) {
   const [sort, setSort] = useState<LabelSort>("cardinality")
+  // Labels the user opened or closed. The rest start closed, except those with matchers. Kept here rather than in
+  // the rows, which remount on every selector change, so a label stays as the user left it.
+  const [toggled, setToggled] = useState<Record<string, boolean>>({})
   const { status, refreshing, totalSeries, rows, error, expand } = useLabelsExplorerData(selector, labelStats, sort)
   const text = formatSelector(selector)
   const positive = hasPositiveMatcher(selector)
@@ -79,16 +82,21 @@ export function LabelsExplorer({ selector, labelStats, onChange, onBack, onUse }
         </thead>
         {/* Keyed by the selector so each change closes open editors and expanded lists. */}
         <tbody key={text}>
-          {rows.map((row) => (
-            <LabelTableRow
-              key={row.name}
-              onApply={(matcher) => onChange(setLabelMatcher(selector, matcher))}
-              onExpand={() => expand(row.name)}
-              onPick={(value) => onChange(setLabelMatcher(selector, { label: row.name, op: "=", value }))}
-              onRemove={(matcher) => remove(selector.matchers.indexOf(matcher))}
-              row={row}
-            />
-          ))}
+          {rows.map((row) => {
+            const open = toggled[row.name] ?? row.matchers.length > 0
+            return (
+              <LabelTableRow
+                key={row.name}
+                onApply={(matcher) => onChange(setLabelMatcher(selector, matcher))}
+                onExpand={() => expand(row.name)}
+                onPick={(value) => onChange(setLabelMatcher(selector, { label: row.name, op: "=", value }))}
+                onRemove={(matcher) => remove(selector.matchers.indexOf(matcher))}
+                onToggle={() => setToggled({ ...toggled, [row.name]: !open })}
+                open={open}
+                row={row}
+              />
+            )
+          })}
         </tbody>
       </table>
     )
