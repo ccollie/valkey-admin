@@ -1,5 +1,5 @@
 import { configureStore } from "@reduxjs/toolkit"
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import { Provider } from "react-redux"
 import { describe, expect, it } from "vitest"
 import { VALKEY } from "@common/src/constants"
@@ -10,6 +10,9 @@ import timeSeriesDashboardReducer from "@/state/valkey-features/timeseries-dashb
 const metric = (section: string, name: string): TsMetric =>
   ({ name, section, description: "", kind: "gauge", value: 1 })
 
+const counter = (section: string, name: string, value: number): TsMetric =>
+  ({ name, section, description: "", kind: "counter", value })
+
 const metrics: TsMetric[] = [
   metric("asm", "asm_drain_running"),
   metric("clustermap", "clustermap_age_seconds"),
@@ -19,47 +22,119 @@ const metrics: TsMetric[] = [
   metric("fanout", "fanout_operations_total"),
 ]
 
-function renderMetrics(cluster: boolean, source: TsMetricsSource = "debug", error: string | null = null) {
-  const store = configureStore({ reducer: { [VALKEY.TIMESERIES_DASHBOARD.name]: timeSeriesDashboardReducer } })
-  render(
-    <Provider store={store}>
-      <TsMetrics
-        cluster={cluster}
-        connectionId="localhost-6379"
-        error={error}
-        metrics={metrics}
-        rates={null}
-        source={source}
-      />
-    </Provider>,
-  )
+const store = () => configureStore({ reducer: { [VALKEY.TIMESERIES_DASHBOARD.name]: timeSeriesDashboardReducer } })
+
+function renderMetrics(
+  cluster: boolean,
+  source: TsMetricsSource = "debug",
+  error: string | null = null,
+  listed: TsMetric[] = metrics,
+) {
+  const props = { cluster, connectionId: "localhost-6379", error, rates: null, source }
+  const view = render(<Provider store={store()}><TsMetrics {...props} metrics={listed} /></Provider>)
+  // Re-renders with new metrics, as a refresh does.
+  return (next: TsMetric[]) => view.rerender(<Provider store={store()}><TsMetrics {...props} metrics={next} /></Provider>)
 }
 
+// A group's toggle is named by its section, then its count.
+const groupToggle = (section: string) => screen.getByRole("button", { name: new RegExp(`^${section}\\s*\\d`) })
+const queryGroupToggle = (section: string) => screen.queryByRole("button", { name: new RegExp(`^${section}\\s*\\d`) })
+const search = (value: string) => fireEvent.change(screen.getByRole("textbox", { name: "Search metrics" }), { target: { value } })
+
 describe("TsMetrics", () => {
-  it("leaves out the cluster map, fan-out and slot migration metrics and their tabs on a standalone server", () => {
+  it("leaves out the cluster map, fan-out and slot migration metrics and their groups on a standalone server", () => {
     renderMetrics(false)
 
-    for (const name of ["asm_drain_running", "clustermap_age_seconds", "exec_fanout_queued", "fanout_operations_total"]) {
-      expect(screen.queryByText(name)).not.toBeInTheDocument()
+    for (const section of ["asm", "clustermap", "fanout"]) {
+      expect(queryGroupToggle(section)).not.toBeInTheDocument()
     }
-    for (const tab of ["asm", "clustermap", "fanout"]) {
-      expect(screen.queryByRole("button", { name: tab })).not.toBeInTheDocument()
-    }
-    for (const name of ["task_retention_trim_running", "exec_analysis_running"]) {
-      expect(screen.getByText(name)).toBeInTheDocument()
-    }
-    expect(screen.getByRole("button", { name: "exec" })).toBeInTheDocument()
+    fireEvent.click(groupToggle("exec"))
+    expect(screen.getByText("exec_analysis_running")).toBeInTheDocument()
+    expect(screen.queryByText("exec_fanout_queued")).not.toBeInTheDocument()
+    expect(groupToggle("task")).toBeInTheDocument()
   })
 
   it("lists the cluster map, fan-out and slot migration metrics in a cluster", () => {
     renderMetrics(true)
 
-    for (const name of ["asm_drain_running", "clustermap_age_seconds", "exec_fanout_queued", "fanout_operations_total"]) {
-      expect(screen.getByText(name)).toBeInTheDocument()
+    for (const section of ["asm", "clustermap", "fanout"]) {
+      expect(groupToggle(section)).toBeInTheDocument()
     }
-    for (const tab of ["asm", "clustermap", "fanout"]) {
-      expect(screen.getByRole("button", { name: tab })).toBeInTheDocument()
-    }
+    fireEvent.click(groupToggle("exec"))
+    expect(screen.getByText("exec_fanout_queued")).toBeInTheDocument()
+  })
+
+  it("shows one closed group per section, with its metric count, in the module's order", () => {
+    renderMetrics(true)
+
+    const toggles = ["asm", "clustermap", "task", "exec", "fanout"].map(groupToggle)
+    expect(screen.getAllByRole("button", { expanded: false }).slice(-toggles.length)).toEqual(toggles)
+    expect(groupToggle("exec")).toHaveTextContent("2 metrics")
+    expect(groupToggle("task")).toHaveTextContent("1 metric")
+    expect(screen.queryByRole("table")).not.toBeInTheDocument()
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument()
+  })
+
+  it("opens and closes a group from its header", () => {
+    renderMetrics(false)
+
+    fireEvent.click(groupToggle("task"))
+    expect(groupToggle("task")).toHaveAttribute("aria-expanded", "true")
+    expect(screen.getByText("task_retention_trim_running")).toBeInTheDocument()
+
+    fireEvent.click(groupToggle("task"))
+    expect(groupToggle("task")).toHaveAttribute("aria-expanded", "false")
+    expect(screen.queryByText("task_retention_trim_running")).not.toBeInTheDocument()
+  })
+
+  it("keeps the matching groups, opened, while searching, and closes them when the search is cleared", () => {
+    renderMetrics(true)
+
+    search("FANOUT")
+    expect(queryGroupToggle("task")).not.toBeInTheDocument()
+    expect(groupToggle("exec")).toHaveAttribute("aria-expanded", "true")
+    expect(groupToggle("exec")).toHaveTextContent("1 of 2 metrics")
+    expect(screen.getByText("exec_fanout_queued")).toBeInTheDocument()
+    expect(screen.queryByText("exec_analysis_running")).not.toBeInTheDocument()
+    expect(groupToggle("fanout")).toHaveAttribute("aria-expanded", "true")
+
+    search("")
+    expect(groupToggle("task")).toHaveAttribute("aria-expanded", "false")
+    expect(groupToggle("exec")).toHaveAttribute("aria-expanded", "false")
+    expect(groupToggle("exec")).toHaveTextContent("2 metrics")
+  })
+
+  it("says so when no metric matches the search", () => {
+    renderMetrics(false)
+
+    search("nothing_like_this")
+    expect(screen.getByText("No metrics match \"nothing_like_this\"")).toBeInTheDocument()
+  })
+
+  it("hides a group whose metrics are all idle, and counts only the metrics shown", () => {
+    renderMetrics(false, "debug", null, [
+      counter("rdb", "rdb_save_series_total", 0),
+      counter("task", "task_runs_total", 4),
+      counter("task", "task_skipped_total", 0),
+    ])
+
+    expect(queryGroupToggle("rdb")).not.toBeInTheDocument()
+    expect(groupToggle("task")).toHaveTextContent("1 metric")
+    expect(screen.getByText("2 idle metrics hidden")).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole("switch"))
+    expect(groupToggle("rdb")).toBeInTheDocument()
+    expect(groupToggle("task")).toHaveTextContent("2 metrics")
+  })
+
+  it("keeps an opened group open across a refresh", () => {
+    const refresh = renderMetrics(false)
+
+    fireEvent.click(groupToggle("task"))
+    refresh([...metrics, metric("task", "task_tombstone_cleanup_running")])
+
+    expect(groupToggle("task")).toHaveAttribute("aria-expanded", "true")
+    expect(screen.getByText("task_tombstone_cleanup_running")).toBeInTheDocument()
   })
 
   it("offers Reset for TS._DEBUG METRICS", () => {
@@ -75,6 +150,6 @@ describe("TsMetrics", () => {
     expect(screen.getByText("Reduced metrics from INFO")).toBeInTheDocument()
     expect(screen.getByText(/CONFIG SET ts.debug-mode yes/)).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument()
-    expect(screen.getByText("task_retention_trim_running")).toBeInTheDocument()
+    expect(groupToggle("task")).toBeInTheDocument()
   })
 })
