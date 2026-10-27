@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { useSelector } from "react-redux"
 import { Link } from "react-router"
-import { ScanSearch } from "lucide-react"
+import { Database, ScanSearch } from "lucide-react"
 import { formatBytes } from "@common/src/bytes-conversion"
 import { ERROR, PENDING } from "@common/src/constants"
 import {
@@ -121,10 +121,12 @@ function PoolStats({ stats, clusterTotal, internedStrings, internedStringsBytes 
           value={`${stats.savings.storageSavedPct.toFixed(1)}%`}
         />
         <StatCard
+          icon={<Database className="text-primary" size={24} />}
           label="Bytes saved"
           value={formatBytes(stats.savings.memorySavedBytes)}
         />
         <StatCard
+          icon={<Database className="text-primary" size={24} />}
           label="Total string storage"
           tooltip={
             <TooltipIcon
