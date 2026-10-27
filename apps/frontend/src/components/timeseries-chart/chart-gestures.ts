@@ -9,6 +9,14 @@
 // pans with the midpoint of the fingers and scales the span by the change in their distance (the
 // time under the midpoint stays under it), instead of vmui's fixed 1/50 step per event.
 import { clampWindow, shiftWindow, stepZoom, zoomAround, type TimeWindow } from "./zoom"
+import type uPlot from "uplot"
+
+// uPlot starts a selection on any left-button mousedown, but with Ctrl or Cmd held the drag is a pan.
+// Otherwise this filters as uPlot's own bind does: the left button, on the element itself.
+export const selectUnlessPanning: uPlot.Cursor.MouseListenerFactory = (_u, targ, handler) => (event) => {
+  if (!event.ctrlKey && !event.metaKey && event.button === 0 && event.target === targ) handler(event)
+  return null
+}
 
 // The part of a uPlot instance the gestures use.
 export interface GestureChart {

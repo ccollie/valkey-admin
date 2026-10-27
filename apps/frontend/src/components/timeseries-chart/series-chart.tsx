@@ -3,9 +3,9 @@ import uPlot from "uplot"
 import { formatPrometheusDuration } from "@common/src/timeseries-promql"
 import { Typography } from "../ui/typography"
 import { axisTimeFormatter, formatAxisValue } from "../key-browser/key-details/timeseries/format"
-import { readPalette, resolveCssColor, type ChartPalette } from "./chart-colors"
+import { isDarkTheme, readPalette, resolveCssColor, subscribeToTheme, type ChartPalette } from "./chart-colors"
 import { seriesExtent, typicalStep, type GraphSeries } from "./chart-data"
-import { attachGestures, selectedWindow, type GestureOptions } from "./chart-gestures"
+import { attachGestures, selectedWindow, selectUnlessPanning, type GestureOptions } from "./chart-gestures"
 import { ChartHover } from "./chart-hover"
 import { GraphLegend } from "./graph-legend"
 import { createChartHover, type ChartHoverController } from "./hover-controller"
@@ -28,22 +28,6 @@ const SINGLE_TIME_PAD = 30_000
 const stackFill = (stroke: string) => `color-mix(in srgb, ${stroke} 25%, transparent)`
 
 const NO_SELECTION = { left: 0, top: 0, width: 0, height: 0 }
-
-// uPlot starts a selection on any left-button mousedown, but with Ctrl or Cmd held the drag is a pan.
-// Otherwise this filters as uPlot's own bind does: the left button, on the element itself.
-const selectUnlessPanning: uPlot.Cursor.MouseListenerFactory = (_u, targ, handler) => (event) => {
-  if (!event.ctrlKey && !event.metaKey && event.button === 0 && event.target === targ) handler(event)
-  return null
-}
-
-// The app themes by a "dark" class on the root element (see DarkModeContext). Watching the class keeps
-// the chart's resolved colors in step without needing that provider.
-const subscribeToTheme = (onChange: () => void) => {
-  const observer = new MutationObserver(onChange)
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] })
-  return () => observer.disconnect()
-}
-const isDarkTheme = () => document.documentElement.classList.contains("dark")
 
 // The time axis: the domain, else the drawn samples' span; null leaves it to uPlot.
 function timeRange(domain: [number, number] | null, drawn: GraphSeries[]): [number, number] | null {
