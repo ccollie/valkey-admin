@@ -98,7 +98,11 @@ Each row shows the metric's OpenMetrics name (hover the help icon for its descri
 - **Gauges** show their current value. In a cluster, each node's value is listed separately. A timestamp, such as when a task last completed, shows how long ago it was, or `never`.
 - **Histograms** show their observation count, observations per second, and the average, p50, and p99 for the last interval (or since the last reset when the interval had none). Percentiles are bucket bounds, so they are accurate to within a factor of two.
 
-**Hide idle** (on by default) hides counters and histograms that are still at zero. Pick a section tab to narrow the list.
+Each section is a collapsible group, closed by default, whose header shows how many metrics it lists. Open a group to see its metrics. Groups stay open or closed across refreshes.
+
+**Search metrics** narrows the groups to metrics whose name contains the search text (ignoring case), as the search on the main Dashboard does. Groups with a match open and show how many of their metrics match, and the rest are hidden. Clearing the search closes the groups again.
+
+**Hide idle** (on by default) hides counters and histograms that are still at zero. A section whose metrics are all idle has no group, and a note below the groups counts the hidden metrics.
 
 In a cluster, the dashboard reads with `CLUSTER`: counters and histograms are summed over every node, replicas included, and every node must have debug mode enabled. That read is itself a fan-out, so each refresh adds a little to the `fanout` counters. On a standalone server, the cluster map, fan-out, and slot migration metrics (the `asm`, `clustermap`, and `fanout` sections and the `exec_fanout_*` lane metrics) are not listed, since a standalone server has no cluster map, never fans out, and owns every slot.
 
