@@ -92,11 +92,11 @@ Events inside commands and background work that `INFO commandstats` cannot see, 
 | `string_interning` | Size and string count of the label string pool |
 | `task` | Background maintenance (retention trimming, tombstone cleanup, index optimization): runs started, completed, and skipped, run times, and work done |
 
-Each row shows the metric's OpenMetrics name (hover the help icon for its description), its kind, and its value:
+Each row shows the metric's OpenMetrics name (hover the help icon for its description) and its value, which depends on its kind:
 
-- **Counters** show their total and a per-second rate for the last refresh interval.
+- **Counters** show their total.
 - **Gauges** show their current value. In a cluster, each node's value is listed separately. A timestamp, such as when a task last completed, shows how long ago it was, or `never`.
-- **Histograms** show their observation count, observations per second, and the average, p50, and p99 for the last interval (or since the last reset when the interval had none). Percentiles are bucket bounds, so they are accurate to within a factor of two.
+- **Histograms** show the average, p50, and p99 for the last interval (or since the last reset when the interval had none), followed by their observation count in parentheses, abbreviated (`11.8K`). Percentiles are bucket bounds, so they are accurate to within a factor of two.
 
 Each section is a collapsible group, closed by default, whose header shows how many metrics it lists. Open a group to see its metrics. Groups stay open or closed across refreshes.
 
@@ -106,7 +106,7 @@ Each section is a collapsible group, closed by default, whose header shows how m
 
 In a cluster, the dashboard reads with `CLUSTER`: counters and histograms are summed over every node, replicas included, and every node must have debug mode enabled. That read is itself a fan-out, so each refresh adds a little to the `fanout` counters. On a standalone server, the cluster map, fan-out, and slot migration metrics (the `asm`, `clustermap`, and `fanout` sections and the `exec_fanout_*` lane metrics) are not listed, since a standalone server has no cluster map, never fans out, and owns every slot.
 
-**Reset** runs `TS._DEBUG METRICS RESET` (with `CLUSTER` in a cluster) after you confirm it. Counters and histograms start over from zero for everyone reading them, and gauges are left alone. Rates are left blank for the interval that contains the reset.
+**Reset** runs `TS._DEBUG METRICS RESET` (with `CLUSTER` in a cluster) after you confirm it. Counters and histograms start over from zero for everyone reading them, and gauges are left alone.
 
 ### Without TS._DEBUG
 
@@ -115,8 +115,6 @@ When `TS._DEBUG METRICS` is refused (debug mode off, no `admin` ACL permission, 
 - No histograms (durations), no descriptions, and no `exec` (worker lanes) or `clustermap` sections, which `INFO` does not carry.
 - Counters run since startup, and **Reset** is not offered: `INFO` ignores `TS._DEBUG METRICS RESET`.
 - In a cluster, the primaries are read (not the replicas). Counters are summed over them, and gauges are listed per primary.
-
-Rates are left blank for the interval in which the section switches between `TS._DEBUG` and `INFO`.
 
 ## In-flight Fan-outs
 
