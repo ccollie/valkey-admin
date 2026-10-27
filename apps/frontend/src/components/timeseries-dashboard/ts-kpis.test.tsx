@@ -23,9 +23,15 @@ describe("TsKpis", () => {
   it("shows the series, index, memory, and call figures", () => {
     render(<TsKpis nodeCount={1} rates={null} totals={totals} />)
 
-    for (const label of ["Series", "Label terms", "Module heap", "Ingest calls", "PromQL queued"]) {
+    for (const label of ["Series", "Label terms", "Module heap", "Ingest calls"]) {
       expect(screen.getByText(label)).toBeInTheDocument()
     }
+  })
+
+  it("leaves the PromQL queue to the PromQL query pool section", () => {
+    render(<TsKpis nodeCount={1} rates={null} totals={totals} />)
+
+    expect(screen.queryByText("PromQL queued")).not.toBeInTheDocument()
   })
 
   it("leaves the interned strings to the String interning section", () => {

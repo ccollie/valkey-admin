@@ -14,7 +14,7 @@ interface TsKpisProps {
 export function TsKpis({ totals, rates, nodeCount }: TsKpisProps) {
   const acrossNodes = nodeCount > 1 ? ` Summed over ${nodeCount} primaries.` : ""
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
       <StatCard
         label="Series"
         tooltip={<TooltipIcon description={`Series in the label index.${acrossNodes}`} size={14} />}
@@ -55,18 +55,6 @@ export function TsKpis({ totals, rates, nodeCount }: TsKpisProps) {
           />
         }
         value={formatRate(rates?.ingestCallsPerSec)}
-      />
-      <StatCard
-        label="PromQL queued"
-        tooltip={
-          <TooltipIcon
-            description={totals.promql.available
-              ? `${formatCount(totals.promql.running)} running. Queries waiting for a worker.`
-              : "This build of valkey-timeseries does not include PromQL."}
-            size={14}
-          />
-        }
-        value={totals.promql.available ? formatCount(totals.promql.queued) : "—"}
       />
     </div>
   )
