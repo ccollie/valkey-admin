@@ -7,12 +7,15 @@ import { Button } from "../ui/button"
 import { SearchInput } from "../ui/search-input"
 import { Skeleton } from "../ui/skeleton"
 import { copyToClipboard } from "../timeseries-chart/copy-matcher"
-import { UNSUPPORTED_MESSAGE } from "./labels-explorer"
+import { PINNED_HEADER_CELL, UNSUPPORTED_MESSAGE } from "./labels-explorer"
 import { toError, type LabelsExplorerError } from "./use-labels-explorer-data"
 import { filterMetrics, type FuzzyMatch, type LabelStatsFetcher } from "./explorer-data"
+import { cn } from "@/lib/utils"
 
 const PAGE_SIZE = 100
 const FILTER_DELAY_MS = 250
+// Pinned just under the search box (h-10 plus its pb-4).
+const HEADER_CLASS = cn(PINNED_HEADER_CELL, "top-14")
 
 // The name split into runs of matched and unmatched characters.
 function matchRuns(name: string, indices: number[]) {
@@ -109,9 +112,9 @@ export function MetricList({ labelStats, onExplore, onUse }: MetricListProps) {
       <>
         <table className="w-full">
           <thead>
-            <tr className="border-b-2 text-left dark:border-tw-dark-border">
-              <th className="px-4 py-2 font-semibold">Metric</th>
-              <th className="px-4 py-2 text-right font-semibold">Series</th>
+            <tr className="text-left">
+              <th className={HEADER_CLASS}>Metric</th>
+              <th className={cn(HEADER_CLASS, "text-right")}>Series</th>
             </tr>
           </thead>
           <tbody>
@@ -141,7 +144,7 @@ export function MetricList({ labelStats, onExplore, onUse }: MetricListProps) {
           </tbody>
         </table>
         {matches.length > shown && (
-          <Button className="self-center" onClick={() => setShown(shown + PAGE_SIZE)} size="sm" variant="outline">
+          <Button className="mt-4 self-center" onClick={() => setShown(shown + PAGE_SIZE)} size="sm" variant="outline">
             Show more
           </Button>
         )}
@@ -150,19 +153,25 @@ export function MetricList({ labelStats, onExplore, onUse }: MetricListProps) {
   }
 
   return (
-    <div className="flex flex-col gap-4 text-sm">
+    // No gap: the space under the search box is its own padding, so the pinned column headers can sit at a
+    // fixed offset below it.
+    // Keeps its full height and scrolls with the dialog: shrunk, its pinned children would stop at its bottom.
+    <div className="flex shrink-0 flex-col text-sm">
       {!error && (
-        <SearchInput
-          aria-label="Filter metric names"
-          autoFocus
-          onChange={(e) => setText(e.currentTarget.value)}
-          onClear={() => setText("")}
-          placeholder="Filter metric names…"
-          value={text}
-        />
+        // Stays in view while the list scrolls under it, so its background matches the dialog's.
+        <div className="sticky top-0 z-10 bg-white pb-4 dark:bg-tw-dark-primary">
+          <SearchInput
+            aria-label="Filter metric names"
+            autoFocus
+            onChange={(e) => setText(e.currentTarget.value)}
+            onClear={() => setText("")}
+            placeholder="Filter metric names…"
+            value={text}
+          />
+        </div>
       )}
       {metrics && metrics.length >= CARDINALITY.MAX_TOP_N && (
-        <p className="text-muted-foreground">
+        <p className="mb-4 text-muted-foreground">
           {`Showing the ${CARDINALITY.MAX_TOP_N.toLocaleString()} metrics with the most series`}
         </p>
       )}

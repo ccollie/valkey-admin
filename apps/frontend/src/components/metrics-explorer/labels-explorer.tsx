@@ -20,6 +20,12 @@ const SORT_OPTIONS = [
 
 export const UNSUPPORTED_MESSAGE = "The metrics explorer needs TS.LABELSTATS from the valkey-timeseries module."
 
+// A table header cell that stays put while the rows scroll under it; callers add its `top`. The rule under it is an
+// inset shadow, since a collapsed table's borders scroll away with the rows rather than staying on the pinned cells.
+export const PINNED_HEADER_CELL =
+  "sticky z-10 bg-white px-4 py-2 font-semibold shadow-[inset_0_-2px_0_var(--color-border)] " +
+  "dark:bg-tw-dark-primary dark:shadow-[inset_0_-2px_0_var(--color-tw-dark-border)]"
+
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-center gap-3">
@@ -66,9 +72,9 @@ export function LabelsExplorer({ selector, labelStats, onChange, onBack, onUse }
     results = (
       <table className={cn("w-full transition-opacity", refreshing && "opacity-50")}>
         <thead>
-          <tr className="border-b-2 text-left dark:border-tw-dark-border">
-            <th className="px-4 py-2 font-semibold">Label</th>
-            <th className="px-4 py-2 font-semibold">Values</th>
+          <tr className="text-left">
+            <th className={cn(PINNED_HEADER_CELL, "top-0")}>Label</th>
+            <th className={cn(PINNED_HEADER_CELL, "top-0")}>Values</th>
           </tr>
         </thead>
         {/* Keyed by the selector so each change closes open editors and expanded lists. */}
@@ -89,8 +95,9 @@ export function LabelsExplorer({ selector, labelStats, onChange, onBack, onUse }
   }
 
   return (
-    <div className="flex flex-col gap-4 text-sm">
-      <div className="flex flex-col gap-3">
+    // Shrinks to the dialog's height so the header stays put and only the label table scrolls.
+    <div className="flex min-h-0 flex-col gap-4 text-sm">
+      <div className="flex shrink-0 flex-col gap-3">
         <Field label="Selector:">
           <code className="min-w-0 flex-1 rounded-md border bg-muted px-2.5 py-1 font-mono break-all dark:border-tw-dark-border">
             {text}
@@ -115,14 +122,14 @@ export function LabelsExplorer({ selector, labelStats, onChange, onBack, onUse }
           {status === "loading" ? "loading…" : totalSeries !== null ? `${totalSeries.toLocaleString()} series` : "—"}
         </Field>
       </div>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex shrink-0 items-center justify-between gap-2">
         <Button onClick={onBack} size="sm" variant="outline">
           <ArrowLeft />
           Back to all metrics
         </Button>
         <ButtonGroup onChange={(value) => setSort(value as LabelSort)} options={SORT_OPTIONS} value={sort} />
       </div>
-      {results}
+      <div className="min-h-0 overflow-y-auto">{results}</div>
     </div>
   )
 }
