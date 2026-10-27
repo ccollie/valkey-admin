@@ -66,9 +66,53 @@ describe("LabelsExplorer", () => {
     expect(rows).toEqual(["env", "host"])
   })
 
+  it("starts labels collapsed, except the ones with filters", async () => {
+    renderExplorer(http({ label: "env", op: "=", value: "prod" }), async ({ label }) =>
+      label === "env"
+        ? makeStats(6300, [], ENV_VALUES)
+        : makeStats(130, [["__name__=http", 130], ["env=prod", 130], ["host=a", 70], ["host=b", 60]]))
+    expect(await screen.findByText("130 series")).toBeInTheDocument()
+    const env = within(labelRow("env"))
+    expect(env.getByRole("button", { name: "env" })).toHaveAttribute("aria-expanded", "true")
+    expect(env.getByRole("button", { name: "\"staging\" (5,900 series)" })).toBeInTheDocument()
+    const host = within(labelRow("host"))
+    expect(host.getByRole("button", { name: "host" })).toHaveAttribute("aria-expanded", "false")
+    // Collapsed, a label still shows its value count and its Filter… button.
+    expect(host.getByText("2 values")).toBeInTheDocument()
+    expect(host.getByRole("button", { name: "Filter…" })).toBeInTheDocument()
+    expect(host.queryByRole("button", { name: "\"a\" (70 series)" })).not.toBeInTheDocument()
+  })
+
+  it("expands and collapses a label", async () => {
+    const { user } = renderExplorer(http(), async () => HTTP_STATS)
+    const toggle = await screen.findByRole("button", { name: "host" })
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute("aria-expanded", "true")
+    expect(within(labelRow("host")).getByRole("button", { name: "\"a\" (3,200 series)" })).toBeInTheDocument()
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute("aria-expanded", "false")
+    expect(within(labelRow("host")).queryByRole("button", { name: "\"a\" (3,200 series)" })).not.toBeInTheDocument()
+  })
+
+  it("keeps a label the user expanded open when the selector changes", async () => {
+    const { user, view } = renderExplorer(http(), async () => HTTP_STATS)
+    await user.click(await screen.findByRole("button", { name: "host" }))
+    view.rerender(
+      <LabelsExplorer
+        labelStats={async () => HTTP_STATS}
+        onBack={vi.fn()}
+        onChange={vi.fn()}
+        onUse={vi.fn()}
+        selector={http({ label: "env", op: "=", value: "prod" })}
+      />,
+    )
+    expect(await screen.findByRole("button", { name: "host" })).toHaveAttribute("aria-expanded", "true")
+  })
+
   it("adds label=\"value\" when a value is clicked", async () => {
     const { onChange, user } = renderExplorer(http(), async () => HTTP_STATS)
-    await user.click(await screen.findByRole("button", { name: "\"prod\" (130 series)" }))
+    await user.click(await screen.findByRole("button", { name: "env" }))
+    await user.click(screen.getByRole("button", { name: "\"prod\" (130 series)" }))
     expect(onChange).toHaveBeenCalledWith({ metric: "http", matchers: [{ label: "env", op: "=", value: "prod" }] })
   })
 
@@ -208,6 +252,7 @@ describe("LabelsExplorer", () => {
         ? makeStats(700, [], [...pairs.map(([p, n]): [string, number] => [p.slice(5), n]), ["h7", 1]])
         : makeStats(700, pairs))
     const host = within(await screen.findByRole("row", { name: "host" }))
+    await user.click(host.getByRole("button", { name: "host" }))
     expect(host.getAllByRole("button", { name: /series\)$/ })).toHaveLength(5)
     await user.click(host.getByRole("button", { name: "Show 2 more values…" }))
     expect(labelStats).toHaveBeenCalledWith({ filter: "http", label: "host" })
@@ -228,6 +273,7 @@ describe("LabelsExplorer", () => {
         : makeStats(9000, [...envValues.slice(0, 3).map(([v, n]): [string, number] => [`env=${v}`, n]), ...pods]))
     const env = within(await screen.findByRole("row", { name: "env" }))
     expect(env.getByText("3+ values")).toBeInTheDocument()
+    await user.click(env.getByRole("button", { name: "env" }))
     await user.click(env.getByRole("button", { name: "Show all values…" }))
     expect(labelStats).toHaveBeenCalledWith({ filter: "http", label: "env" })
     expect(await env.findByRole("button", { name: "\"perf\" (1 series)" })).toBeInTheDocument()
