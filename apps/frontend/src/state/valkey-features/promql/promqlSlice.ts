@@ -11,6 +11,9 @@ type PromqlStatus = typeof PENDING | typeof FULFILLED | typeof ERROR
 export type PromqlTab = "table" | "graph" | "json"
 export type { GraphDisplayMode, GraphLegendSettings, GraphLegendView }
 export type QueryKind = PromqlQuery["kind"]
+// "auto" draws a histogram as a heatmap and anything else as lines; a heatmap of anything but a
+// histogram is drawn as lines too.
+export type PromqlGraphDisplayMode = "auto" | GraphDisplayMode | "heatmap"
 
 export type GraphResolution =
   | { type: "auto"; density: "low" | "medium" | "high" }
@@ -36,7 +39,7 @@ export interface PromqlPanel {
   // because the chart unmounts on an error or a tab change. See panelUpdated for what clears it.
   zoomOrigin: PromqlZoomOrigin | null
   resolution: GraphResolution
-  displayMode: GraphDisplayMode
+  displayMode: PromqlGraphDisplayMode
   legend: GraphLegendSettings
   // Shows the expression's syntax tree, each node with its own result.
   showTree: boolean
@@ -103,7 +106,7 @@ export const newPromqlPanel = (id: string): PromqlPanel => ({
   range: 60 * 60 * 1000,
   zoomOrigin: null,
   resolution: { type: "auto", density: "medium" },
-  displayMode: "lines",
+  displayMode: "auto",
   legend: { view: "lines", hideCommonLabels: false, hideStats: false, format: "", groupBy: "" },
   showTree: false,
   runCount: 0,
