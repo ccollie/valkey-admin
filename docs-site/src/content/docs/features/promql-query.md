@@ -71,11 +71,24 @@ The **Graph** tab runs a range query and plots each series.
 | Range | How far back the graph reaches, as a Prometheus duration (`1h`, `6h`, `2d`). The − and + buttons step through common ranges. |
 | End time | Where the graph ends; empty means now. |
 | Resolution | The query step: automatic (low, medium, or high detail for the range), a fixed step, or a custom duration. A query is refused above 11,000 points per series. |
-| Unstacked / Stacked | Draws the series as lines or as stacked areas. |
+| Unstacked / Stacked / Heatmap | Draws the series as lines, as stacked areas, or, for a histogram, as a heatmap. **Heatmap** appears only when the result is histogram buckets. |
 
 At most 1,000 series are graphed; an alert above the graph says when there were more. NaN and infinite values appear as gaps.
 
 Hovering lists the values of the series nearest the cursor, highest first (up to 10, then "and N more"), and a dot on each line marks the sample it shows (Stacked leaves out the dots). If the series are too many and too finely sampled to draw as they are, the graph merges samples onto a coarser step and says so under the chart: "Samples aligned to 5m for display."
+
+### Heatmap
+
+A result made only of classic histogram buckets, series with an `le` label such as `sum by (le) (rate(request_duration_seconds_bucket[5m]))`, is drawn as a heatmap until you pick Unstacked or Stacked. The pick stays for later expressions; a result that is not a histogram is always drawn as lines or a stack.
+
+- Time runs across and buckets run up, one row per bucket, labeled with its bounds. Each column is one query step.
+- **% of step** colors each cell by its share of the step's observations; **Count** colors it by the bucket's own count. Darker cells hold more (lighter in the dark theme), and the scale under the chart gives the least and most a cell holds.
+- Hovering a cell shows its time, bucket range, count, and share of the step.
+- Series that share their labels other than `le` make one histogram, so `sum by (le, instance) (...)` draws a heatmap for each instance, up to 20; an alert says when there were more.
+- Empty buckets at the bottom and top are left out; empty buckets between them keep their rows.
+- If the buckets still carry their `_bucket` metric name, they are the counters' totals since they started rather than the observations in each step, and an alert suggests wrapping the expression in `rate()` or `increase()`.
+
+Zoom and pan work on a heatmap as they do on lines.
 
 ### Zoom and pan
 

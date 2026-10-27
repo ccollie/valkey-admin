@@ -1,24 +1,97 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react"
-import { ChartArea, ChartLine, Loader2, ZoomOut } from "lucide-react"
+import { ChartArea, ChartLine, Grid3x3, Loader2, ZoomOut } from "lucide-react"
 import { PENDING } from "@common/src/constants"
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert"
 import { Button } from "../ui/button"
 import { ButtonGroup } from "../ui/button-group"
 import { createColorAssigner } from "../timeseries-chart/chart-data"
+import { HeatmapChart } from "../timeseries-chart/heatmap-chart"
 import { SeriesChart } from "../timeseries-chart/series-chart"
 import { maxSpanForStep } from "../timeseries-chart/zoom"
 import { EmptyResult, PromqlResultView, QueryStats } from "./promql-result-view"
 import { RangeInput, ResolutionInput, TimeInput } from "./promql-time-controls"
-import { buildGraphData } from "./promql-graph-data"
+import { buildGraphData, type StepGrid } from "./promql-graph-data"
+import { buildHeatmaps, graphModeFor, groupHistograms, type HistogramGroup } from "./promql-heatmap-data"
+import { SeriesName } from "./series-name"
 import { usePanelQuery } from "./use-panel-query"
 import type { PromqlMatrixSeries, PromqlRangeQuery } from "@common/src/timeseries-promql"
+import type { HeatmapScale } from "../timeseries-chart/heatmap-cells"
 import type { TimeWindow } from "../timeseries-chart/zoom"
-import type { GraphDisplayMode, GraphLegendSettings, PromqlPanel } from "@/state/valkey-features/promql/promqlSlice"
+import type { GraphLegendSettings, PromqlGraphDisplayMode, PromqlPanel } from "@/state/valkey-features/promql/promqlSlice"
 
-function GraphResult({ matrix, query, displayMode, legend, onChangeLegend, onZoom, maxZoomSpan }: {
-  matrix: PromqlMatrixSeries[]
+// Beyond this many histograms the rest are left out with a notice, as lines are past MAX_GRAPH_SERIES.
+export const MAX_HEATMAPS = 20
+const HEATMAP_HEIGHT = 360
+// Several heatmaps are drawn lower, so more of them fit on screen.
+const MULTI_HEATMAP_HEIGHT = 240
+
+function HeatmapResult({ groups, grid, query, onZoom, maxZoomSpan }: {
+  groups: HistogramGroup[]
+  grid: StepGrid
   query: PromqlRangeQuery
-  displayMode: GraphDisplayMode
+  onZoom: (window: TimeWindow) => void
+  maxZoomSpan: number
+}) {
+  const [scale, setScale] = useState<HeatmapScale>("percent")
+  const heatmaps = useMemo(() => buildHeatmaps(groups.slice(0, MAX_HEATMAPS), grid), [groups, grid])
+  const height = heatmaps.length > 1 ? MULTI_HEATMAP_HEIGHT : HEATMAP_HEIGHT
+  return (
+    <>
+      {groups.length > heatmaps.length && (
+        <Alert>
+          <AlertTitle>Showing limited results</AlertTitle>
+          <AlertDescription>
+            The query returned {groups.length.toLocaleString()} histograms; only the first {heatmaps.length} are drawn.
+          </AlertDescription>
+        </Alert>
+      )}
+      {heatmaps.some((h) => h.rawCounters) && (
+        <Alert>
+          <AlertTitle>Cumulative bucket counters</AlertTitle>
+          <AlertDescription>
+            Each step shows every observation since the counters started. Wrap the expression in rate() or increase()
+            to see the observations made during each step.
+          </AlertDescription>
+        </Alert>
+      )}
+      <div className="flex justify-end">
+        <ButtonGroup
+          onChange={(value) => setScale(value as HeatmapScale)}
+          options={[
+            { value: "percent", label: "% of step" },
+            { value: "count", label: "Count" },
+          ]}
+          value={scale}
+        />
+      </div>
+      {heatmaps.map((heatmap) => (
+        <section className="flex flex-col gap-1" key={heatmap.key}>
+          {Object.keys(heatmap.labels).length > 0 && (
+            <div className="font-mono text-sm break-all">
+              <SeriesName format labels={heatmap.labels} />
+            </div>
+          )}
+          <HeatmapChart
+            cells={heatmap}
+            domain={[query.start, query.end]}
+            height={height}
+            label={`Heatmap of ${heatmap.name}`}
+            maxZoomSpan={maxZoomSpan}
+            onZoom={onZoom}
+            scale={scale}
+          />
+        </section>
+      ))}
+    </>
+  )
+}
+
+function GraphResult({ matrix, histograms, query, displayMode, legend, onChangeLegend, onZoom, maxZoomSpan }: {
+  matrix: PromqlMatrixSeries[]
+  // The histograms the matrix is made of; null when it is not histogram buckets.
+  histograms: HistogramGroup[] | null
+  query: PromqlRangeQuery
+  displayMode: PromqlGraphDisplayMode
   legend: GraphLegendSettings
   onChangeLegend: (changes: Partial<GraphLegendSettings>) => void
   onZoom: (window: TimeWindow) => void
@@ -32,9 +105,16 @@ function GraphResult({ matrix, query, displayMode, legend, onChangeLegend, onZoo
   const [answered, setAnswered] = useState({ matrix, query })
   if (answered.matrix !== matrix) setAnswered({ matrix, query })
   const grid = answered.matrix === matrix ? answered.query : query
-  const data = useMemo(() => buildGraphData(matrix, query.expr, undefined, grid, colorFor), [matrix, query.expr, grid, colorFor])
+  const mode = graphModeFor(displayMode, histograms !== null)
+  const data = useMemo(
+    () => (mode === "heatmap" ? null : buildGraphData(matrix, query.expr, undefined, grid, colorFor)),
+    [mode, matrix, query.expr, grid, colorFor],
+  )
   const [hidden, setHidden] = useState<Set<string>>(new Set())
-  if (data.series.length === 0) return <EmptyResult />
+  if (mode === "heatmap" && histograms) {
+    return <HeatmapResult grid={grid} groups={histograms} maxZoomSpan={maxZoomSpan} onZoom={onZoom} query={query} />
+  }
+  if (!data || mode === "heatmap" || data.series.length === 0) return <EmptyResult />
   return (
     <>
       {data.totalSeries > data.series.length && (
@@ -46,7 +126,7 @@ function GraphResult({ matrix, query, displayMode, legend, onChangeLegend, onZoo
         </Alert>
       )}
       <SeriesChart
-        displayMode={displayMode}
+        displayMode={mode}
         domain={[query.start, query.end]}
         hidden={hidden}
         legend={legend}
@@ -87,6 +167,14 @@ export function PromqlGraphTab({ connectionId, panel, onChange }: PromqlGraphTab
     const { endTime, range, zoomOrigin } = panelRef.current
     onChange({ range: Math.round(end - start), endTime: Math.round(end), zoomOrigin: zoomOrigin ?? { endTime, range } })
   }
+  // Whether the result on screen is histogram buckets, which can be drawn as a heatmap.
+  const shownResult = query?.result
+  const histograms = useMemo(
+    () => (shownResult?.resultType === "matrix" ? groupHistograms(shownResult.result) : null),
+    [shownResult],
+  )
+  const mode = graphModeFor(panel.displayMode, histograms !== null)
+
   const resetZoom = () => {
     const origin = panelRef.current.zoomOrigin
     if (origin) onChange({ range: origin.range, endTime: origin.endTime, zoomOrigin: null })
@@ -111,12 +199,14 @@ export function PromqlGraphTab({ connectionId, panel, onChange }: PromqlGraphTab
           )}
         </div>
         <ButtonGroup
-          onChange={(displayMode) => onChange({ displayMode: displayMode as GraphDisplayMode })}
+          // Picking the mode already drawn keeps "auto", so the next histogram is still a heatmap.
+          onChange={(displayMode) => displayMode !== mode && onChange({ displayMode: displayMode as PromqlGraphDisplayMode })}
           options={[
             { value: "lines", label: <><ChartLine size={15} />Unstacked</> },
             { value: "stacked", label: <><ChartArea size={15} />Stacked</> },
+            ...(histograms ? [{ value: "heatmap", label: <><Grid3x3 size={15} />Heatmap</> }] : []),
           ]}
-          value={panel.displayMode}
+          value={mode}
         />
       </div>
       <div className="flex items-center gap-2 empty:hidden">
@@ -128,6 +218,7 @@ export function PromqlGraphTab({ connectionId, panel, onChange }: PromqlGraphTab
           result.resultType === "matrix" && query?.query.kind === "range" ? (
             <GraphResult
               displayMode={panel.displayMode}
+              histograms={histograms}
               // Remounts for another expression, so hidden series do not carry over to unrelated lines.
               // A zoom, a new range or a new step keeps them.
               key={query.query.expr}

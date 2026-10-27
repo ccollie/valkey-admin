@@ -134,7 +134,7 @@ MIT License
 "Licensor" shall mean the copyright owner or entity authorized by
 ** long@5.3.2 - https://github.com/dcodeIO/long.js
 "Licensor" shall mean the copyright owner or entity authorized by
-** VictoriaMetrics vmui (portions of the chart code in apps/frontend/src/components/timeseries-chart are adapted from it) - https://github.com/VictoriaMetrics/VictoriaMetrics
+** VictoriaMetrics vmui (portions of the chart code in apps/frontend/src/components/timeseries-chart and the heatmap data in apps/frontend/src/components/promql-query are adapted from it) - https://github.com/VictoriaMetrics/VictoriaMetrics
 Copyright 2019-2026 VictoriaMetrics, Inc.
 
 Apache License
