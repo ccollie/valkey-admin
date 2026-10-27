@@ -99,7 +99,8 @@ describe("MetricsExplorerDialog", () => {
 
   it("accepts the formatted selector", async () => {
     const { onAccept, onClose, user } = renderDialog("cpu")
-    await user.click(await screen.findByRole("button", { name: "\"a\" (8 series)" }))
+    await user.click(await screen.findByRole("button", { name: "host" }))
+    await user.click(screen.getByRole("button", { name: "\"a\" (8 series)" }))
     expect(await screen.findByText("8 series")).toBeInTheDocument()
     expect(within(filters()).getByText("host=\"a\"")).toBeInTheDocument()
 

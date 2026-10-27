@@ -1,5 +1,5 @@
 import { useId, useState } from "react"
-import { X } from "lucide-react"
+import { ChevronRight, X } from "lucide-react"
 import { Button } from "../ui/button"
 import { Input } from "../ui/input"
 import { Select } from "../ui/select"
@@ -71,13 +71,16 @@ function FilterEditor({ label, values, onApply, onCancel }: FilterEditorProps) {
 
 interface LabelTableRowProps {
   row: LabelRow
+  // Whether the row lists its values; collapsed, it shows only their count.
+  open: boolean
+  onToggle: () => void
   onPick: (value: string) => void
   onApply: (matcher: ExplorerMatcher) => void
   onRemove: (matcher: ExplorerMatcher) => void
   onExpand: () => void
 }
 
-export function LabelTableRow({ row, onPick, onApply, onRemove, onExpand }: LabelTableRowProps) {
+export function LabelTableRow({ row, open, onToggle, onPick, onApply, onRemove, onExpand }: LabelTableRowProps) {
   const [editing, setEditing] = useState(false)
   const [full, setFull] = useState(false)
   const shown = full ? row.values : row.values.slice(0, TOP_VALUES)
@@ -87,7 +90,15 @@ export function LabelTableRow({ row, onPick, onApply, onRemove, onExpand }: Labe
     <tr aria-label={row.name} className="border-b align-top dark:border-tw-dark-border">
       <td className="w-1/2 px-4 py-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-mono break-all">{row.name}</span>
+          <button
+            aria-expanded={open}
+            className="flex cursor-pointer items-center gap-1 text-left font-mono break-all hover:text-primary"
+            onClick={onToggle}
+            type="button"
+          >
+            <ChevronRight aria-hidden className={cn("size-4 shrink-0 transition-transform", open && "rotate-90")} />
+            {row.name}
+          </button>
           {editing ? (
             <FilterEditor label={row.name} onApply={onApply} onCancel={() => setEditing(false)} values={row.values} />
           ) : row.matchers.length > 0 ? (
@@ -100,46 +111,51 @@ export function LabelTableRow({ row, onPick, onApply, onRemove, onExpand }: Labe
         </div>
       </td>
       <td className="w-1/2 px-4 py-2">
-        <Typography className="mb-1 font-semibold" variant="bodySm">
+        {/* As tall as the Filter… button, so the count lines up with the label beside it. */}
+        <Typography className="font-semibold leading-8" variant="bodySm">
           {`${count} ${row.values.length === 1 && !row.truncated ? "value" : "values"}`}
         </Typography>
-        <ul>
-          {shown.map(({ name, count }) => {
-            const selected = row.selected.has(name)
-            return (
-              <li key={name}>
-                <button
-                  aria-pressed={selected}
-                  className={cn(
-                    "rounded px-1 text-left hover:bg-accent cursor-pointer",
-                    selected && "bg-primary/10 font-medium text-primary",
-                  )}
-                  onClick={() => onPick(name)}
-                  title="Click to filter by value"
-                  type="button"
-                >
-                  <span className="font-mono break-all">{quote(name)}</span>{" "}
-                  <span className="text-muted-foreground">({count.toLocaleString()} series)</span>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-        {full ? (
-          <Button className="h-auto p-0" onClick={() => setFull(false)} size="sm" variant="link">Hide full values</Button>
-        ) : (row.truncated || row.values.length > TOP_VALUES) && (
-          // A cut-off list may be missing values (even all of them), so its count is unknown.
-          <Button
-            className="h-auto p-0"
-            onClick={() => {
-              setFull(true)
-              onExpand()
-            }}
-            size="sm"
-            variant="link"
-          >
-            {row.truncated ? "Show all values…" : `Show ${(row.values.length - TOP_VALUES).toLocaleString()} more values…`}
-          </Button>
+        {open && (
+          <>
+            <ul>
+              {shown.map(({ name, count }) => {
+                const selected = row.selected.has(name)
+                return (
+                  <li key={name}>
+                    <button
+                      aria-pressed={selected}
+                      className={cn(
+                        "rounded px-1 text-left hover:bg-accent cursor-pointer",
+                        selected && "bg-primary/10 font-medium text-primary",
+                      )}
+                      onClick={() => onPick(name)}
+                      title="Click to filter by value"
+                      type="button"
+                    >
+                      <span className="font-mono break-all">{quote(name)}</span>{" "}
+                      <span className="text-muted-foreground">({count.toLocaleString()} series)</span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+            {full ? (
+              <Button className="h-auto p-0" onClick={() => setFull(false)} size="sm" variant="link">Hide full values</Button>
+            ) : (row.truncated || row.values.length > TOP_VALUES) && (
+              // A cut-off list may be missing values (even all of them), so its count is unknown.
+              <Button
+                className="h-auto p-0"
+                onClick={() => {
+                  setFull(true)
+                  onExpand()
+                }}
+                size="sm"
+                variant="link"
+              >
+                {row.truncated ? "Show all values…" : `Show ${(row.values.length - TOP_VALUES).toLocaleString()} more values…`}
+              </Button>
+            )}
+          </>
         )}
       </td>
     </tr>

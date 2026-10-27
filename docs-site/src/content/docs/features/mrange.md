@@ -44,7 +44,7 @@ A field the server would reject is marked, and that query's **Run** stays disabl
 The book icon at the right of a query's Filter opens the metrics explorer, which builds a selector from what the server holds:
 
 1. Pick a metric from the list of metric names, ranked by series count. **Use metric** takes the bare name.
-2. Narrow it by labels: each label lists its values with their series counts. Click a value, or use **Filter…** for another operator, and the matching series count updates. **Use selector** takes the result, such as `cpu{host="a"}`.
+2. Narrow it by labels: each label shows how many values it has. Click a label to list its values with their series counts (labels you have already filtered on start open). Click a value, or use **Filter…** for another operator, and the matching series count updates. **Use selector** takes the result, such as `cpu{host="a"}`.
 
 Opened on a line that already holds a selector, the explorer starts from its metric and matchers. Accepting replaces only the selector under the cursor (its line, or every line of a selector that spans several), so the other lines keep their filters; **Cmd/Ctrl+Z** undoes it. Closing the explorer (✕ or Escape) leaves the filter as it was; Escape inside a **Filter…** editor only cancels that editor. Accepting does not run the query.
 
