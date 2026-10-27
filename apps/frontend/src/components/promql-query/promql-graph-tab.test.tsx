@@ -2,15 +2,17 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ERROR, FULFILLED, PENDING } from "@common/src/constants"
-import { PromqlGraphTab } from "./promql-graph-tab"
+import { MAX_HEATMAPS, PromqlGraphTab } from "./promql-graph-tab"
 import { PromqlResultView } from "./promql-result-view"
 import { MAX_ZOOM_SPAN, type TimeWindow } from "../timeseries-chart/zoom"
 import type { ComponentProps } from "react"
 import type { PromqlMatrixSeries, PromqlRangeQuery } from "@common/src/timeseries-promql"
+import type { HeatmapChart } from "../timeseries-chart/heatmap-chart"
 import type { SeriesChart } from "../timeseries-chart/series-chart"
 import { newPromqlPanel, type PromqlPanel, type PromqlQueryResult } from "@/state/valkey-features/promql/promqlSlice"
 
 type ChartProps = ComponentProps<typeof SeriesChart>
+type HeatmapProps = ComponentProps<typeof HeatmapChart>
 
 // The query result the tab reads and the props the chart was given on each render, which the
 // mocks below share with the tests.
@@ -18,6 +20,7 @@ const mocked = vi.hoisted(() => ({
   query: undefined as PromqlQueryResult | undefined,
   chartProps: [] as ChartProps[],
   chartMounts: 0,
+  heatmapProps: [] as HeatmapProps[],
 }))
 
 vi.mock("./use-panel-query", () => ({ usePanelQuery: () => mocked.query }))
@@ -35,6 +38,13 @@ vi.mock("../timeseries-chart/series-chart", async () => {
     },
   }
 })
+
+vi.mock("../timeseries-chart/heatmap-chart", () => ({
+  HeatmapChart: (props: HeatmapProps) => {
+    mocked.heatmapProps.push(props)
+    return <div aria-label={props.label} role="figure" />
+  },
+}))
 
 const HOUR = 3_600_000
 // An arbitrary instant.
@@ -107,6 +117,7 @@ beforeEach(() => {
   mocked.query = rangeResult()
   mocked.chartProps = []
   mocked.chartMounts = 0
+  mocked.heatmapProps = []
 })
 
 describe("PromqlGraphTab zoom", () => {
@@ -382,5 +393,87 @@ describe("PromqlResultView", () => {
   it("does not dim an arrived result", () => {
     render(<PromqlResultView query={rangeResult()}>{() => <p>shown</p>}</PromqlResultView>)
     expect(shown()).not.toHaveClass("opacity-50")
+  })
+})
+
+describe("PromqlGraphTab heatmap", () => {
+  // A histogram's bucket series at the default result's three steps.
+  const buckets = (labels: Record<string, string> = {}): PromqlMatrixSeries[] =>
+    ["0.1", "1", "+Inf"].map((le, i) => ({
+      metric: { ...labels, le },
+      values: [T - 28_000, T - 14_000, T].map((t) => [t, String(i + 1)] as [number, string]),
+    }))
+  const heatmapButton = () => screen.queryByRole("button", { name: "Heatmap" })
+
+  it("draws a histogram as a heatmap until another mode is picked", () => {
+    mocked.query = rangeResult({ matrix: buckets() })
+    renderTab()
+    expect(mocked.heatmapProps).not.toHaveLength(0)
+    expect(mocked.chartProps).toHaveLength(0)
+    expect(heatmapButton()).not.toBeNull()
+    const { cells, domain, scale } = mocked.heatmapProps.at(-1)!
+    expect(cells.buckets.map((b) => b.upper)).toEqual([0.1, 1, Infinity])
+    expect(domain).toEqual([T - HOUR, T])
+    expect(scale).toBe("percent")
+  })
+
+  it("offers no heatmap for anything but histogram buckets", () => {
+    renderTab({ displayMode: "heatmap" })
+    expect(heatmapButton()).toBeNull()
+    expect(chartProps().displayMode).toBe("lines")
+    expect(mocked.heatmapProps).toHaveLength(0)
+  })
+
+  it("draws a histogram as lines once Unstacked is picked", () => {
+    mocked.query = rangeResult({ matrix: buckets() })
+    renderTab({ displayMode: "lines" })
+    expect(chartProps().displayMode).toBe("lines")
+    expect(chartProps().series).toHaveLength(3)
+    expect(mocked.heatmapProps).toHaveLength(0)
+  })
+
+  it("stores a picked mode, but not the one already drawn", async () => {
+    mocked.query = rangeResult({ matrix: buckets() })
+    const { onChange, user } = renderTab()
+    await user.click(heatmapButton()!)
+    expect(onChange).not.toHaveBeenCalled()
+    await user.click(screen.getByRole("button", { name: "Unstacked" }))
+    expect(onChange).toHaveBeenCalledWith({ displayMode: "lines" })
+  })
+
+  it("draws one heatmap per histogram, named by its labels", () => {
+    mocked.query = rangeResult({ matrix: [...buckets({ instance: "a" }), ...buckets({ instance: "b" })] })
+    renderTab()
+    expect(screen.getByRole("figure", { name: "Heatmap of {instance=\"a\"}" })).toBeTruthy()
+    expect(screen.getByRole("figure", { name: "Heatmap of {instance=\"b\"}" })).toBeTruthy()
+    expect(mocked.heatmapProps.at(-1)!.height).toBeLessThan(360)
+  })
+
+  it("draws at most MAX_HEATMAPS histograms and says so", () => {
+    const matrix = Array.from({ length: MAX_HEATMAPS + 1 }, (_, i) => buckets({ instance: String(i) })).flat()
+    mocked.query = rangeResult({ matrix })
+    renderTab()
+    expect(screen.getAllByRole("figure")).toHaveLength(MAX_HEATMAPS)
+    expect(screen.getByText("Showing limited results")).toBeTruthy()
+  })
+
+  it("warns when the buckets are still cumulative counters", () => {
+    mocked.query = rangeResult({ matrix: buckets({ __name__: "latency_bucket" }) })
+    renderTab()
+    expect(screen.getByText("Cumulative bucket counters")).toBeTruthy()
+  })
+
+  it("switches the cells between shares and counts", async () => {
+    mocked.query = rangeResult({ matrix: buckets() })
+    const { user } = renderTab()
+    await user.click(screen.getByRole("button", { name: "Count" }))
+    expect(mocked.heatmapProps.at(-1)!.scale).toBe("count")
+  })
+
+  it("zooms as the line chart does", () => {
+    mocked.query = rangeResult({ matrix: buckets() })
+    const { onChange } = renderTab({ range: HOUR, endTime: null })
+    mocked.heatmapProps.at(-1)!.onZoom!([T, T + 60_000])
+    expect(onChange).toHaveBeenCalledWith({ range: 60_000, endTime: T + 60_000, zoomOrigin: { endTime: null, range: HOUR } })
   })
 })
