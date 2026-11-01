@@ -3,12 +3,14 @@ import assert from "node:assert"
 import {
   DEFAULT_TIMESERIES_VIEW,
   buildTimeSeriesAlterArgs,
+  buildTimeSeriesCreateArgs,
   buildTimeSeriesQuery,
   formatTimeSeriesDuration,
   isDefaultTimeSeriesView,
   buildTimeSeriesRangeArgs,
   isTimeSeriesType,
   parseTimeSeriesInfo,
+  parseTimeSeriesLabels,
   parseTimeSeriesSamples,
   toReplyEntries
 } from "../timeseries"
@@ -122,6 +124,32 @@ describe("buildTimeSeriesAlterArgs", () => {
       buildTimeSeriesAlterArgs("k", { retention: 0, duplicatePolicy: "LAST", labels: { a: "1" } }),
       ["TS.ALTER", "k", "RETENTION", "0", "DUPLICATE_POLICY", "LAST", "LABELS", "a", "1"],
     )
+  })
+})
+
+describe("buildTimeSeriesCreateArgs", () => {
+  it("leaves every option to the module's defaults when none is given", () => {
+    assert.deepStrictEqual(buildTimeSeriesCreateArgs("k", {}), ["TS.CREATE", "k"])
+  })
+
+  it("builds retention, policy and labels, with LABELS last", () => {
+    assert.deepStrictEqual(
+      buildTimeSeriesCreateArgs("k", { labels: { a: "1", b: "2" }, duplicatePolicy: "SUM", retention: 3600000.9 }),
+      ["TS.CREATE", "k", "RETENTION", "3600000", "DUPLICATE_POLICY", "SUM", "LABELS", "a", "1", "b", "2"],
+    )
+  })
+})
+
+describe("parseTimeSeriesLabels", () => {
+  it("reads one name=value per line, skipping blank lines", () => {
+    assert.deepStrictEqual(parseTimeSeriesLabels(" job = api \n\nregion=us=east\n"), {
+      labels: { job: "api", region: "us=east" },
+    })
+  })
+
+  it("names the first malformed line", () => {
+    assert.deepStrictEqual(parseTimeSeriesLabels("job=api\nregion"), { error: "Line 2: expected name=value" })
+    assert.deepStrictEqual(parseTimeSeriesLabels("=api"), { error: "Line 1: expected name=value" })
   })
 })
 

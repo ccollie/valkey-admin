@@ -15,6 +15,7 @@ export const mockConnectionState = (
     keyEvictionPolicy: "allkeys-lru",
     clusterSlotStatsEnabled: false,
     jsonModuleAvailable: false,
+    timeseriesModuleAvailable: false,
   },
   connectionHistory: [
     {

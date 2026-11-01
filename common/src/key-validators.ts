@@ -1,4 +1,5 @@
 import { KEY_TYPES } from "./constants.js"
+import { parseTimeSeriesLabels } from "./timeseries.js"
 interface ValidationData {
   keyName: string
   keyType: string
@@ -9,6 +10,8 @@ interface ValidationData {
   setFields?: string[]
   zsetFields?: Array<{ key: string; value: string }>
   streamFields?: Array<{ field: string; value: string }>
+  tsRetention?: string
+  tsLabels?: string
 }
 
 interface ValidationRule {
@@ -127,6 +130,30 @@ export const JsonSpec: ValidationRule[] = [
   },
 ]
 
+const tsLabels = (key: ValidationData) => parseTimeSeriesLabels(key.tsLabels ?? "")
+
+export const TimeSeriesSpec: ValidationRule[] = [
+  ...BaseSpec,
+  {
+    validatorFn: (key) => key.keyType === KEY_TYPES.TIMESERIES && isNotBlank(key.tsRetention) &&
+      !(Number.isInteger(Number(key.tsRetention)) && Number(key.tsRetention) >= 0),
+    error: "Retention must be a whole number of milliseconds (0 for no expiry)",
+  },
+  {
+    validatorFn: (key) => key.keyType === KEY_TYPES.TIMESERIES && "error" in tsLabels(key),
+    error: "Labels must be one name=value per line",
+  },
+  {
+    // The module rejects a label with an empty value
+    validatorFn: (key) => {
+      if (key.keyType !== KEY_TYPES.TIMESERIES) return false
+      const parsed = tsLabels(key)
+      return "labels" in parsed && Object.values(parsed.labels).some(isBlank)
+    },
+    error: "Label values cannot be empty",
+  },
+]
+
 export const validate = (spec: ValidationRule[]) => (key: ValidationData): string =>
   spec
     .filter(({ validatorFn }) => validatorFn(key))
@@ -142,6 +169,7 @@ export const validators = {
   "ZSet": validate(ZSetSpec),
   "Stream": validate(StreamSpec),
   "JSON": validate(JsonSpec),
+  "TimeSeries": validate(TimeSeriesSpec),
   "undefined": () => "Key type is required",
   "Select key type": () => "Please select a key type",
 }

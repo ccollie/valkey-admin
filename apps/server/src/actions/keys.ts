@@ -1,4 +1,4 @@
-import { VALKEY, type TimeSeriesRangeQuery } from "valkey-common"
+import { VALKEY, type TimeSeriesCreate, type TimeSeriesRangeQuery } from "valkey-common"
 import { addKey, deleteKey, getKeyElements, getKeyInfoSingle, getKeys, getTimeSeriesRange, updateKey } from "../keys-browser"
 import { type Deps, withDeps } from "./utils"
 
@@ -120,6 +120,7 @@ interface AddKeyRequestedPayload extends KeyPayload {
   values?: string[] | undefined;
   zsetMembers?: { key: string; value: number }[] | undefined;
   streamEntryId?: string | undefined;
+  tsCreate?: TimeSeriesCreate | undefined;
   ttl?: number | undefined;
 }
 

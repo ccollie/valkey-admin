@@ -555,6 +555,62 @@ describe("addKey", () => {
     })
   })
 
+  describe("timeseries keys", () => {
+    const tsMock = () => createMockClient({
+      "TS.CREATE": "OK",
+      EXPIRE: 1,
+      TYPE: "TSDB-TYPE",
+      TTL: -1,
+      MEMORY: 4200,
+      "TS.INFO": [{ key: "totalSamples", value: 0 }, { key: "retentionTime", value: 86400000 }],
+      "TS.REVRANGE": [],
+    })
+
+    it("should create an empty series with the given options", async () => {
+      const mockClient = tsMock()
+
+      await addKey(mockClient as any, mockWs, {
+        connectionId: "conn-123",
+        key: "temp:kitchen",
+        keyType: "TimeSeries",
+        tsCreate: { retention: 86400000, duplicatePolicy: "LAST", labels: { room: "kitchen" } },
+        ttl: 60,
+      })
+
+      const commands = mockClient.customCommand.mock.calls.map((call: any) => call.arguments[0])
+      assert.deepStrictEqual(commands.slice(0, 2), [
+        ["TS.CREATE", "temp:kitchen", "RETENTION", "86400000", "DUPLICATE_POLICY", "LAST", "LABELS", "room", "kitchen"],
+        ["EXPIRE", "temp:kitchen", "60"],
+      ])
+      const sent = getMessageOfType(messages, VALKEY.KEYS.addKeyFulfilled)
+      assert.strictEqual(sent.payload.key.type, "TSDB-TYPE")
+      assert.strictEqual(sent.payload.key.elements.info.retentionTime, 86400000)
+    })
+
+    it("should leave options out to take the module's defaults", async () => {
+      const mockClient = tsMock()
+
+      await addKey(mockClient as any, mockWs, { connectionId: "conn-123", key: "temp", keyType: "TimeSeries" })
+
+      assert.deepStrictEqual(mockClient.customCommand.mock.calls[0].arguments[0], ["TS.CREATE", "temp"])
+      assert.ok(!mockClient.customCommand.mock.calls.some((call: any) => call.arguments[0][0] === "EXPIRE"))
+    })
+
+    it("should report the module's error when the key already exists", async () => {
+      const mockClient = {
+        customCommand: mock.fn(async () => {
+          throw new Error("TSDB: key already exists")
+        }),
+      }
+
+      await addKey(mockClient as any, mockWs, { connectionId: "conn-123", key: "temp", keyType: "TimeSeries" })
+
+      const failMessage = JSON.parse(messages[0])
+      assert.strictEqual(failMessage.type, VALKEY.KEYS.addKeyFailed)
+      assert.strictEqual(failMessage.payload.error, "TSDB: key already exists")
+    })
+  })
+
   describe("error handling", () => {
     it("should handle missing value for string type", async () => {
       const mockClient = {

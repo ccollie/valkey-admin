@@ -17,6 +17,7 @@ import {
   teardownConnection
 } from "../connection"
 import { checkJsonModuleAvailability } from "../check-json-module"
+import { checkTimeseriesModuleAvailability } from "../check-timeseries-module"
 import { ConnectionDetails } from "../actions/connection"
 import { type MetricsServerMap } from "../metrics-orchestrator"
 import { createOwnerState, type OwnerState } from "../owner"
@@ -249,6 +250,7 @@ describe("connectToValkey", () => {
       assert.deepStrictEqual(sent.payload.connectionDetails, {
         keyEvictionPolicy: KEY_EVICTION_POLICY.ALLKEYS_LFU,
         jsonModuleAvailable: false,
+        timeseriesModuleAvailable: false,
         databasesCount: 16,
       })
     })
@@ -734,6 +736,30 @@ describe("connectToValkey", () => {
     }
     assert.strictEqual(await checkJsonModuleAvailability(mockClient as any, "test-conn-id"), true)
     assert.deepStrictEqual(mockClient.customCommand.mock.calls[1].arguments[0], ["JSON.TYPE", "nonexistent_key"])
+  })
+
+  it("should detect the TimeSeries module from COMMAND INFO", async () => {
+    const mockClient = { customCommand: mock.fn(async () => [["ts.create", -2, ["write"]]]) }
+    assert.strictEqual(await checkTimeseriesModuleAvailability(mockClient as any, "test-conn-id"), true)
+    assert.deepStrictEqual((mockClient.customCommand.mock.calls[0].arguments as unknown[])[0], ["COMMAND", "INFO", "TS.CREATE"])
+  })
+
+  it("should return false when COMMAND INFO does not know TS.CREATE", async () => {
+    const mockClient = { customCommand: mock.fn(async () => [null]) }
+    assert.strictEqual(await checkTimeseriesModuleAvailability(mockClient as any, "test-conn-id"), false)
+    assert.strictEqual(mockClient.customCommand.mock.callCount(), 1)
+  })
+
+  it("should fall back to TS.INFO when COMMAND INFO is not permitted", async () => {
+    const probe = (tsInfoError: string) => ({
+      customCommand: mock.fn(async (args: string[]) => {
+        throw new Error(args[0] === "COMMAND" ? "NOPERM" : tsInfoError)
+      }),
+    })
+    assert.strictEqual(
+      await checkTimeseriesModuleAvailability(probe("TSDB: the key does not exist") as any, "test-conn-id"), true)
+    assert.strictEqual(
+      await checkTimeseriesModuleAvailability(probe("ERR unknown command 'TS.INFO'") as any, "test-conn-id"), false)
   })
 
   type ReplaceCase = {
