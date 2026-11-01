@@ -90,6 +90,7 @@ describe("connectionSlice", () => {
           alias: "Test",
           clusterSlotStatsEnabled: false,
           jsonModuleAvailable: false,
+          timeseriesModuleAvailable: false,
         },
         searchableText: "conn-1 localhost 6379 admin test",
         wasEdit: false,
@@ -254,6 +255,7 @@ describe("connectionSlice", () => {
             verifyTlsCertificate: false,
             keyEvictionPolicy: "allkeys-lru",
             jsonModuleAvailable: true,
+            timeseriesModuleAvailable: true,
           },
         }),
       )
@@ -262,6 +264,7 @@ describe("connectionSlice", () => {
       expect(state.connections["conn-1"].errorMessage).toBeNull()
       expect(state.connections["conn-1"].connectionDetails.keyEvictionPolicy).toBe("allkeys-lru")
       expect(state.connections["conn-1"].connectionDetails.jsonModuleAvailable).toBe(true)
+      expect(state.connections["conn-1"].connectionDetails.timeseriesModuleAvailable).toBe(true)
     })
 
     it("should add connection history entry", () => {
@@ -407,6 +410,7 @@ describe("connectionSlice", () => {
             keyEvictionPolicy: "allkeys-lru",
             clusterSlotStatsEnabled: true,
             jsonModuleAvailable: true,
+            timeseriesModuleAvailable: true,
           },
         }),
       )
@@ -417,6 +421,7 @@ describe("connectionSlice", () => {
       expect(state.connections["conn-1"].connectionDetails.keyEvictionPolicy).toBe("allkeys-lru")
       expect(state.connections["conn-1"].connectionDetails.clusterSlotStatsEnabled).toBe(true)
       expect(state.connections["conn-1"].connectionDetails.jsonModuleAvailable).toBe(true)
+      expect(state.connections["conn-1"].connectionDetails.timeseriesModuleAvailable).toBe(true)
     })
 
     it("should store the server-reported databasesCount", () => {

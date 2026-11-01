@@ -16,11 +16,13 @@ import {
   VALKEY_CLIENT,
   TIMESERIES,
   buildTimeSeriesAlterArgs,
+  buildTimeSeriesCreateArgs,
   buildTimeSeriesRangeArgs,
   isTimeSeriesType,
   parseTimeSeriesInfo,
   parseTimeSeriesSamples,
   type TimeSeriesAlter,
+  type TimeSeriesCreate,
   type TimeSeriesElements,
   type TimeSeriesRangeQuery
 } from "valkey-common"
@@ -874,6 +876,20 @@ async function addJsonKey(
   }
 }
 
+// TS.CREATE starts an empty series and fails when the key already exists.
+async function addTimeSeriesKey(
+  client: GlideClient | GlideClusterClient,
+  key: string,
+  options: TimeSeriesCreate,
+  ttl?: number,
+) {
+  await client.customCommand(buildTimeSeriesCreateArgs(key, options))
+
+  if (ttl && ttl > 0) {
+    await client.customCommand(["EXPIRE", key, ttl.toString()])
+  }
+}
+
 export async function addKey(
   client: GlideClient | GlideClusterClient,
   ws: WebSocket,
@@ -886,6 +902,7 @@ export async function addKey(
     values?: string[]; // for list, set types
     zsetMembers?: { key: string; value: number }[]; // for zset type
     streamEntryId?: string; // for stream type
+    tsCreate?: TimeSeriesCreate; // for timeseries type - omitted options take the module's defaults
     ttl?: number;
   },
 ) {
@@ -937,6 +954,10 @@ export async function addKey(
           throw new Error("Value is required for JSON type")
         }
         await addJsonKey(client, payload.key, payload.value, payload.ttl)
+        break
+
+      case "timeseries":
+        await addTimeSeriesKey(client, payload.key, payload.tsCreate ?? {}, payload.ttl)
         break
 
       default:

@@ -71,6 +71,18 @@ A TimeSeries key opens with:
 
 Unlike other types, a TimeSeries key is not hidden behind the size warning when it is large, because only a bounded number of samples is ever read.
 
+### Adding Keys
+
+**Add Key** creates a key of any of the types above, with an optional TTL. A key that already exists is not overwritten.
+
+A TimeSeries key is created empty with `TS.CREATE`; add samples from its details afterwards. The form sets:
+
+- **Retention (ms)**: how long samples are kept; `0` keeps them forever.
+- **Duplicate policy**: what happens when a sample arrives for a timestamp that already has one.
+- **Labels**: one `name=value` per line; values cannot be empty.
+
+Any option left empty takes the module's configured default. The form warns, and Submit is disabled, when the connection has no TimeSeries module (detected on connect by probing `TS.CREATE`).
+
 ### Editing Keys
 
 - **Update Value**: Modify existing key values

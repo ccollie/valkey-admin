@@ -6,10 +6,15 @@ import { validators } from "@common/src/key-validators"
 import * as R from "ramda"
 import * as Dialog from "@radix-ui/react-dialog"
 import { KEY_TYPES } from "@common/src/constants"
-import { HashFields, ListFields, StringFields, SetFields, ZSetFields, StreamFields, JsonFields } from "./key-types"
+import { parseTimeSeriesLabels, type TimeSeriesCreate, type TimeSeriesDuplicatePolicy } from "@common/src/timeseries"
+import {
+  HashFields, ListFields, StringFields, SetFields, ZSetFields, StreamFields, JsonFields, TimeSeriesFields
+} from "./key-types"
 import { useAppDispatch } from "@/hooks/hooks"
 import { addKeyRequested } from "@/state/valkey-features/keys/keyBrowserSlice"
-import { selectJsonModuleAvailable } from "@/state/valkey-features/connection/connectionSelectors"
+import {
+  selectJsonModuleAvailable, selectTimeseriesModuleAvailable
+} from "@/state/valkey-features/connection/connectionSelectors"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -24,6 +29,7 @@ export default function AddNewKey({ onClose }: AddNewKeyProps) {
   const { id } = useParams()
   const dispatch = useAppDispatch()
   const jsonModuleAvailable = useSelector(selectJsonModuleAvailable(id!))
+  const timeseriesModuleAvailable = useSelector(selectTimeseriesModuleAvailable(id!))
 
   const [keyType, setKeyType] = useState(KEY_TYPES.STRING)
   const [keyName, setKeyName] = useState("")
@@ -36,6 +42,9 @@ export default function AddNewKey({ onClose }: AddNewKeyProps) {
   const [zsetFields, setZsetFields] = useState([{ key: "", value: "" }])
   const [streamFields, setStreamFields] = useState([{ field: "", value: "" }])
   const [streamEntryId, setStreamEntryId] = useState("")
+  const [tsRetention, setTsRetention] = useState("")
+  const [tsDuplicatePolicy, setTsDuplicatePolicy] = useState("")
+  const [tsLabels, setTsLabels] = useState("")
 
   const addHashField = () => {
     setHashFields([...hashFields, { field: "", value: "" }])
@@ -122,6 +131,8 @@ export default function AddNewKey({ onClose }: AddNewKeyProps) {
       setFields: keyType === KEY_TYPES.SET ? setFields : undefined,
       zsetFields: keyType === KEY_TYPES.ZSET ? zsetFields : undefined,
       streamFields: keyType === KEY_TYPES.STREAM ? streamFields : undefined,
+      tsRetention: keyType === KEY_TYPES.TIMESERIES ? tsRetention : undefined,
+      tsLabels: keyType === KEY_TYPES.TIMESERIES ? tsLabels : undefined,
     }
 
     const validator = validators[keyType as keyof typeof validators] || validators["undefined"]
@@ -239,6 +250,24 @@ export default function AddNewKey({ onClose }: AddNewKeyProps) {
             }),
           )
           break
+        case KEY_TYPES.TIMESERIES: {
+          // options left empty are not sent, so the module's defaults apply
+          const parsed = parseTimeSeriesLabels(tsLabels)
+          const labels = "labels" in parsed ? parsed.labels : {}
+          const tsCreate: TimeSeriesCreate = {
+            ...(tsRetention.trim() && { retention: Number(tsRetention) }),
+            ...(tsDuplicatePolicy && { duplicatePolicy: tsDuplicatePolicy as TimeSeriesDuplicatePolicy }),
+            ...(Object.keys(labels).length > 0 && { labels }),
+          }
+
+          dispatch(
+            addKeyRequested({
+              ...basePayload,
+              tsCreate,
+            }),
+          )
+          break
+        }
       }
 
       onClose()
@@ -284,6 +313,7 @@ export default function AddNewKey({ onClose }: AddNewKeyProps) {
                           <option>{KEY_TYPES.ZSET}</option>
                           <option>{KEY_TYPES.STREAM}</option>
                           <option>{KEY_TYPES.JSON}</option>
+                          <option>{KEY_TYPES.TIMESERIES}</option>
                         </Select>
                       </div>
                     </div>
@@ -357,6 +387,16 @@ export default function AddNewKey({ onClose }: AddNewKeyProps) {
                     />
                   ) : keyType === KEY_TYPES.JSON ? (
                     <JsonFields jsonModuleAvailable={jsonModuleAvailable} setValue={setValue} value={value} />
+                  ) : keyType === KEY_TYPES.TIMESERIES ? (
+                    <TimeSeriesFields
+                      duplicatePolicy={tsDuplicatePolicy}
+                      labels={tsLabels}
+                      retention={tsRetention}
+                      setDuplicatePolicy={setTsDuplicatePolicy}
+                      setLabels={setTsLabels}
+                      setRetention={setTsRetention}
+                      timeseriesModuleAvailable={timeseriesModuleAvailable}
+                    />
                   ) : (
                     <Typography className="mt-2 text-gray-500" variant="bodySm">
                       Select a key type
@@ -373,7 +413,11 @@ export default function AddNewKey({ onClose }: AddNewKeyProps) {
                   <div className="pt-2 text-sm flex space-x-1">
                     <Button
                       className="w-1/2"
-                      disabled={!keyName || (!jsonModuleAvailable && keyType === KEY_TYPES.JSON)}
+                      disabled={
+                        !keyName ||
+                        (!jsonModuleAvailable && keyType === KEY_TYPES.JSON) ||
+                        (!timeseriesModuleAvailable && keyType === KEY_TYPES.TIMESERIES)
+                      }
                       type="submit"
                     >
                       Submit

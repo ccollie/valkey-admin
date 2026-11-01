@@ -39,6 +39,8 @@ export interface ConnectionDetails {
   clusterSlotStatsEnabled?: boolean
   // JSON module availability check
   jsonModuleAvailable?: boolean;
+  // TimeSeries module availability check
+  timeseriesModuleAvailable?: boolean;
   endpointType: EndpointType
   authType?: "password" | "iam" | "gcp-iam"
   awsRegion?: string
@@ -233,6 +235,7 @@ const connectionSlice = createSlice({
             : undefined,
           clusterSlotStatsEnabled: false,
           jsonModuleAvailable: false,
+          timeseriesModuleAvailable: false,
         },
         searchableText: buildSearchableText(connectionId, connectionDetails),
         wasEdit: isEdit,
@@ -264,6 +267,8 @@ const connectionSlice = createSlice({
           connectionState.connectionDetails.keyEvictionPolicy = connectionDetails.keyEvictionPolicy
           connectionState.connectionDetails.jsonModuleAvailable = connectionDetails.jsonModuleAvailable ??
           connectionState.connectionDetails.jsonModuleAvailable
+          connectionState.connectionDetails.timeseriesModuleAvailable = connectionDetails.timeseriesModuleAvailable ??
+          connectionState.connectionDetails.timeseriesModuleAvailable
           connectionState.connectionDetails.databasesCount = connectionDetails.databasesCount ??
           connectionState.connectionDetails.databasesCount
         }
@@ -279,7 +284,9 @@ const connectionSlice = createSlice({
     },
     clusterConnectFulfilled: (state, action) => {
       const { connectionId, connectionDetails } = action.payload
-      const { clusterId, keyEvictionPolicy, clusterSlotStatsEnabled, jsonModuleAvailable, databasesCount } = connectionDetails
+      const {
+        clusterId, keyEvictionPolicy, clusterSlotStatsEnabled, jsonModuleAvailable, timeseriesModuleAvailable, databasesCount,
+      } = connectionDetails
 
       const connectionState = state.connections[connectionId]
       connectionState.status = CONNECTED
@@ -288,6 +295,7 @@ const connectionSlice = createSlice({
       connectionState.connectionDetails.keyEvictionPolicy = keyEvictionPolicy
       connectionState.connectionDetails.clusterSlotStatsEnabled = clusterSlotStatsEnabled
       connectionState.connectionDetails.jsonModuleAvailable = jsonModuleAvailable
+      connectionState.connectionDetails.timeseriesModuleAvailable = timeseriesModuleAvailable
       connectionState.connectionDetails.databasesCount = databasesCount ??
       connectionState.connectionDetails.databasesCount
       delete connectionState.reconnect

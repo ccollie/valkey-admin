@@ -1,8 +1,10 @@
 import { Trash, Check, TriangleAlert } from "lucide-react"
+import { TIMESERIES } from "@common/src/timeseries"
 import { Alert, AlertDescription } from "../ui/alert"
 import { Button } from "../ui/button"
 import { Input } from "../ui/input"
 import { Label } from "../ui/label"
+import { Select } from "../ui/select"
 import { Textarea } from "../ui/textarea"
 import { Typography } from "../ui/typography"
 
@@ -330,6 +332,82 @@ export function JsonFields({ value, setValue, jsonModuleAvailable = false }: Jso
         />
         <Typography variant="bodyXs">Enter valid JSON data</Typography>
       </div>
+    </div>
+  )
+}
+
+interface TimeSeriesFieldsProps {
+  retention: string
+  setRetention: (value: string) => void
+  duplicatePolicy: string
+  setDuplicatePolicy: (value: string) => void
+  labels: string
+  setLabels: (value: string) => void
+  timeseriesModuleAvailable?: boolean
+}
+
+// TS.CREATE options; each one left empty takes the module's configured default.
+export function TimeSeriesFields({
+  retention,
+  setRetention,
+  duplicatePolicy,
+  setDuplicatePolicy,
+  labels,
+  setLabels,
+  timeseriesModuleAvailable = false,
+}: TimeSeriesFieldsProps) {
+  return (
+    <div className="mt-4 text-sm w-full flex flex-col gap-4">
+      <Alert variant={timeseriesModuleAvailable ? "success" : "warning"}>
+        {timeseriesModuleAvailable ? <Check className="h-4 w-4" /> : <TriangleAlert className="h-4 w-4" />}
+        <AlertDescription>
+          {timeseriesModuleAvailable
+            ? "TimeSeries module is available"
+            : "TimeSeries module is not loaded on this Valkey instance"}
+        </AlertDescription>
+      </Alert>
+      <div className="flex gap-4">
+        <div className="flex flex-col gap-2 w-1/2">
+          <Label htmlFor="new-ts-retention">Retention (ms)</Label>
+          <Input
+            id="new-ts-retention"
+            min={0}
+            onChange={(e) => setRetention(e.target.value)}
+            placeholder="Module default"
+            step={1}
+            type="number"
+            value={retention}
+          />
+          <Typography variant="bodyXs">0 keeps samples forever</Typography>
+        </div>
+        <div className="flex flex-col gap-2 w-1/2">
+          <Label htmlFor="new-ts-duplicate-policy">Duplicate policy</Label>
+          <Select
+            aria-label="Duplicate policy"
+            id="new-ts-duplicate-policy"
+            onChange={(e) => setDuplicatePolicy(e.target.value)}
+            value={duplicatePolicy}
+          >
+            <option value="">Module default</option>
+            {TIMESERIES.DUPLICATE_POLICIES.map((policy) => (
+              <option key={policy} value={policy}>{policy}</option>
+            ))}
+          </Select>
+        </div>
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="new-ts-labels">Labels (one name=value per line)</Label>
+        <Textarea
+          className="min-h-24 font-mono text-sm"
+          id="new-ts-labels"
+          onChange={(e) => setLabels(e.target.value)}
+          placeholder={"sensor_id=2\nregion=eu-west"}
+          value={labels}
+        />
+      </div>
+      <Typography variant="bodyXs">
+        The series starts empty. Add samples from the key&apos;s details once it is created.
+      </Typography>
     </div>
   )
 }
