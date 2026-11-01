@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { configureStore } from "@reduxjs/toolkit"
 import { LOCAL_STORAGE, NOT_CONNECTED, SESSION_STORAGE, VALKEY } from "@common/src/constants"
+import { buildNormalizedConnectionId } from "@common/src/connection-id"
 import { rxjsMiddleware } from "../middleware/rxjsMiddleware/rxjsMiddleware"
 import connectionReducer, {
   connectPending,
@@ -89,6 +90,8 @@ describe("PromQL query history persistence", () => {
 })
 
 describe("PromQL query history restore", () => {
+  // Loading re-keys saved connections to their normalized id, so these are stored under it.
+  const id = buildNormalizedConnectionId(details.host, details.port, details.db)
   const restored = async () => {
     vi.resetModules()
     const { default: reducer } = await import("../valkey-features/promql/promqlSlice")
@@ -97,18 +100,18 @@ describe("PromQL query history restore", () => {
 
   it("restores the lists of stored connections only, skipping anything malformed", async () => {
     localStorage.setItem(LOCAL_STORAGE.VALKEY_CONNECTIONS, JSON.stringify({
-      c1: record({ promqlQueries: { saved: ["up", 3, ""], favorites: "sum(x)" } }),
+      [id]: record({ promqlQueries: { saved: ["up", 3, ""], favorites: "sum(x)" } }),
       c2: record(),
     }))
-    sessionStorage.setItem(SESSION_STORAGE.PROMQL_HISTORY, JSON.stringify({ c1: ["up"], deleted: ["up"] }))
-    expect(await restored()).toEqual({ c1: { session: ["up"], saved: ["up"], favorites: [] } })
+    sessionStorage.setItem(SESSION_STORAGE.PROMQL_HISTORY, JSON.stringify({ [id]: ["up"], deleted: ["up"] }))
+    expect(await restored()).toEqual({ [id]: { session: ["up"], saved: ["up"], favorites: [] } })
   })
 
   it("drops a session history that is not JSON", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {})
-    localStorage.setItem(LOCAL_STORAGE.VALKEY_CONNECTIONS, JSON.stringify({ c1: record({ promqlQueries: lists }) }))
+    localStorage.setItem(LOCAL_STORAGE.VALKEY_CONNECTIONS, JSON.stringify({ [id]: record({ promqlQueries: lists }) }))
     sessionStorage.setItem(SESSION_STORAGE.PROMQL_HISTORY, "{")
-    expect(await restored()).toEqual({ c1: { session: [], saved: lists.saved, favorites: lists.favorites } })
+    expect(await restored()).toEqual({ [id]: { session: [], saved: lists.saved, favorites: lists.favorites } })
     expect(error).toHaveBeenCalled()
     error.mockRestore()
   })
