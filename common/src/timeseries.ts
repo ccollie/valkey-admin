@@ -68,6 +68,13 @@ export interface TimeSeriesAlter {
   labels?: Record<string, string>
 }
 
+// Options for a new series; each one left out takes the module's configured default.
+export interface TimeSeriesCreate {
+  retention?: number
+  duplicatePolicy?: TimeSeriesDuplicatePolicy
+  labels?: Record<string, string>
+}
+
 export const isTimeSeriesType = (type: string | undefined): boolean =>
   type?.toUpperCase() === TIMESERIES.TYPE
 
@@ -168,15 +175,38 @@ export function buildTimeSeriesRangeArgs(key: string, query: TimeSeriesRangeQuer
   return args
 }
 
+// Arguments for the options that are present. LABELS goes last: it ends the option list.
+function seriesOptionArgs(options: TimeSeriesCreate): string[] {
+  const args: string[] = []
+  if (options.retention != null) args.push("RETENTION", String(Math.trunc(options.retention)))
+  if (options.duplicatePolicy) args.push("DUPLICATE_POLICY", options.duplicatePolicy)
+  if (options.labels) {
+    args.push("LABELS", ...Object.entries(options.labels).flatMap(([name, value]) => [name, value]))
+  }
+  return args
+}
+
 // TS.ALTER arguments for the fields that are present; returns null when nothing changes.
 export function buildTimeSeriesAlterArgs(key: string, alter: TimeSeriesAlter): string[] | null {
-  const args = ["TS.ALTER", key]
-  if (alter.retention != null) args.push("RETENTION", String(Math.trunc(alter.retention)))
-  if (alter.duplicatePolicy) args.push("DUPLICATE_POLICY", alter.duplicatePolicy)
-  if (alter.labels) {
-    args.push("LABELS", ...Object.entries(alter.labels).flatMap(([name, value]) => [name, value]))
+  const options = seriesOptionArgs(alter)
+  return options.length > 0 ? ["TS.ALTER", key, ...options] : null
+}
+
+export const buildTimeSeriesCreateArgs = (key: string, options: TimeSeriesCreate): string[] =>
+  ["TS.CREATE", key, ...seriesOptionArgs(options)]
+
+// One `name=value` per line. Returns an error message instead of labels when a line is malformed.
+export function parseTimeSeriesLabels(text: string): { labels: Record<string, string> } | { error: string } {
+  const labels: Record<string, string> = {}
+  for (const [i, raw] of text.split("\n").entries()) {
+    const line = raw.trim()
+    if (!line) continue
+    const eq = line.indexOf("=")
+    const name = eq === -1 ? "" : line.slice(0, eq).trim()
+    if (!name) return { error: `Line ${i + 1}: expected name=value` }
+    labels[name] = line.slice(eq + 1).trim()
   }
-  return args.length > 2 ? args : null
+  return { labels }
 }
 
 const SECOND = 1000

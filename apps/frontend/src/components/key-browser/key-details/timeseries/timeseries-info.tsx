@@ -4,6 +4,7 @@ import { formatBytes } from "@common/src/bytes-conversion"
 import {
   TIMESERIES,
   formatTimeSeriesDuration,
+  parseTimeSeriesLabels,
   type TimeSeriesAlter,
   type TimeSeriesDuplicatePolicy,
   type TimeSeriesInfo
@@ -32,20 +33,6 @@ const sortedLabels = (labels: Record<string, string>) =>
 
 const labelsToText = (labels: Record<string, string>) =>
   sortedLabels(labels).map(([name, value]) => `${name}=${value}`).join("\n")
-
-// One `name=value` per line. Returns an error message instead of labels when a line is malformed.
-function parseLabelsText(text: string): { labels: Record<string, string> } | { error: string } {
-  const labels: Record<string, string> = {}
-  for (const [i, raw] of text.split("\n").entries()) {
-    const line = raw.trim()
-    if (!line) continue
-    const eq = line.indexOf("=")
-    const name = eq === -1 ? "" : line.slice(0, eq).trim()
-    if (!name) return { error: `Line ${i + 1}: expected name=value` }
-    labels[name] = line.slice(eq + 1).trim()
-  }
-  return { labels }
-}
 
 const sameLabels = (a: Record<string, string>, b: Record<string, string>) => labelsToText(a) === labelsToText(b)
 
@@ -93,7 +80,7 @@ export function TimeSeriesInfoPanel({ info, readOnly, onSave, className }: TimeS
       setError("Retention must be a whole number of milliseconds (0 = unlimited).")
       return
     }
-    const parsed = parseLabelsText(labelsText)
+    const parsed = parseTimeSeriesLabels(labelsText)
     if ("error" in parsed) {
       setError(parsed.error)
       return

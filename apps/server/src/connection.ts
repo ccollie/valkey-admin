@@ -14,6 +14,7 @@ import {
   parseInfo, 
   supportsClusterDb } from "./utils"
 import { checkJsonModuleAvailability } from "./check-json-module"
+import { checkTimeseriesModuleAvailability } from "./check-timeseries-module"
 import { type ConnectionDetails } from "./actions/connection"
 import { 
   isWebMode, 
@@ -51,6 +52,7 @@ type ClusterCommit = {
 type StandaloneConnectionDetails = {
   keyEvictionPolicy: KeyEvictionPolicy
   jsonModuleAvailable: boolean
+  timeseriesModuleAvailable: boolean
   /**
    * Server-configured database count (`databases` / `cluster-databases`).
    * Omitted when the server's count could not be read (e.g. `CONFIG GET`
@@ -354,9 +356,10 @@ async function connectToValkeyLocked(
         })
       }
       const existingStandalone = existingConnection.client as GlideClient
-      const [keyEvictionPolicy, jsonModuleAvailable, existingDatabasesCount] = await Promise.all([
+      const [keyEvictionPolicy, jsonModuleAvailable, timeseriesModuleAvailable, existingDatabasesCount] = await Promise.all([
         getKeyEvictionPolicy(existingStandalone),
         checkJsonModuleAvailability(existingStandalone, connectionId),
+        checkTimeseriesModuleAvailability(existingStandalone, connectionId),
         getDatabasesCount(existingStandalone),
       ])
       sendStandaloneConnectFulfilled(ws, {
@@ -364,6 +367,7 @@ async function connectToValkeyLocked(
         connectionDetails: {
           keyEvictionPolicy,
           jsonModuleAvailable,
+          timeseriesModuleAvailable,
           ...(existingDatabasesCount !== null && { databasesCount: existingDatabasesCount }),
         },
       })
@@ -538,15 +542,17 @@ async function connectToValkeyLocked(
 
     subscribe(scopedId(ctx.ownerKey, payload.connectionId), ws)
 
-    const [keyEvictionPolicy, jsonModuleAvailable] = await Promise.all([
+    const [keyEvictionPolicy, jsonModuleAvailable, timeseriesModuleAvailable] = await Promise.all([
       getKeyEvictionPolicy(standaloneClient),
       checkJsonModuleAvailability(standaloneClient, connectionId),
+      checkTimeseriesModuleAvailability(standaloneClient, connectionId),
     ])
     sendStandaloneConnectFulfilled(ws, {
       connectionId,
       connectionDetails: {
         keyEvictionPolicy,
         jsonModuleAvailable,
+        timeseriesModuleAvailable,
         ...(databasesCount !== null && { databasesCount }),
       },
     })
@@ -641,12 +647,14 @@ async function commitClusterConnection(
   const { clients, connectedNodesByCluster, clusterNodesRegistry } = ctx
   const { clusterClient, clusterId, connectionId, seedAddress, discoveredClusterNodes } = commit
 
-  const [clusterSlotStatsEnabled, keyEvictionPolicy, jsonModuleAvailable, databasesCount] = await Promise.all([
-    getClusterSlotStatsEnabled(clusterClient),
-    getKeyEvictionPolicy(clusterClient),
-    checkJsonModuleAvailability(clusterClient, connectionId),
-    getDatabasesCount(clusterClient, ["cluster-databases", "databases"]),
-  ])
+  const [clusterSlotStatsEnabled, keyEvictionPolicy, jsonModuleAvailable, timeseriesModuleAvailable, databasesCount] =
+    await Promise.all([
+      getClusterSlotStatsEnabled(clusterClient),
+      getKeyEvictionPolicy(clusterClient),
+      checkJsonModuleAvailability(clusterClient, connectionId),
+      checkTimeseriesModuleAvailability(clusterClient, connectionId),
+      getDatabasesCount(clusterClient, ["cluster-databases", "databases"]),
+    ])
 
   clusterNodesRegistry.set(clusterId, discoveredClusterNodes)
   clients.set(connectionId, { client: clusterClient, clusterId })
@@ -666,6 +674,7 @@ async function commitClusterConnection(
       keyEvictionPolicy,
       clusterSlotStatsEnabled,
       jsonModuleAvailable,
+      timeseriesModuleAvailable,
       ...(databasesCount !== null && { databasesCount }),
     },
   })

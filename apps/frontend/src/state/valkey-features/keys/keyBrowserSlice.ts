@@ -1,6 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
 import type {
   TimeSeriesAlter,
+  TimeSeriesCreate,
   TimeSeriesRangeQuery,
   TimeSeriesSample,
   TimeSeriesView
@@ -208,6 +209,7 @@ const keyBrowserSlice = createSlice({
         values?: string[];
         zsetMembers?: { key: string; value: number }[];
         streamEntryId?: string;
+        tsCreate?: TimeSeriesCreate;
         ttl?: number;
       }>,
     ) => {
