@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { ChevronDown, ChevronUp } from "lucide-react"
+import { CircleChevronDown, CircleChevronUp } from "lucide-react"
 import { Typography } from "../ui/typography"
 import { TooltipIcon } from "../ui/tooltip-icon"
-import { Button } from "../ui/button"
 import { cn } from "@/lib/utils"
 
 interface TsSectionProps {
@@ -60,16 +59,17 @@ export function TsSection({ title, description, actions, defaultExpanded = true,
         </Typography>
         <div className="flex items-center gap-2">
           {isExpanded && actions}
-          <Button
+          {/* Styled like the main Dashboard's accordion toggles. */}
+          <button
             aria-expanded={isExpanded}
             aria-label={toggleLabel}
+            className="cursor-pointer text-primary hover:text-primary/80"
             onClick={toggle}
-            size="icon"
             title={toggleLabel}
-            variant="ghost"
+            type="button"
           >
-            {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          </Button>
+            {isExpanded ? <CircleChevronUp aria-hidden /> : <CircleChevronDown aria-hidden />}
+          </button>
         </div>
       </header>
       {isExpanded && children}
