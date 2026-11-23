@@ -14,6 +14,7 @@ import {
   groupTsConfig,
   histogramQuantile,
   isConfigDefault,
+  metricSectionLabel,
   metricUnit,
   moduleHeapBytes
 } from "./ts-dashboard-utils"
@@ -169,6 +170,19 @@ describe("describeDebugError", () => {
     // As Glide reports a module reply without an error code.
     expect(describeDebugError("Unknown: subcommand: METRICS try HELP subcommand", "METRICS"))
       .toBe("This version of valkey-timeseries does not support TS._DEBUG METRICS.")
+  })
+})
+
+describe("metricSectionLabel", () => {
+  it("gives known sections a display name and leaves the rest as they are", () => {
+    expect(metricSectionLabel("task")).toBe("Background Tasks")
+    expect(metricSectionLabel("string_interning")).toBe("String Interning")
+    expect(metricSectionLabel("blocked_read")).toBe("Blocked Reads")
+    expect(metricSectionLabel("exec")).toBe("Queued Commands")
+    expect(metricSectionLabel("fanout")).toBe("Cluster Fan-out")
+    expect(metricSectionLabel("index_reconciliation")).toBe("Index Reconciliation")
+    expect(metricSectionLabel("rdb")).toBe("Replication & Persistence Metrics")
+    expect(metricSectionLabel("asm")).toBe("asm")
   })
 })
 
