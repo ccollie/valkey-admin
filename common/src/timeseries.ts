@@ -38,6 +38,8 @@ export interface TimeSeriesInfo {
   chunkCount: number
   chunkSize: number
   chunkType: string | null
+  // Sample compression: gorilla, chimp or uncompressed. Null when the module does not report it.
+  encoding: string | null
   duplicatePolicy: string | null
   labels: Record<string, string>
   sourceKey: string | null
@@ -143,6 +145,7 @@ export function parseTimeSeriesInfo(reply: unknown): TimeSeriesInfo {
     chunkCount: toNumber(fields.get("chunkCount")),
     chunkSize: toNumber(fields.get("chunkSize")),
     chunkType: toNullableString(fields.get("chunkType")),
+    encoding: toNullableString(fields.get("encoding")),
     duplicatePolicy: toNullableString(fields.get("duplicatePolicy")),
     labels: parseLabels(fields.get("labels")),
     sourceKey: toNullableString(fields.get("sourceKey")),

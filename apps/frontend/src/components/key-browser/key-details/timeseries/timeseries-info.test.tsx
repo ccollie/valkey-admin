@@ -12,6 +12,7 @@ const buildInfo = (overrides: Partial<TimeSeriesInfo> = {}): TimeSeriesInfo => (
   chunkCount: 1,
   chunkSize: 4096,
   chunkType: "compressed",
+  encoding: "chimp",
   duplicatePolicy: "block",
   labels: { __name__: "up", env: "prod", region: "eu-west-1" },
   sourceKey: null,
@@ -58,5 +59,19 @@ describe("TimeSeriesInfoPanel labels section", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /save/i }))
     expect(onSave).toHaveBeenCalledWith({ labels: { env: "staging" } })
+  })
+})
+
+describe("TimeSeriesInfoPanel encoding", () => {
+  it("shows the series encoding", () => {
+    render(<TimeSeriesInfoPanel info={buildInfo({ encoding: "gorilla" })} onSave={vi.fn()} readOnly={false} />)
+
+    expect(screen.getByText("Encoding").nextElementSibling).toHaveTextContent("Gorilla")
+  })
+
+  it("shows a dash when the module does not report one", () => {
+    render(<TimeSeriesInfoPanel info={buildInfo({ encoding: null })} onSave={vi.fn()} readOnly={false} />)
+
+    expect(screen.getByText("Encoding").nextElementSibling).toHaveTextContent("—")
   })
 })

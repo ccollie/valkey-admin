@@ -45,6 +45,7 @@ describe("parseTimeSeriesInfo", () => {
       { key: "chunkCount", value: 1 },
       { key: "chunkSize", value: 4096 },
       { key: "chunkType", value: "compressed" },
+      { key: "encoding", value: "gorilla" },
       { key: "duplicatePolicy", value: null },
       { key: "labels", value: [{ key: "host", value: "a" }, { key: "region", value: "eu" }] },
       { key: "sourceKey", value: null },
@@ -53,6 +54,7 @@ describe("parseTimeSeriesInfo", () => {
 
     assert.strictEqual(info.totalSamples, 3)
     assert.strictEqual(info.retentionTime, 86400000)
+    assert.strictEqual(info.encoding, "gorilla")
     assert.strictEqual(info.duplicatePolicy, null)
     assert.strictEqual(info.sourceKey, null)
     assert.deepStrictEqual(info.labels, { host: "a", region: "eu" })
@@ -69,6 +71,7 @@ describe("parseTimeSeriesInfo", () => {
     ])
 
     assert.strictEqual(info.totalSamples, 10)
+    assert.strictEqual(info.encoding, null)
     assert.strictEqual(info.duplicatePolicy, "last")
     assert.strictEqual(info.sourceKey, "cpu:raw")
     assert.deepStrictEqual(info.labels, { host: "a" })
