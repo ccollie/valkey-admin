@@ -26,6 +26,9 @@ interface TimeSeriesInfoPanelProps {
 }
 
 const formatRetention = (ms: number) => (ms === 0 ? "Unlimited" : formatTimeSeriesDuration(ms))
+// "gorilla" → "Gorilla"
+const formatEncoding = (encoding: string | null) =>
+  encoding ? encoding.charAt(0).toUpperCase() + encoding.slice(1).toLowerCase() : "—"
 
 // By name, as the labels are shown and edited.
 const sortedLabels = (labels: Record<string, string>) =>
@@ -106,6 +109,7 @@ export function TimeSeriesInfoPanel({ info, readOnly, onSave, className }: TimeS
     ["Last sample", hasSamples ? formatSummaryTime(info.lastTimestamp) : "—"],
     ["Retention", formatRetention(info.retentionTime)],
     ["Duplicate policy", info.duplicatePolicy?.toUpperCase() ?? "Module default"],
+    ["Encoding", formatEncoding(info.encoding)],
     ["Chunks", `${info.chunkCount.toLocaleString()} × ${formatBytes(info.chunkSize)}${info.chunkType ? ` (${info.chunkType})` : ""}`],
     ["Memory", formatBytes(info.memoryUsage)],
   ]

@@ -13,6 +13,7 @@ const info: TimeSeriesInfo = {
   chunkCount: 1,
   chunkSize: 4096,
   chunkType: "compressed",
+  encoding: "chimp",
   duplicatePolicy: "block",
   labels: { env: "prod" },
   sourceKey: null,
