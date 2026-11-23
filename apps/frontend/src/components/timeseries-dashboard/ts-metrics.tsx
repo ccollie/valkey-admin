@@ -15,7 +15,8 @@ import {
   formatCompact,
   formatMetricValue,
   formatQuantile,
-  isClusterOnlyMetric
+  isClusterOnlyMetric,
+  metricSectionLabel
 } from "./ts-dashboard-utils"
 import type { TsHistogram, TsMetric, TsMetricsSource } from "@common/src/timeseries-dashboard"
 import { useAppDispatch } from "@/hooks/hooks"
@@ -132,6 +133,7 @@ function MetricGroup({ section, rows, total, open, onToggle }: MetricGroupProps)
   const bodyId = useId()
   const count = rows.length === total ? `${total}` : `${rows.length} of ${total}`
   const ToggleIcon = open ? CircleChevronUp : CircleChevronDown
+  const label = metricSectionLabel(section)
   return (
     <li>
       {/* Styled like the main Dashboard's accordion headers. */}
@@ -144,14 +146,14 @@ function MetricGroup({ section, rows, total, open, onToggle }: MetricGroupProps)
         type="button"
       >
         <span className="flex flex-col gap-1">
-          <Typography as="span" variant="label">{section}</Typography>
+          <Typography as="span" variant="label">{label}</Typography>
           <Typography as="span" variant="bodyXs">{count} {total === 1 ? "metric" : "metrics"}</Typography>
         </span>
         <ToggleIcon aria-hidden className="text-primary hover:text-primary/80" />
       </button>
       {open && (
         <div className="rounded-b border bg-gray-50 px-2 py-3 text-sm dark:border-tw-dark-border dark:bg-gray-800" id={bodyId}>
-          <MetricTable caption={`Timeseries module metrics: ${section}`} rows={rows} />
+          <MetricTable caption={`Timeseries module metrics: ${label}`} rows={rows} />
         </div>
       )}
     </li>

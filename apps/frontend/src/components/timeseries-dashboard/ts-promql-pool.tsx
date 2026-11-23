@@ -95,12 +95,12 @@ export function TsPromqlPool({ pool, rejectedPerSec, cancelledPerSec, config, no
       <div className="flex flex-col gap-4 p-4">
         <Meter label="Running" max={limit(TS_CONFIG.PROMQL_MAX_CONCURRENT)} value={pool.running} />
         <Meter label="Queued" max={limit(TS_CONFIG.PROMQL_MAX_QUEUED)} value={pool.queued} />
+        <Row label="Rejected">{formatRate(rejectedPerSec)} · {formatCount(pool.rejected)} since startup</Row>
         <Meter
           label="Samples in flight"
           max={limit(TS_CONFIG.PROMQL_MAX_SAMPLES_IN_FLIGHT, true)}
           value={pool.samplesInFlight}
         />
-        <Row label="Rejected">{formatRate(rejectedPerSec)} · {formatCount(pool.rejected)} since startup</Row>
         <Row label="Cancelled by disconnect">
           {formatRate(cancelledPerSec)} · {formatCount(pool.cancelled)} since startup
         </Row>
@@ -111,7 +111,7 @@ export function TsPromqlPool({ pool, rejectedPerSec, cancelledPerSec, config, no
         )}
       </div>
       <div className="flex flex-col gap-4 border-t p-4">
-        <Typography variant="label">Parsed-query cache</Typography>
+        <Typography variant="label">Query Cache</Typography>
         {cacheDisabled ? (
           <Typography className="text-muted-foreground" variant="bodySm">
             Disabled (ts.ts-promql-query-cache-max-entries is 0), so every query is parsed again.
