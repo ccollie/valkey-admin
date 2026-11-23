@@ -62,11 +62,11 @@ The term dictionary and series ID map exclude their internal node overhead, so t
 
 - **Running** compared with `ts.ts-promql-max-concurrent-queries`.
 - **Queued** compared with `ts.ts-promql-max-queued-queries`.
-- **Samples in flight** compared with `ts.ts-promql-max-samples-in-flight`: what running queries, and the shard reads served for them, have charged against the limit. These are running totals, not samples held in memory now. With the limit at `0` (unlimited) there is no meter.
 - **Rejected**: queries refused because the queue was full, per second and since startup.
+- **Samples in flight** compared with `ts.ts-promql-max-samples-in-flight`: what running queries, and the shard reads served for them, have charged against the limit. These are running totals, not samples held in memory now. With the limit at `0` (unlimited) there is no meter.
 - **Cancelled by disconnect**: queries abandoned, queued or running, because their client disconnected, per second and since startup.
 
-**Parsed-query cache** shows the cache of parsed expressions: entries compared with `ts.ts-promql-query-cache-max-entries`, the hit ratio and number of lookups since startup, evictions that kept the cache within its limits, and its estimated memory. When `ts.ts-promql-query-cache-max-entries` is `0`, the cache is disabled and the section says so.
+**Query Cache** shows the cache of parsed expressions: entries compared with `ts.ts-promql-query-cache-max-entries`, the hit ratio and number of lookups since startup, evictions that kept the cache within its limits, and its estimated memory. When `ts.ts-promql-query-cache-max-entries` is `0`, the cache is disabled and the section says so.
 
 A build of the module without PromQL leaves `INFO ts_promql` empty. The section then says the build has no query pool.
 
@@ -78,19 +78,19 @@ Every `ts.*` command from `INFO commandstats`, with calls per second, average la
 
 ## Module Metrics
 
-Events inside commands and background work that `INFO commandstats` cannot see, from `TS._DEBUG METRICS VERBOSE`. Metrics are grouped by the module's sections:
+Events inside commands and background work that `INFO commandstats` cannot see, from `TS._DEBUG METRICS VERBOSE`. Metrics are grouped by the module's sections. Some sections are shown under a display name; the table gives the module's name for each in parentheses:
 
 | Section | What it covers |
 | --- | --- |
 | `asm` | Cluster only: work around atomic slot migration (Valkey 9.0+), indexing imported keys and cleaning up after exported slots |
-| `blocked_read` | Blocking reads (`TS.READ ... BLOCK`): reads blocked, served at once, refused, timed out, or released by a deletion |
+| Blocked Reads (`blocked_read`) | Blocking reads (`TS.READ ... BLOCK`): reads blocked, served at once, refused, timed out, or released by a deletion |
 | `clustermap` | Cluster only: rebuilds of the cluster map that fan-outs choose their targets from, and its age and refresh interval |
-| `exec` | Jobs queued, running, and rejected on the fan-out and analysis worker lanes (the fan-out lane's metrics are cluster only) |
-| `fanout` | Cluster only: fan-out operations as coordinator, requests served as a peer, errors by kind, timeouts, and bytes sent |
-| `index_reconciliation` | The pass that checks a preloaded label index against the keys after an RDB load |
-| `rdb` | Saves and loads of the label index carried in the RDB, and their failures |
-| `string_interning` | Size and string count of the label string pool |
-| `task` | Background maintenance (retention trimming, tombstone cleanup, index optimization): runs started, completed, and skipped, run times, and work done |
+| Queued Commands (`exec`) | Jobs queued, running, and rejected on the fan-out and analysis worker lanes (the fan-out lane's metrics are cluster only) |
+| Cluster Fan-out (`fanout`) | Cluster only: fan-out operations as coordinator, requests served as a peer, errors by kind, timeouts, and bytes sent |
+| Index Reconciliation (`index_reconciliation`) | The pass that checks a preloaded label index against the keys after an RDB load |
+| Replication & Persistence Metrics (`rdb`) | Saves and loads of the label index carried in the RDB, and their failures |
+| String Interning (`string_interning`) | Size and string count of the label string pool |
+| Background Tasks (`task`) | Background maintenance (retention trimming, tombstone cleanup, index optimization): runs started, completed, and skipped, run times, and work done |
 
 Each row shows the metric's OpenMetrics name (hover the help icon for its description) and its value, which depends on its kind:
 

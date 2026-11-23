@@ -189,6 +189,19 @@ export function describeDebugError(message: string, subcommand: string): string 
 
 // --- TS._DEBUG METRICS ---
 
+// Display names for the module's metric sections. A section missing here shows its own name.
+const METRIC_SECTION_LABELS: Record<string, string> = {
+  blocked_read: "Blocked Reads",
+  exec: "Queued Commands",
+  fanout: "Cluster Fan-out",
+  index_reconciliation: "Index Reconciliation",
+  rdb: "Replication & Persistence Metrics",
+  string_interning: "String Interning",
+  task: "Background Tasks",
+}
+
+export const metricSectionLabel = (section: string): string => METRIC_SECTION_LABELS[section] ?? section
+
 type MetricUnit = "timestamp" | "seconds" | "bytes" | "count"
 
 // OpenMetrics names carry their unit: "fanout_duration_seconds", "fanout_request_sent_bytes_total".
