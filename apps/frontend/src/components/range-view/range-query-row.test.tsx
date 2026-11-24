@@ -3,11 +3,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { RangeQueryRow } from "./range-query-row"
 import type { MrangeSample } from "@common/src/timeseries-mrange"
-import { newRangeQuery, rangeCommandKey, type RangeQuery, type RangeRun } from "@/state/valkey-features/range/rangeSlice"
+import { newRangeQuery, rangeCommandKey, toRangeCommand, type RangeQuery, type RangeRun } from "@/state/valkey-features/range/rangeSlice"
 
 const query = (changes: Partial<RangeQuery> = {}): RangeQuery => ({ ...newRangeQuery("q1", "A"), key: "cpu:1", ...changes })
 
 const fulfilled = (q: RangeQuery, changes: Partial<RangeRun> = {}): RangeRun => ({
+  command: toRangeCommand(q),
   requestId: "r1",
   status: "fulfilled",
   commandKey: rangeCommandKey(q),

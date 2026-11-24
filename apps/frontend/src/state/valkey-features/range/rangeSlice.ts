@@ -31,6 +31,9 @@ export interface RangeQuery {
 export type RangeRunStatus = "pending" | "fulfilled" | "failed"
 
 export interface RangeRun {
+  // The command the run was made with: the chart names and colors its line by this key, so
+  // editing the query before running it again does not relabel the samples already drawn.
+  command: RangeCommand
   requestId: string
   status: RangeRunStatus
   // The command fields the run was made with, to tell when the query has been edited since.
@@ -172,12 +175,13 @@ const rangeSlice = createSlice({
           requestedAt: number
         }>,
       ) => {
-        const { connectionId, queryId, requestId, window, commandKey, requestedAt } = action.payload
+        const { connectionId, queryId, requestId, command, window, commandKey, requestedAt } = action.payload
         const entry = state.connections[connectionId]
         if (!entry) return
         const previous = entry.runs[queryId]
         // Keeps the previous samples on the chart until the new ones arrive.
         entry.runs[queryId] = {
+          command,
           requestId,
           status: "pending",
           commandKey,
