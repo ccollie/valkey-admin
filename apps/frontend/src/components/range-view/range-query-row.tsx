@@ -1,0 +1,161 @@
+import { ChevronDown, ChevronRight, ClipboardCopy, Copy, Ellipsis, Eye, EyeOff, LoaderCircle, Play, Trash2 } from "lucide-react"
+import { resolveRange, type MrangeRange } from "@common/src/timeseries-mrange"
+import { RANGE, buildRangeArgs, validateRangeCommand } from "@common/src/timeseries-range"
+import { formatCommandLine } from "@common/src/command-restrictions"
+import { Button } from "../ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu"
+import { Field } from "../timeseries-query/field"
+import { copyToClipboard } from "../timeseries-chart/copy-matcher"
+import { RangeKeyInput } from "./range-key-input"
+import { RangeQueryFields } from "./range-query-fields"
+import { countSamples, describeRangeQuery } from "./range-chart-data"
+import {
+  rangeCommandKey,
+  toRangeCommand,
+  type RangeQuery,
+  type RangeQueryChanges,
+  type RangeRun
+} from "@/state/valkey-features/range/rangeSlice"
+import { cn } from "@/lib/utils"
+
+interface RangeQueryRowProps {
+  query: RangeQuery
+  run: RangeRun | undefined
+  range: MrangeRange
+  onChange: (changes: RangeQueryChanges) => void
+  onRun: () => void
+  onDuplicate: () => void
+  onRemove: () => void
+  // Time-series keys matching the typed text, for the key field.
+  suggestKeys: (prefix: string) => Promise<string[]>
+  autoFocus?: boolean
+}
+
+function RunStatus({ query, run }: { query: RangeQuery; run: RangeRun | undefined }) {
+  if (!run) return <span className="text-muted-foreground">Not run yet</span>
+  if (run.status === "pending") {
+    return (
+      <span className="flex items-center gap-1 text-muted-foreground">
+        <LoaderCircle className="animate-spin" size={12} /> Running…
+      </span>
+    )
+  }
+  if (run.status === "failed") return <span className="break-all text-destructive">{run.error}</span>
+  const stale = rangeCommandKey(query) !== run.commandKey
+  return (
+    <span className="text-muted-foreground">
+      {countSamples(run)} · {run.elapsedMs} ms
+      {run.truncated &&
+        ` · First ${RANGE.MAX_SAMPLES_PER_QUERY.toLocaleString()} samples: aggregate or shorten the range to see the rest.`}
+      {stale && <span className="ml-2 text-amber-600 dark:text-amber-400">Edited since the last run</span>}
+    </span>
+  )
+}
+
+export function RangeQueryRow({
+  query,
+  run,
+  range,
+  onChange,
+  onRun,
+  onDuplicate,
+  onRemove,
+  suggestKeys,
+  autoFocus,
+}: RangeQueryRowProps) {
+  const errors = validateRangeCommand(toRangeCommand(query), range)
+  const invalid = Object.keys(errors).length > 0
+  const iconButton = "size-8 text-muted-foreground hover:text-primary"
+
+  // The command Run would send now, without the app's sample cap, for Send Command.
+  const copyCommand = () => {
+    const args = buildRangeArgs(toRangeCommand(query), resolveRange(range, Date.now()), { cap: false })
+    copyToClipboard(formatCommandLine(args), "TS.RANGE command")
+  }
+
+  return (
+    <section
+      aria-label={`Query ${query.ref}`}
+      className={cn("flex flex-col gap-3 rounded-md border border-border p-3", !query.enabled && "opacity-60")}
+    >
+      <header className="flex items-center gap-2">
+        <Button
+          aria-label={query.collapsed ? `Expand query ${query.ref}` : `Collapse query ${query.ref}`}
+          className={iconButton}
+          onClick={() => onChange({ collapsed: !query.collapsed })}
+          size="icon"
+          variant="ghost"
+        >
+          {query.collapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+        </Button>
+        <span className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-xs font-semibold">{query.ref}</span>
+        <Button
+          aria-label={query.enabled ? `Hide query ${query.ref}` : `Show query ${query.ref}`}
+          aria-pressed={!query.enabled}
+          className={iconButton}
+          onClick={() => onChange({ enabled: !query.enabled })}
+          size="icon"
+          title={query.enabled ? "Hide from the chart and skip in Run all" : "Show on the chart"}
+          variant="ghost"
+        >
+          {query.enabled ? <Eye size={16} /> : <EyeOff size={16} />}
+        </Button>
+        <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={query.key}>
+          {query.key || "no key"} · {describeRangeQuery(query)}
+        </span>
+        <Button
+          aria-label={`Copy query ${query.ref} as a TS.RANGE command`}
+          className={iconButton}
+          disabled={invalid}
+          onClick={copyCommand}
+          size="icon"
+          title="Copy as a TS.RANGE command for Send Command"
+          variant="ghost"
+        >
+          <ClipboardCopy size={16} />
+        </Button>
+        <Button aria-label={`Run query ${query.ref}`} disabled={invalid} onClick={onRun} size="sm" title="Run (Mod-Enter in the key)">
+          {run?.status === "pending" ? <LoaderCircle className="animate-spin" size={14} /> : <Play size={14} />}
+          Run
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button aria-label={`More actions for query ${query.ref}`} className={iconButton} size="icon" variant="ghost">
+              <Ellipsis size={16} />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={onDuplicate}>
+              <Copy size={14} /> Duplicate query
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onRemove} variant="destructive">
+              <Trash2 size={14} /> Remove query
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </header>
+
+      {!query.collapsed && (
+        <>
+          {/* An empty key just disables Run; its message would only repeat that. */}
+          <Field className="w-full" error={query.key.trim() ? errors.key : undefined} label="Key">
+            <RangeKeyInput
+              autoFocus={autoFocus}
+              id={query.id}
+              label={`Key for query ${query.ref}`}
+              onChange={(key) => onChange({ key })}
+              onSubmit={() => !invalid && onRun()}
+              suggest={suggestKeys}
+              value={query.key}
+            />
+          </Field>
+          <RangeQueryFields errors={errors} onChange={onChange} query={query} />
+        </>
+      )}
+
+      <footer className="flex items-start gap-3 text-xs">
+        <RunStatus query={query} run={run} />
+      </footer>
+    </section>
+  )
+}
