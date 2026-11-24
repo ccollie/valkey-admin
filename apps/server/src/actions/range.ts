@@ -98,14 +98,18 @@ async function scanTimeSeriesKeys(client: GlideClient | GlideClusterClient, pref
       const route: RouteOption = { route: { type: "routeByAddress", host, port: Number(port) } }
       return { cursor, route }
     })
-    // One node at a time, so the shared limit holds exactly.
-    for (const node of nodes) {
-      while (node.cursor !== "0" && more()) {
+    // One page from each unfinished node in turn, so the shared limit holds exactly and a large
+    // first node cannot use it up before the others are searched.
+    let pending = nodes.filter((n) => n.cursor !== "0")
+    while (pending.length > 0 && more()) {
+      for (const node of pending) {
+        if (!more()) break
         const [cursor, found] = await client.customCommand(scan(node.cursor), node.route) as [string, string[]]
         examined += SCAN_COUNT
         node.cursor = String(cursor)
         add(found)
       }
+      pending = pending.filter((n) => n.cursor !== "0")
     }
   } else {
     let cursor = "0"
