@@ -74,7 +74,7 @@ The **Graph** tab runs a range query and plots each series.
 
 At most 1,000 series are graphed; an alert above the graph says when there were more. NaN and infinite values appear as gaps.
 
-Hovering lists the values of the series nearest the cursor, highest first (up to 10, then "and N more"), and a dot on each line marks the sample it shows (Stacked leaves out the dots). If the series are too many and too finely sampled to draw as they are, the graph merges samples onto a coarser step and says so under the chart: "Samples aligned to 5m for display."
+Hovering lists the values of the series nearest the cursor, highest first (up to 10, then "and N more"), and a dot on each line marks the sample it shows (Stacked leaves out the dots). The line nearest the cursor is drawn thicker, so you can pick it out where lines cross. If the series are too many and too finely sampled to draw as they are, the graph merges samples onto a coarser step and says so under the chart: "Samples aligned to 5m for display."
 
 ### Time range
 
@@ -121,7 +121,7 @@ The end of the time range is shared with the [Table](#table) and **JSON** tabs a
 
 ### Legend
 
-The legend lists each series with its min, median, max, range (max − min), and last value over the graphed range, largest median first. Click a series to show only that series; click it again (or any shown series) to bring the rest back. Hold Ctrl or Cmd while clicking to hide or show just that series. Click a label matcher such as `instance="node-1"` to copy it.
+The legend lists each series with its min, median, max, range (max − min), and last value over the graphed range, largest median first. Click a series to show only that series; click it again (or any shown series) to bring the rest back. Hold Ctrl or Cmd while clicking to hide or show just that series. Hovering a series, or tabbing to it, draws its line thicker. Click a label matcher such as `instance="node-1"` to copy it.
 
 | Control | What it does |
 | --- | --- |

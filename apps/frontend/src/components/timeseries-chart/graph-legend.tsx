@@ -23,6 +23,8 @@ import type { GraphLegendSettings } from "./legend-settings"
 import { cn } from "@/lib/utils"
 
 type OnClickSeries = (key: string, toggleOnly: boolean) => void
+// Called with the series whose entry the pointer or keyboard is on, and null once it leaves.
+type OnFocusSeries = (key: string | null) => void
 
 const matcher = (name: string, value: string) => `${maybeQuoteLabelName(name)}="${escapePromqlString(value)}"`
 
@@ -174,9 +176,10 @@ interface LegendViewProps {
   settings: GraphLegendSettings
   omitLabels: string[]
   onClickSeries: OnClickSeries
+  onFocusSeries: OnFocusSeries
 }
 
-function LegendLines({ series, hidden, settings, omitLabels, onClickSeries }: LegendViewProps) {
+function LegendLines({ series, hidden, settings, omitLabels, onClickSeries, onFocusSeries }: LegendViewProps) {
   return (
     <ul className="flex flex-col gap-px">
       {series.map((s) => (
@@ -187,7 +190,11 @@ function LegendLines({ series, hidden, settings, omitLabels, onClickSeries }: Le
               "text-left hover:bg-muted",
               hidden.has(s.key) && "line-through opacity-40",
             )}
+            onBlur={() => onFocusSeries(null)}
             onClick={seriesClick(s.key, onClickSeries)}
+            onFocus={() => onFocusSeries(s.key)}
+            onPointerEnter={() => onFocusSeries(s.key)}
+            onPointerLeave={() => onFocusSeries(null)}
             title="Click to show only this series; Ctrl or Cmd click to hide or show it"
             type="button"
           >
@@ -211,7 +218,7 @@ function LegendLines({ series, hidden, settings, omitLabels, onClickSeries }: Le
   )
 }
 
-function LegendTable({ series, hidden, settings, omitLabels, onClickSeries }: LegendViewProps) {
+function LegendTable({ series, hidden, settings, omitLabels, onClickSeries, onFocusSeries }: LegendViewProps) {
   const columns = labelNames(series).filter((name) => !omitLabels.includes(name))
   const stats = settings.hideStats ? [] : STATS_ORDER
   const headerClass = "sticky top-0 z-10 bg-background px-2 py-1 text-left font-semibold whitespace-nowrap"
@@ -235,6 +242,8 @@ function LegendTable({ series, hidden, settings, omitLabels, onClickSeries }: Le
             className={cn("cursor-pointer hover:bg-muted", hidden.has(s.key) && "line-through opacity-40")}
             key={s.key}
             onClick={seriesClick(s.key, onClickSeries)}
+            onPointerEnter={() => onFocusSeries(s.key)}
+            onPointerLeave={() => onFocusSeries(null)}
             title="Click to show only this series; Ctrl or Cmd click to hide or show it"
           >
             <td className="w-0 py-1 pr-0 pl-2 leading-none"><Marker color={s.color} /></td>
@@ -262,9 +271,10 @@ interface LegendGroupSectionProps {
   hidden: ReadonlySet<string>
   settings: GraphLegendSettings
   onClickSeries: OnClickSeries
+  onFocusSeries: OnFocusSeries
 }
 
-function LegendGroupSection({ group, groupBy, hidden, settings, onClickSeries }: LegendGroupSectionProps) {
+function LegendGroupSection({ group, groupBy, hidden, settings, onClickSeries, onFocusSeries }: LegendGroupSectionProps) {
   const startsCollapsed = group.series.length > LEGEND_COLLAPSE_SERIES_LIMIT
   const [open, setOpen] = useState(!startsCollapsed)
   const shared = settings.hideCommonLabels ? commonLabels(group.series) : []
@@ -310,7 +320,14 @@ function LegendGroupSection({ group, groupBy, hidden, settings, onClickSeries }:
           </span>
         )}
       </summary>
-      <View hidden={hidden} omitLabels={shared} onClickSeries={onClickSeries} series={group.series} settings={settings} />
+      <View
+        hidden={hidden}
+        omitLabels={shared}
+        onClickSeries={onClickSeries}
+        onFocusSeries={onFocusSeries}
+        series={group.series}
+        settings={settings}
+      />
     </details>
   )
 }
@@ -321,10 +338,11 @@ interface GraphLegendProps {
   settings: GraphLegendSettings
   onChangeSettings: (changes: Partial<GraphLegendSettings>) => void
   onClickSeries: OnClickSeries
+  onFocusSeries: OnFocusSeries
   onShowAll: () => void
 }
 
-export function GraphLegend({ series, hidden, settings, onChangeSettings, onClickSeries, onShowAll }: GraphLegendProps) {
+export function GraphLegend({ series, hidden, settings, onChangeSettings, onClickSeries, onFocusSeries, onShowAll }: GraphLegendProps) {
   const groups = groupLegendSeries(series, settings.groupBy)
   // Keeps a label chosen for an earlier result selectable even when this result lacks it.
   const groupByOptions = [...new Set([...labelNames(series), settings.groupBy].filter(Boolean))]
@@ -346,6 +364,7 @@ export function GraphLegend({ series, hidden, settings, onChangeSettings, onClic
             hidden={hidden}
             key={group.title}
             onClickSeries={onClickSeries}
+            onFocusSeries={onFocusSeries}
             settings={settings}
           />
         ))}

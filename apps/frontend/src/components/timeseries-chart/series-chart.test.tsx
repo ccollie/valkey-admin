@@ -35,6 +35,11 @@ const recorder = vi.hoisted(() => {
     })
     destroy = vi.fn()
     batch = vi.fn((fn: () => void) => fn())
+    redraw = vi.fn()
+    // As uPlot does, the chart's series are the ones its options gave it.
+    get series() {
+      return this.opts.series
+    }
     constructor(opts: uPlot.Options, data: uPlot.AlignedData, root: HTMLElement) {
       this.opts = opts
       this.data = data
@@ -49,7 +54,13 @@ const recorder = vi.hoisted(() => {
       this.scales[key] = { min: from, max: to }
     }
   }
-  return { plots: [] as FakePlot[], FakePlot, maxCells: undefined as number | undefined }
+  return {
+    plots: [] as FakePlot[],
+    FakePlot,
+    maxCells: undefined as number | undefined,
+    // What the chart last gave the legend.
+    legend: null as { onFocusSeries: (key: string | null) => void } | null,
+  }
 })
 
 vi.mock("uplot", () => ({ default: recorder.FakePlot }))
@@ -60,8 +71,13 @@ vi.mock("./chart-gestures", async (importOriginal) => {
   return { ...actual, attachGestures: vi.fn(actual.attachGestures) }
 })
 
-// The legend is covered by its own tests; here it only has to render.
-vi.mock("./graph-legend", () => ({ GraphLegend: () => <div>legend</div> }))
+// The legend is covered by its own tests; here it only has to render, and hand back its callbacks.
+vi.mock("./graph-legend", () => ({
+  GraphLegend: (props: { onFocusSeries: (key: string | null) => void }) => {
+    recorder.legend = props
+    return <div>legend</div>
+  },
+}))
 
 // Lets a test force snapping with a tiny cell budget.
 vi.mock("./uplot-data", async (importOriginal) => {
@@ -650,7 +666,12 @@ describe("SeriesChart gestures", () => {
   it("does not attach gestures or enable drag when onZoom is absent", () => {
     render(chart())
     const [plot] = recorder.plots
-    expect(plot.opts.cursor).toEqual({ y: false, points: { show: false }, drag: { x: false, y: false, setScale: false } })
+    expect(plot.opts.cursor).toEqual({
+      y: false,
+      points: { show: false },
+      focus: { prox: 30 },
+      drag: { x: false, y: false, setScale: false },
+    })
     expect(plot.opts.hooks?.setSelect).toBeUndefined()
     expect(plot.opts.hooks?.ready).toBeUndefined()
     expect(attachGestures).not.toHaveBeenCalled()
@@ -901,5 +922,72 @@ describe("SeriesChart gestures", () => {
     rerender(chart({ series: [a], domain: [1000, 9000], onZoom }))
     expect(recorder.plots).toHaveLength(2)
     expect(onZoom).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("SeriesChart focused series", () => {
+  // Runs the chart's setSeries hook, as uPlot does after it focuses a series or none (null).
+  const runFocusHook = (plot: FakePlot, seriesIdx: number | null, opts: Parameters<uPlot["setSeries"]>[1]) => {
+    const hook = plot.opts.hooks?.setSeries?.[0]
+    if (!hook) throw new Error("the chart sets no setSeries hook")
+    hook(plot as unknown as uPlot, seriesIdx, opts as uPlot.Series)
+  }
+  const widths = (plot: FakePlot) => plot.series.map((s) => s.width)
+
+  it("focuses the line nearest the pointer and leaves the others unfaded", () => {
+    render(chart())
+    const { opts } = recorder.plots[0]
+    expect(opts.cursor?.focus?.prox).toBe(30)
+    expect(opts.focus?.alpha).toBe(1)
+  })
+
+  it.each<GraphDisplayMode>(["lines", "stacked"])("draws the focused series' line thicker in %s mode", (displayMode) => {
+    render(chart({ displayMode }))
+    const [plot] = recorder.plots
+    expect(widths(plot)).toEqual([undefined, 1.5, 1.5])
+
+    runFocusHook(plot, 1, { focus: true })
+    expect(widths(plot)).toEqual([undefined, 3, 1.5])
+    expect(plot.redraw).toHaveBeenLastCalledWith(false, false)
+    runFocusHook(plot, 1, { focus: true })
+    expect(plot.redraw).toHaveBeenCalledTimes(1)
+
+    runFocusHook(plot, 2, { focus: true })
+    expect(widths(plot)).toEqual([undefined, 1.5, 3])
+
+    // uPlot focuses none with a null series and focus still true.
+    runFocusHook(plot, null, { focus: true })
+    expect(widths(plot)).toEqual([undefined, 1.5, 1.5])
+    expect(plot.redraw).toHaveBeenCalledTimes(3)
+    expect(plot.setData).not.toHaveBeenCalled()
+  })
+
+  it("leaves the lines alone when a series is shown or hidden", () => {
+    render(chart())
+    const [plot] = recorder.plots
+    runFocusHook(plot, 1, { show: false })
+    expect(widths(plot)).toEqual([undefined, 1.5, 1.5])
+    expect(plot.redraw).not.toHaveBeenCalled()
+  })
+
+  it("focuses the line of the series whose legend entry is hovered", () => {
+    render(chart())
+    const [plot] = recorder.plots
+    recorder.legend?.onFocusSeries("b")
+    expect(plot.setSeries).toHaveBeenLastCalledWith(2, { focus: true })
+    recorder.legend?.onFocusSeries(null)
+    expect(plot.setSeries).toHaveBeenLastCalledWith(null, { focus: true })
+  })
+
+  it("focuses no line for a hidden series' legend entry", () => {
+    render(chart({ hidden: new Set(["a"]) }))
+    recorder.legend?.onFocusSeries("a")
+    expect(recorder.plots[0].setSeries).toHaveBeenLastCalledWith(null, { focus: true })
+  })
+
+  it("finds a stacked series' line among the visible series only", () => {
+    render(chart({ displayMode: "stacked", hidden: new Set(["a"]) }))
+    recorder.legend?.onFocusSeries("b")
+    expect(recorder.plots[0].setSeries).toHaveBeenLastCalledWith(1, { focus: true })
   })
 })
