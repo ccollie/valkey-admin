@@ -3,7 +3,7 @@ title: MRANGE
 description: Query several sets of time series with TS.MRANGE and compare them on one chart
 ---
 
-The MRANGE view runs several `TS.MRANGE` queries over one time range and draws every series they return on a single chart. Use it to compare metrics, label sets, or aggregations side by side, for example raw samples next to an hourly average.
+The MRANGE view runs several `TS.MRANGE` queries over one time range and draws every series they return on a single chart. Use it to compare metrics, label sets, or aggregations side by side, for example raw samples next to an hourly average. To chart particular keys by name instead, use [RANGE](/features/range/).
 
 Open it with the **MRANGE** button on the [TimeSeries](/features/timeseries/) page.
 
@@ -22,7 +22,7 @@ Queries are listed below the chart and named A, B, C, and so on. Add one with **
 | --- | --- |
 | Filter | One [series selector](/reference/series-selectors/) per line. Each line is its own `FILTER` argument, and the server ANDs them. The editor completes metric names, labels, and values and underlines what the server would reject. **Cmd/Ctrl+Enter** runs the query. |
 | Legend | A template such as `{{host}}` naming the query's series. Empty names them after the query and series key, e.g. `A: cpu:host1`. |
-| Aggregation | An aggregator (`avg`, `sum`, `max`, `countif`, …) and a bucket such as `1m`, `30s`, or milliseconds. `countif`, `sumif`, `share`, `all`, `any`, and `none` need a condition such as `> 5`; `count` and `sum` accept one. **Fill missing** also reports empty buckets (`EMPTY`). |
+| Aggregation | An aggregator (`avg`, `sum`, `max`, `rate`, `increase`, `irate`, `countif`, …) and a bucket such as `1m`, `30s`, or milliseconds. `countif`, `sumif`, `share`, `all`, `any`, and `none` need a condition such as `> 5`; `count` and `sum` accept one. **Fill missing** also reports empty buckets (`EMPTY`). |
 | Group by | A label to group series by, and the reducer that combines each group. |
 
 **Advanced** holds the rest of `TS.MRANGE`:
