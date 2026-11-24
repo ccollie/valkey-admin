@@ -176,6 +176,25 @@ describe("findRangeKeys", () => {
     assert.deepStrictEqual(parse(messages)[0].payload.keys, [])
   })
 
+  it("scans cluster primaries in turn, so a busy first node cannot use up the limit", async () => {
+    const { mockWs, messages } = createMockWs()
+    const client = Object.create(GlideClusterClient.prototype)
+    // Node 1 never finishes and never matches; node 3's second page holds the key.
+    client.customCommand = mock.fn(async (cmd: string[], options?: any) => {
+      if (options?.route === "allPrimaries") {
+        return ["10.0.0.1:6379", "10.0.0.2:6379", "10.0.0.3:6379"].map((key) => ({ key, value: ["1", []] }))
+      }
+      const host = options.route.host
+      if (host === "10.0.0.2") return ["0", []]
+      if (host === "10.0.0.3") return ["0", ["up:on-node-3"]]
+      return [String(Number(cmd[1]) + 1), []]
+    })
+
+    await findRangeKeys(client, mockWs as any, keysPayload)
+
+    assert.deepStrictEqual(parse(messages)[0].payload.keys, ["up:on-node-3"])
+  })
+
   it("reports a scan error", async () => {
     const { mockWs, messages } = createMockWs()
     const client = createMockClient(() => new Error("ERR unknown type"))
