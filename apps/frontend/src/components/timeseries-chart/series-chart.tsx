@@ -18,6 +18,10 @@ import "./series-chart.css"
 
 const CHART_HEIGHT = 360
 const LINE_WIDTH = 1.5
+// The focused series' line: the one nearest the pointer, or the one whose legend entry is hovered.
+const FOCUSED_LINE_WIDTH = 3
+// How near the pointer has to come to a line, up or down in CSS pixels, to focus it.
+const FOCUS_PROXIMITY = 30
 // The y axis' width, which fits compact values such as "1.25M".
 const Y_AXIS_SIZE = 64
 // Least room between time ticks, in CSS pixels: a label such as "Oct 20, 01:10 AM" and a gap.
@@ -39,6 +43,26 @@ function timeRange(domain: [number, number] | null, drawn: GraphSeries[]): [numb
 // A stack's y axis always shows 0, where the bottom series fills down to.
 const stackedRange: uPlot.Range.Function = (_u, min, max) =>
   min == null || max == null ? [min, max] : uPlot.rangeNum(Math.min(0, min), max, 0.1, true)
+
+// What uPlot passes the setSeries hook: setSeries' options, which its types give as a Series.
+type SetSeriesOptions = Parameters<uPlot["setSeries"]>[1]
+
+// Draws the focused series' line thicker. uPlot reports no focus as a null series, still with focus true.
+function emphasizeFocused(u: uPlot, seriesIdx: number | null, opts: SetSeriesOptions) {
+  if (opts.focus === undefined) return
+  const focused = opts.focus ? seriesIdx : null
+  let changed = false
+  u.series.forEach((s, i) => {
+    if (i === 0) return
+    const width = i === focused ? FOCUSED_LINE_WIDTH : LINE_WIDTH
+    if (s.width !== width) {
+      s.width = width
+      changed = true
+    }
+  })
+  // Only the line widths changed, so the paths and axes are kept.
+  if (changed) u.redraw(false, false)
+}
 
 interface ChartOptionsInput {
   width: number
@@ -83,12 +107,15 @@ function chartOptions({ width, table, stacked, hidden, palette, host, xRange, ho
     // x values are milliseconds, as the series' times are.
     ms: 1,
     legend: { show: false },
-    hooks: onSelect ? { ...hover.hooks, setSelect: [onSelect] } : hover.hooks,
-    // Only the time line follows the pointer: no per-series hover points. A drag selects a window when
-    // the chart can zoom, but uPlot never zooms by itself: onSelect does.
+    hooks: { ...hover.hooks, setSeries: [emphasizeFocused], ...(onSelect && { setSelect: [onSelect] }) },
+    // A focused series is drawn thicker, and the others stay as they are rather than fading.
+    focus: { alpha: 1 },
+    // Only the time line follows the pointer: no per-series hover points. The line nearest the pointer is
+    // focused. A drag selects a window when the chart can zoom, but uPlot never zooms by itself: onSelect does.
     cursor: {
       y: false,
       points: { show: false },
+      focus: { prox: FOCUS_PROXIMITY },
       drag: { x: onSelect !== null, y: false, setScale: false },
       ...(onSelect && { bind: { mousedown: selectUnlessPanning } }),
     },
@@ -344,6 +371,11 @@ export function SeriesChart({
 
   const allKeys = series.map((s) => s.key)
   const clickSeries = (key: string, toggleOnly: boolean) => onHiddenChange(nextHiddenSeries(hidden, key, allKeys, toggleOnly))
+  // A hidden series has no line to focus, so focusing it focuses none.
+  const focusSeries = (key: string | null) => {
+    const index = key === null || hidden.has(key) ? -1 : table.series.findIndex((s) => s.key === key)
+    plotRef.current?.setSeries(index < 0 ? null : index + 1, { focus: true })
+  }
 
   return (
     <>
@@ -366,6 +398,7 @@ export function SeriesChart({
         hidden={hidden}
         onChangeSettings={onChangeLegend}
         onClickSeries={clickSeries}
+        onFocusSeries={focusSeries}
         onShowAll={() => onHiddenChange(new Set())}
         series={series}
         settings={legend}
