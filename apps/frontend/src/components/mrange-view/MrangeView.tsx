@@ -6,6 +6,7 @@ import { CARDINALITY } from "@common/src/timeseries-cardinality"
 import { AppHeader } from "../ui/app-header"
 import RouteContainer from "../ui/route-container"
 import { Button } from "../ui/button"
+import { DateRangePicker } from "../ui/date-range-picker"
 import { EmptyState } from "../ui/empty-state"
 import { Typography } from "../ui/typography"
 import { createColorAssigner } from "../timeseries-chart/chart-data"
@@ -13,7 +14,6 @@ import { nextHiddenSeries } from "../timeseries-chart/legend-data"
 import { useTimeSeriesPath } from "../timeseries-dashboard/use-cardinality-path"
 import { MrangeChartPanel } from "./mrange-chart-panel"
 import { MrangeQueryRow } from "./mrange-query-row"
-import { MrangeRangePicker } from "./mrange-range-picker"
 import { buildMrangeChart } from "./mrange-chart-data"
 import { useMrangeRun } from "./use-mrange-run"
 import type { MrangeRange } from "@common/src/timeseries-mrange"
@@ -122,7 +122,7 @@ export const MrangeView = () => {
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <MrangeRangePicker onChange={(range) => changeRange(range)} range={entry.range} />
+          <DateRangePicker allowAll onChange={(range) => changeRange(range)} value={entry.range} />
           {/* Here rather than in the chart, so it is still reachable when an empty result replaces the chart. */}
           {entry.zoomOrigin && (
             <Button onClick={resetZoom} size="sm" variant="outline">

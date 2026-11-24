@@ -52,7 +52,7 @@ The counts come from `TS.LABELSTATS` in [valkey-timeseries](https://github.com/v
 
 ## Time range
 
-All queries share one range: the last 15 minutes to 7 days, a custom start and end, or **All data**. Changing the range, or [zooming the chart](#zoom-and-pan), re-runs the queries that already have results.
+All queries share one range, set with the same time range picker as the [PromQL Graph tab](/features/promql-query/#time-range): **Last 5 minutes** to **Last 1 year** ending now, **Today**, **Yesterday**, a From and To typed or picked from a calendar, or **All data**, which this view adds to the list. Changing the range, or [zooming the chart](#zoom-and-pan), re-runs the queries that already have results.
 
 ## Chart
 
@@ -76,7 +76,7 @@ If no samples fall in the range, the chart says so and offers **Show all data**,
 
 The axis follows a gesture straight away, and the queries run once when it finishes: on release for a drag and a pan, and about 300 ms after the last scroll or key press. The window is never narrower than 1 second or wider than 730 days.
 
-A zoom or pan sets the shared range to a custom range, which the range picker shows as the new start and end, to the second, and re-runs the queries that already have results. Hidden series stay hidden. **Reset zoom** appears next to the range picker and restores the range from before the first zoom; a relative range such as **Last hour** returns as relative. Choosing a range by hand clears it.
+A zoom or pan sets the shared range to a custom range, which the range picker shows as the new From and To, to the second, and re-runs the queries that already have results. Hidden series stay hidden. **Reset zoom** appears next to the range picker and restores the range from before the first zoom; a range ending now, such as **Last 1 hour**, returns as one. Choosing a range by hand clears it.
 
 ## Limits
 

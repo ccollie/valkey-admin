@@ -279,7 +279,7 @@ describe("MrangeView Reset zoom", () => {
   it("sits beside the range picker", () => {
     const { state } = viewState({ range: { kind: "absolute", start: T, end: T + 60_000 }, zoomOrigin: LAST_HOUR })
     renderView(state)
-    const row = screen.getByRole("combobox", { name: "Time range" }).closest(".flex-wrap")?.parentElement
+    const row = screen.getByRole("button", { name: /^Time range:/ }).closest(".flex-wrap")?.parentElement
     expect(row).toContainElement(screen.getByRole("button", { name: "Reset zoom" }))
     expect(row).toContainElement(screen.getByRole("button", { name: "Run all" }))
   })
@@ -308,7 +308,8 @@ describe("MrangeView Reset zoom", () => {
     zoomTo([T + 10_000, T + 20_000])
     expect(resetButtons()).toHaveLength(1)
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "Time range" }), "Last 15 minutes")
+    await user.click(screen.getByRole("button", { name: /^Time range:/ }))
+    await user.click(screen.getByRole("button", { name: "Last 15 minutes" }))
 
     expect(entryOf(store).range).toEqual({ kind: "relative", durationMs: 15 * 60_000 })
     expect(entryOf(store).zoomOrigin).toBeNull()

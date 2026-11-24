@@ -68,14 +68,25 @@ The **Graph** tab runs a range query and plots each series.
 
 | Control | What it does |
 | --- | --- |
-| Range | How far back the graph reaches, as a Prometheus duration (`1h`, `6h`, `2d`). The − and + buttons step through common ranges. |
-| End time | Where the graph ends; empty means now. |
+| Time range | The window the graph covers; see [Time range](#time-range). The arrows either side move it back or forward by half its length. |
 | Resolution | The query step: automatic (low, medium, or high detail for the range), a fixed step, or a custom duration. A query is refused above 11,000 points per series. |
 | Unstacked / Stacked / Heatmap | Draws the series as lines, as stacked areas, or, for a histogram, as a heatmap. **Heatmap** appears only when the result is histogram buckets. |
 
 At most 1,000 series are graphed; an alert above the graph says when there were more. NaN and infinite values appear as gaps.
 
 Hovering lists the values of the series nearest the cursor, highest first (up to 10, then "and N more"), and a dot on each line marks the sample it shows (Stacked leaves out the dots). If the series are too many and too finely sampled to draw as they are, the graph merges samples onto a coarser step and says so under the chart: "Samples aligned to 5m for display."
+
+### Time range
+
+The time range button shows the window, such as **Last 1 hour** or `2026-11-23 21:00:00 – 2026-11-23 22:00:00`, and opens a panel modeled on VictoriaMetrics' VMUI:
+
+- **From** and **To** take a date and time as `YYYY-MM-DD HH:mm:ss`, typed or picked from the calendar beside each field. Picking a day keeps the time and moves the cursor to it. **Apply**, or Enter in a field, sets the range; a time that cannot be read, or a From after To, is refused.
+- The list on the right sets a range at once: **Last 5 minutes** to **Last 1 year**, each ending now, and **Today** and **Yesterday**, the whole day.
+- **Switch to now** keeps a fixed range's length and moves it to end now.
+- Times are in the browser's time zone, shown with its UTC offset under the fields.
+- **Cancel**, Escape, or a click outside closes the panel and keeps the range as it was.
+
+A range ending now moves with the clock: each run queries up to the moment it runs. A range with a fixed end, typed, picked as Today or Yesterday, moved by the arrows, or set by a zoom, stays where it is.
 
 ### Heatmap
 
@@ -102,11 +113,11 @@ Zoom and pan work on a heatmap as they do on lines.
 
 The axis follows a gesture straight away, and the query runs once when it finishes: on release for a drag and a pan, and about 300 ms after the last scroll or key press. The window is never narrower than 1 second or wider than 730 days.
 
-A zoom or pan sets **Range** and **End time** and runs the query again. The graph stays visible and responsive while it loads, and a small spinner shows above it, where the load time normally is. Hidden series stay hidden. **Reset zoom** appears in the controls row and restores the Range and End time from before the first zoom; an End time of now returns as now. Changing Range or End time by hand clears it.
+A zoom or pan sets a fixed time range and runs the query again. The graph stays visible and responsive while it loads, and a small spinner shows above it, where the load time normally is. Hidden series stay hidden. **Reset zoom** appears in the controls row and restores the time range from before the first zoom; a range ending now returns as one. Picking a time range by hand clears it.
 
 **Resolution** is not changed. On an automatic resolution the step follows the window. With a fixed or custom step, zooming out stops where a query would ask for more than 11,000 steps per series, and zooming in keeps the step, so a narrow window may return few points; pick a finer resolution for more.
 
-Range and End time are shared with the [Table](#table) and **JSON** tabs, where End time is the evaluation time, so a zoom moves their evaluation time too. **Reset zoom** brings it back, as does the reset-to-now button in the End time field.
+The end of the time range is shared with the [Table](#table) and **JSON** tabs as their evaluation time, so a zoom, or a fixed range picked in the Graph tab, moves their evaluation time too. A range ending now leaves it at now. **Reset zoom** brings it back, as does the reset-to-now button in the evaluation time field.
 
 ### Legend
 
