@@ -50,6 +50,7 @@ import {
   subexpressionQueryRequested as promqlSubexpressionQueryRequested
 } from "../valkey-features/promql/promqlSlice.ts"
 import { queryRequested as mrangeQueryRequested } from "../valkey-features/mrange/mrangeSlice.ts"
+import { keysRequested as rangeKeysRequested, queryRequested as rangeQueryRequested } from "../valkey-features/range/rangeSlice.ts"
 import {
   metricsResetFulfilled as tsMetricsResetFulfilled,
   metricsResetRequested as tsMetricsResetRequested,
@@ -666,6 +667,31 @@ export const getMrangeEpic = () =>
     }),
     ignoreElements(),
   )
+
+// Sends what the server needs to run one RANGE query, and key lookups for its key fields.
+export const getRangeEpic = () =>
+  merge(
+    action$.pipe(
+      select(rangeQueryRequested),
+      tap(({ type, payload: { connectionId, queryId, requestId, command, window } }) => {
+        try {
+          getSocket().next({ type, payload: { connectionId, queryId, requestId, command, window: { from: window.from, to: window.to } } })
+        } catch (error) {
+          console.error("[getRangeEpic] Error sending action:", error)
+        }
+      }),
+    ),
+    action$.pipe(
+      select(rangeKeysRequested),
+      tap(({ type, payload }) => {
+        try {
+          getSocket().next({ type, payload })
+        } catch (error) {
+          console.error("[getRangeEpic] Error sending action:", error)
+        }
+      }),
+    ),
+  ).pipe(ignoreElements())
 
 export const persistPromqlQueriesEpic = (store: Store) =>
   merge(
