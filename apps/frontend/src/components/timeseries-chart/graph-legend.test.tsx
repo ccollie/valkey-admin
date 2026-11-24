@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 import { GraphLegend } from "./graph-legend"
 import { DEFAULT_LEGEND_SETTINGS } from "./legend-settings"
@@ -14,12 +15,13 @@ const series = (instance: string, idx: number): GraphSeries => ({
   group: "up",
 })
 
-const renderLegend = (view: "lines" | "table") =>
+const renderLegend = (view: "lines" | "table", onFocusSeries = vi.fn()) =>
   render(
     <GraphLegend
       hidden={new Set()}
       onChangeSettings={vi.fn()}
       onClickSeries={vi.fn()}
+      onFocusSeries={onFocusSeries}
       onShowAll={vi.fn()}
       series={[series("a:8080", 0), series("b:8080", 1)]}
       settings={{ ...DEFAULT_LEGEND_SETTINGS, view }}
@@ -52,5 +54,32 @@ describe("GraphLegend table view", () => {
     for (const header of screen.getAllByRole("columnheader")) {
       expect(nearestScroller(header)).toHaveClass("max-h-[50vh]")
     }
+  })
+})
+
+describe("GraphLegend focus", () => {
+  it.each<"lines" | "table">(["lines", "table"])("reports the series under the pointer in the %s view", async (view) => {
+    const onFocusSeries = vi.fn()
+    renderLegend(view, onFocusSeries)
+    const user = userEvent.setup()
+    const entry = screen.getAllByTitle(/^Click to show only this series/)[1]
+
+    await user.hover(entry)
+    expect(onFocusSeries).toHaveBeenLastCalledWith("up:b:8080")
+    await user.unhover(entry)
+    expect(onFocusSeries).toHaveBeenLastCalledWith(null)
+  })
+
+  it("reports the series the keyboard is on", async () => {
+    const onFocusSeries = vi.fn()
+    renderLegend("lines", onFocusSeries)
+    const [first, second] = screen.getAllByTitle(/^Click to show only this series/)
+
+    first.focus()
+    expect(onFocusSeries).toHaveBeenLastCalledWith("up:a:8080")
+    second.focus()
+    expect(onFocusSeries).toHaveBeenLastCalledWith("up:b:8080")
+    second.blur()
+    expect(onFocusSeries).toHaveBeenLastCalledWith(null)
   })
 })
