@@ -38,6 +38,14 @@ const mrangeView = (
   </Suspense>
 )
 
+// The RANGE view shares MRANGE's charting and query fields.
+const RangeView = lazy(() => import("@/components/range-view/RangeView.tsx").then((m) => ({ default: m.RangeView })))
+const rangeView = (
+  <Suspense fallback={<LoadingState message="Loading RANGE view..." />}>
+    <RangeView />
+  </Suspense>
+)
+
 // eslint-disable-next-line react-refresh/only-export-components
 const AppWithHistory = () => {
   const location = useLocation()
@@ -72,6 +80,7 @@ const AppWithHistory = () => {
           <Route element={<CardinalityExplorer />} path="/:clusterId/:id/cardinality" />
           <Route element={promqlQuery} path="/:clusterId/:id/promql" />
           <Route element={mrangeView} path="/:clusterId/:id/mrange" />
+          <Route element={rangeView} path="/:clusterId/:id/range" />
           <Route element={<Settings />} path="/:clusterId/:id/settings" />
           <Route element={<LearnMore />} path="/:clusterId/:id/learnmore" />
         </Route>
@@ -87,6 +96,7 @@ const AppWithHistory = () => {
           <Route element={<CardinalityExplorer />} path="/:id/cardinality" />
           <Route element={promqlQuery} path="/:id/promql" />
           <Route element={mrangeView} path="/:id/mrange" />
+          <Route element={rangeView} path="/:id/range" />
           <Route element={<Settings />} path="/:id/settings" />
           <Route element={<LearnMore />} path="/:id/learnmore" />
         </Route>
