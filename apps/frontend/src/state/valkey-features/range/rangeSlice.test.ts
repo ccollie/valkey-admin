@@ -66,6 +66,7 @@ describe("rangeSlice", () => {
     expect(entryOf(state).runs[id].status).toBe("pending")
     state = fulfil(state, id, b.requestId, [[5, 2]])
     expect(entryOf(state).runs[id]).toMatchObject({ status: "fulfilled", samples: [[5, 2]], elapsedMs: 3, truncated: false })
+    expect(entryOf(state).runs[id].command).toEqual(command)
   })
 
   it("drops a reply for a removed query", () => {

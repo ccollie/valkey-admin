@@ -32,16 +32,18 @@ export function buildRangeChart(
     if (!query.enabled || !run) continue
     const shown = run.status === "fulfilled" || (run.status === "pending" && run.samples.length > 0)
     if (!shown) continue
-    const key = `${query.ref}:${query.key}`
-    const name = query.legend.trim() || `${query.ref}: ${query.key}`
+    // Named after the key the samples came from; the query may have been edited since.
+    const { key: seriesKey, aggregation } = run.command
+    const key = `${query.ref}:${seriesKey}`
+    const name = query.legend.trim() || `${query.ref}: ${seriesKey}`
     series.push({
       key,
       name,
-      labels: { key: query.key },
+      labels: { key: seriesKey },
       color: colorFor(key),
       stats: seriesStats(run.samples.map(([, v]) => v ?? NaN)),
       points: run.samples.map(([t, v]) => ({ t, v })),
-      group: `${query.ref} · ${describeRangeQuery(query)} · ${countSamples(run)}`,
+      group: `${query.ref} · ${describeAggregation(aggregation)} · ${countSamples(run)}`,
       legendName: name,
     })
   }
