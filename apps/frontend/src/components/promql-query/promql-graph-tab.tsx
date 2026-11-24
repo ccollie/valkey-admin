@@ -4,12 +4,13 @@ import { PENDING } from "@common/src/constants"
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert"
 import { Button } from "../ui/button"
 import { ButtonGroup } from "../ui/button-group"
+import { DateRangePicker } from "../ui/date-range-picker"
 import { createColorAssigner } from "../timeseries-chart/chart-data"
 import { HeatmapChart } from "../timeseries-chart/heatmap-chart"
 import { SeriesChart } from "../timeseries-chart/series-chart"
 import { maxSpanForStep } from "../timeseries-chart/zoom"
 import { EmptyResult, PromqlResultView, QueryStats } from "./promql-result-view"
-import { RangeInput, ResolutionInput, TimeInput } from "./promql-time-controls"
+import { ResolutionInput } from "./promql-time-controls"
 import { buildGraphData, type StepGrid } from "./promql-graph-data"
 import { buildHeatmaps, graphModeFor, groupHistograms, type HistogramGroup } from "./promql-heatmap-data"
 import { SeriesName } from "./series-name"
@@ -18,6 +19,23 @@ import type { PromqlMatrixSeries, PromqlRangeQuery } from "@common/src/timeserie
 import type { HeatmapScale } from "../timeseries-chart/heatmap-cells"
 import type { TimeWindow } from "../timeseries-chart/zoom"
 import type { GraphLegendSettings, PromqlGraphDisplayMode, PromqlPanel } from "@/state/valkey-features/promql/promqlSlice"
+import type { DateRange } from "@/utils/dateRange"
+
+// A panel's range and end time as the picker's range: with no end time it is the last `range`, ending now.
+const panelRange = ({ range, endTime }: Pick<PromqlPanel, "range" | "endTime">): DateRange =>
+  endTime === null ? { kind: "relative", durationMs: range } : { kind: "absolute", start: endTime - range, end: endTime }
+
+const fromPickerRange = (picked: DateRange): Pick<PromqlPanel, "range" | "endTime"> | null => {
+  switch (picked.kind) {
+    case "relative":
+      return { range: picked.durationMs, endTime: null }
+    case "absolute":
+      return { range: Math.round(picked.end - picked.start), endTime: Math.round(picked.end) }
+    case "all":
+      // Not offered here: a range query needs bounds.
+      return null
+  }
+}
 
 // Beyond this many histograms the rest are left out with a notice, as lines are past MAX_GRAPH_SERIES.
 export const MAX_HEATMAPS = 20
@@ -184,8 +202,14 @@ export function PromqlGraphTab({ connectionId, panel, onChange }: PromqlGraphTab
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <RangeInput onChangeRange={(range) => onChange({ range })} range={panel.range} />
-          <TimeInput label="End time" onChangeTime={(endTime) => onChange({ endTime })} range={panel.range} time={panel.endTime} />
+          <DateRangePicker
+            onChange={(picked) => {
+              const changes = fromPickerRange(picked)
+              if (changes) onChange(changes)
+            }}
+            shiftable
+            value={panelRange(panel)}
+          />
           <ResolutionInput
             onChangeResolution={(resolution) => onChange({ resolution })}
             range={panel.range}
