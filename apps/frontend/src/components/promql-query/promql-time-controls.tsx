@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { ChevronLeft, ChevronRight, Minus, Plus, X } from "lucide-react"
+import { ChevronLeft, ChevronRight, X } from "lucide-react"
 import { formatPrometheusDuration, parsePrometheusDuration } from "@common/src/timeseries-promql"
 import { Button } from "../ui/button"
 import { Input } from "../ui/input"
@@ -9,12 +9,6 @@ import { getEffectiveResolution, type GraphResolution } from "@/state/valkey-fea
 const SECOND = 1000
 const MINUTE = 60 * SECOND
 const HOUR = 60 * MINUTE
-const DAY = 24 * HOUR
-
-const RANGE_STEPS = [
-  SECOND, 10 * SECOND, MINUTE, 5 * MINUTE, 15 * MINUTE, 30 * MINUTE, HOUR, 2 * HOUR, 6 * HOUR, 12 * HOUR,
-  DAY, 2 * DAY, 7 * DAY, 14 * DAY, 28 * DAY, 56 * DAY, 112 * DAY, 182 * DAY, 365 * DAY, 730 * DAY,
-]
 
 const FIXED_RESOLUTIONS = [10 * SECOND, 30 * SECOND, MINUTE, 5 * MINUTE, 15 * MINUTE, HOUR]
 
@@ -52,34 +46,6 @@ function DurationInput({ value, onChange, label, className }: {
       title={label}
       value={text}
     />
-  )
-}
-
-interface RangeInputProps {
-  range: number
-  onChangeRange: (range: number) => void
-}
-
-export function RangeInput({ range, onChangeRange }: RangeInputProps) {
-  const decrease = () => {
-    const step = [...RANGE_STEPS].reverse().find((s) => s < range)
-    if (step) onChangeRange(step)
-  }
-  const increase = () => {
-    const step = RANGE_STEPS.find((s) => s > range)
-    if (step) onChangeRange(step)
-  }
-
-  return (
-    <div className="flex items-center gap-1">
-      <Button aria-label="Decrease range" onClick={decrease} size="icon" title="Decrease range" variant="ghost">
-        <Minus size={14} />
-      </Button>
-      <DurationInput className="text-center" label="Range" onChange={onChangeRange} value={range} />
-      <Button aria-label="Increase range" onClick={increase} size="icon" title="Increase range" variant="ghost">
-        <Plus size={14} />
-      </Button>
-    </div>
   )
 }
 

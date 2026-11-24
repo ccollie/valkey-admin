@@ -206,9 +206,9 @@ describe("PromqlGraphTab Reset zoom", () => {
     expect(resetButton()).toBeNull()
   })
 
-  it("sits in the row with the range, end time and resolution inputs", () => {
+  it("sits in the row with the time range picker and resolution input", () => {
     renderTab({ zoomOrigin: { endTime: null, range: HOUR } })
-    const row = screen.getByRole("textbox", { name: "Range" }).closest(".flex-wrap")
+    const row = screen.getByRole("button", { name: /^Time range:/ }).closest(".flex-wrap")
     expect(row).toContainElement(screen.getByRole("button", { name: "Reset zoom" }))
     expect(row).toContainElement(screen.getByRole("combobox", { name: "Resolution" }))
   })
@@ -475,5 +475,25 @@ describe("PromqlGraphTab heatmap", () => {
     const { onChange } = renderTab({ range: HOUR, endTime: null })
     mocked.heatmapProps.at(-1)!.onZoom!([T, T + 60_000])
     expect(onChange).toHaveBeenCalledWith({ range: 60_000, endTime: T + 60_000, zoomOrigin: { endTime: null, range: HOUR } })
+  })
+})
+
+describe("PromqlGraphTab time range picker", () => {
+  it("shows a range with no end time as the last range, ending now", () => {
+    renderTab({ range: HOUR, endTime: null })
+    expect(screen.getByRole("button", { name: /^Time range:/ })).toHaveTextContent("Last 1 hour")
+  })
+
+  it("sets the range and clears the end time for a preset", async () => {
+    const { onChange, user } = renderTab({ range: HOUR, endTime: T })
+    await user.click(screen.getByRole("button", { name: /^Time range:/ }))
+    await user.click(screen.getByRole("button", { name: "Last 15 minutes" }))
+    expect(onChange).toHaveBeenCalledWith({ range: 15 * 60_000, endTime: null })
+  })
+
+  it("sets the range and end time for an absolute range", async () => {
+    const { onChange, user } = renderTab({ range: HOUR, endTime: T })
+    await user.click(screen.getByRole("button", { name: "Move time range back" }))
+    expect(onChange).toHaveBeenCalledWith({ range: HOUR, endTime: T - HOUR / 2 })
   })
 })
