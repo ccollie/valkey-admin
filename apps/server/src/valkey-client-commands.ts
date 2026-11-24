@@ -4,10 +4,16 @@ interface BuildScanCommandArgsOptions {
   cursor: string;
   pattern?: string;
   count?: number;
+  // SCAN … TYPE: only keys of this type, e.g. TSDB-TYPE.
+  type?: string;
 }
 
 export const buildScanCommandArgs = ({
   cursor,
   pattern = VALKEY_CLIENT.SCAN.defaultPayloadPattern,
   count = VALKEY_CLIENT.SCAN.defaultCount,
-}: BuildScanCommandArgsOptions) => ["SCAN", cursor, "MATCH", pattern, "COUNT", String(count)]
+  type,
+}: BuildScanCommandArgsOptions) => [
+  "SCAN", cursor, "MATCH", pattern, "COUNT", String(count),
+  ...(type ? ["TYPE", type] : []),
+]
