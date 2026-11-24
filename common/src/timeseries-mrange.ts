@@ -9,7 +9,7 @@ export const MRANGE = {
   // The frontend's MAX_CHART_SERIES is twice this, so two full queries still fit on the chart.
   MAX_SERIES_PER_QUERY: 500,
   AGGREGATORS: [
-    "avg", "count", "first", "last", "max", "min", "range", "rate", "std.p", "std.s", "sum", "var.p", "var.s",
+    "avg", "count", "first", "last", "max", "min", "range", "rate", "increase", "irate", "std.p", "std.s", "sum", "var.p", "var.s",
     "countif", "sumif", "share", "all", "any", "none",
   ],
   // Aggregators that only make sense against a condition, e.g. countif>5.
@@ -24,8 +24,9 @@ export type MrangeAggregator = typeof MRANGE.AGGREGATORS[number]
 export type MrangeConditionOp = typeof MRANGE.CONDITION_OPS[number]
 export type MrangeBucketTimestamp = typeof MRANGE.BUCKET_TIMESTAMPS[number]
 
-// Reducers are the aggregators without rate.
-export const MRANGE_REDUCERS: MrangeAggregator[] = MRANGE.AGGREGATORS.filter((a) => a !== "rate")
+// Reducers are the aggregators without the counter rates, which need one series' samples over time.
+const NOT_REDUCERS: readonly string[] = ["rate", "increase", "irate"]
+export const MRANGE_REDUCERS: MrangeAggregator[] = MRANGE.AGGREGATORS.filter((a) => !NOT_REDUCERS.includes(a))
 
 export interface MrangeCondition {
   op: MrangeConditionOp
@@ -142,11 +143,45 @@ export function conditionRule(aggregator: MrangeAggregator): "required" | "optio
   return "none"
 }
 
-function conditionError(aggregator: MrangeAggregator, condition: MrangeCondition | null): string | null {
+// Each field check returns its message, or null when the field is fine. RANGE shares them.
+
+export function validateCondition(aggregator: MrangeAggregator, condition: MrangeCondition | null): string | null {
   const rule = conditionRule(aggregator)
   if (!condition) return rule === "required" ? `${aggregator} needs a condition, e.g. ${aggregator}>5` : null
   if (rule === "none") return `${aggregator} takes no condition`
   return isNumber(condition.value) ? null : "The condition needs a number"
+}
+
+export function validateBucket(bucket: string): string | null {
+  const ms = parseBucket(bucket)
+  return ms === null || ms <= 0 ? "Enter a bucket such as 1m, 30s, or 60000" : null
+}
+
+export function validateValueRange(range: { min: string; max: string } | null): string | null {
+  if (!range) return null
+  const { min, max } = range
+  return !isNumber(min) || !isNumber(max) || Number(min) > Number(max) ? "Enter numbers with min ≤ max" : null
+}
+
+export function validateCount(count: string): string | null {
+  return count.trim() && !(isInteger(count) && Number(count) > 0) ? "Enter a whole number above 0" : null
+}
+
+// ALIGN is only sent with an aggregation.
+export function validateAlign(alignText: string, hasAggregation: boolean, range: MrangeRange): string | null {
+  const align = alignText.trim()
+  if (!hasAggregation || !align) return null
+  if (range.kind === "all" && (align === "start" || align === "end")) {
+    return `Align ${align} needs a fixed ${align} time; pick a time range other than All data`
+  }
+  if (align !== "start" && align !== "end" && !isInteger(align) && parsePrometheusDuration(align) === null) {
+    return "Enter start, end, a timestamp in ms, or a duration"
+  }
+  return null
+}
+
+const setError = <F extends string>(errors: Partial<Record<F, string>>, field: F, message: string | null) => {
+  if (message) errors[field] = message
 }
 
 export function validateMrangeCommand(command: MrangeCommand, range: MrangeRange): MrangeErrors {
@@ -156,36 +191,18 @@ export function validateMrangeCommand(command: MrangeCommand, range: MrangeRange
   if (command.filters.length === 0) errors.filter = "Add at least one selector"
 
   if (aggregation) {
-    const bucket = parseBucket(aggregation.bucket)
-    if (bucket === null || bucket <= 0) errors.bucket = "Enter a bucket such as 1m, 30s, or 60000"
-    const condition = conditionError(aggregation.aggregator, aggregation.condition)
-    if (condition) errors.aggregationCondition = condition
+    setError(errors, "bucket", validateBucket(aggregation.bucket))
+    setError(errors, "aggregationCondition", validateCondition(aggregation.aggregator, aggregation.condition))
   }
 
   if (groupBy) {
     if (!groupBy.label.trim()) errors.groupByLabel = "Enter a label to group by"
-    const condition = conditionError(groupBy.reducer, groupBy.condition)
-    if (condition) errors.reducerCondition = condition
+    setError(errors, "reducerCondition", validateCondition(groupBy.reducer, groupBy.condition))
   }
 
-  if (advanced.filterByValue) {
-    const { min, max } = advanced.filterByValue
-    if (!isNumber(min) || !isNumber(max) || Number(min) > Number(max)) errors.filterByValue = "Enter numbers with min ≤ max"
-  }
-
-  if (advanced.count.trim() && !(isInteger(advanced.count) && Number(advanced.count) > 0)) {
-    errors.count = "Enter a whole number above 0"
-  }
-
-  // ALIGN is only sent with an aggregation.
-  const align = advanced.align.trim()
-  if (aggregation && align) {
-    if (range.kind === "all" && (align === "start" || align === "end")) {
-      errors.align = `Align ${align} needs a fixed ${align} time; pick a time range other than All data`
-    } else if (align !== "start" && align !== "end" && !isInteger(align) && parsePrometheusDuration(align) === null) {
-      errors.align = "Enter start, end, a timestamp in ms, or a duration"
-    }
-  }
+  setError(errors, "filterByValue", validateValueRange(advanced.filterByValue))
+  setError(errors, "count", validateCount(advanced.count))
+  setError(errors, "align", validateAlign(advanced.align, aggregation !== null, range))
 
   return errors
 }
@@ -240,7 +257,7 @@ export interface MrangeSeries {
   samples: MrangeSample[]
 }
 
-function toSample(row: unknown): MrangeSample | null {
+export function toSample(row: unknown): MrangeSample | null {
   if (!Array.isArray(row) || row.length < 2) return null
   const t = Number(row[0])
   if (!Number.isFinite(t)) return null
