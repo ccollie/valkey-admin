@@ -11,7 +11,7 @@ import { DEFAULT_LEGEND_SETTINGS } from "../timeseries-chart/legend-settings"
 import type { ComponentProps } from "react"
 import type { SeriesChart } from "../timeseries-chart/series-chart"
 import type { TimeWindow } from "../timeseries-chart/zoom"
-import rangeReducer, { newRangeQuery, rangeCommandKey, type RangeEntry } from "@/state/valkey-features/range/rangeSlice"
+import rangeReducer, { newRangeQuery, rangeCommandKey, toRangeCommand, type RangeEntry } from "@/state/valkey-features/range/rangeSlice"
 
 type ChartProps = ComponentProps<typeof SeriesChart>
 
@@ -76,6 +76,7 @@ function viewState(samples: MrangeSample[] = [[T, 1], [T + 15_000, 2]]) {
     refCount: 1,
     runs: {
       [query.id]: {
+        command: toRangeCommand(query),
         requestId: "r1", status: "fulfilled", commandKey: rangeCommandKey(query), samples, truncated: false, elapsedMs: 3, error: null,
       },
     },
