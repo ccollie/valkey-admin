@@ -10,9 +10,9 @@ import { DateRangePicker } from "../ui/date-range-picker"
 import { EmptyState } from "../ui/empty-state"
 import { Typography } from "../ui/typography"
 import { createColorAssigner } from "../timeseries-chart/chart-data"
+import { QueryChartPanel } from "../timeseries-chart/query-chart-panel"
 import { nextHiddenSeries } from "../timeseries-chart/legend-data"
 import { useTimeSeriesPath } from "../timeseries-dashboard/use-cardinality-path"
-import { MrangeChartPanel } from "./mrange-chart-panel"
 import { MrangeQueryRow } from "./mrange-query-row"
 import { buildMrangeChart } from "./mrange-chart-data"
 import { useMrangeRun } from "./use-mrange-run"
@@ -150,7 +150,7 @@ export const MrangeView = () => {
       </div>
       {/* The chart stays in view; only the query list below it scrolls. */}
       <div className="flex max-h-[60vh] shrink-0 flex-col gap-2 overflow-y-auto">
-        <MrangeChartPanel
+        <QueryChartPanel
           chart={chart}
           hasRuns={Object.keys(entry.runs).length > 0}
           hidden={hidden}

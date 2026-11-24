@@ -2,15 +2,17 @@ import { ZoomOut } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert"
 import { Button } from "../ui/button"
 import { Typography } from "../ui/typography"
-import { SeriesChart } from "../timeseries-chart/series-chart"
 import { formatSampleTime } from "../key-browser/key-details/timeseries/format"
-import type { MrangeChart } from "./mrange-chart-data"
+import { SeriesChart } from "./series-chart"
+import type { GraphSeries } from "./chart-data"
 import type { ResolvedRange } from "@common/src/timeseries-mrange"
-import type { GraphLegendSettings } from "../timeseries-chart/legend-settings"
-import type { TimeWindow } from "../timeseries-chart/zoom"
+import type { GraphLegendSettings } from "./legend-settings"
+import type { TimeWindow } from "./zoom"
 
-interface MrangeChartPanelProps {
-  chart: MrangeChart
+// The chart of a page of queries (MRANGE, RANGE) with its empty states.
+interface QueryChartPanelProps {
+  // The series to draw, and how many the queries returned in all.
+  chart: { series: GraphSeries[]; totalSeries: number }
   // Whether any query has run, so an empty chart can say why it is empty.
   hasRuns: boolean
   window: ResolvedRange | null
@@ -23,9 +25,12 @@ interface MrangeChartPanelProps {
   onZoom: (window: TimeWindow) => void
   // Set while the range came from a zoom, so the empty state that replaces the chart offers a way back.
   onResetZoom?: () => void
+  // Empty-state wording: before any run, and when the runs returned no series.
+  notRunText?: string
+  noSeriesText?: string
 }
 
-export function MrangeChartPanel({
+export function QueryChartPanel({
   chart,
   hasRuns,
   window,
@@ -36,9 +41,11 @@ export function MrangeChartPanel({
   onShowAllData,
   onZoom,
   onResetZoom,
-}: MrangeChartPanelProps) {
+  notRunText = "Run a query to draw its series here.",
+  noSeriesText = "No series matched",
+}: QueryChartPanelProps) {
   if (!hasRuns) {
-    return <Typography className="py-8 text-center text-muted-foreground" variant="bodySm">Run a query to draw its series here.</Typography>
+    return <Typography className="py-8 text-center text-muted-foreground" variant="bodySm">{notRunText}</Typography>
   }
 
   if (!chart.series.some((s) => s.points.length > 0)) {
@@ -46,7 +53,7 @@ export function MrangeChartPanel({
     return (
       <div className="flex flex-col items-center gap-2 py-8 text-center">
         <Typography className="text-muted-foreground" variant="bodySm">
-          {chart.series.length === 0 ? "No series matched" : `No samples${between}`}.
+          {chart.series.length === 0 ? noSeriesText : `No samples${between}`}.
         </Typography>
         <div className="flex flex-wrap justify-center gap-2 empty:hidden">
           {window?.domain && <Button onClick={onShowAllData} size="sm" variant="outline">Show all data</Button>}
