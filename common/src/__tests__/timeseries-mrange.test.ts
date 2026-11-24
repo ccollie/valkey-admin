@@ -2,7 +2,15 @@ import { describe, it } from "node:test"
 import assert from "node:assert"
 import {
   DEFAULT_MRANGE_ADVANCED,
+  MRANGE,
+  MRANGE_REDUCERS,
   buildMrangeArgs,
+  toSample,
+  validateAlign,
+  validateBucket,
+  validateCondition,
+  validateCount,
+  validateValueRange,
   conditionRule,
   parseBucket,
   parseMrangeReply,
@@ -244,5 +252,34 @@ describe("parseMrangeReply", () => {
     assert.deepStrictEqual(parseMrangeReply(reply), [{ name: "a", labels: {}, samples: [] }])
     assert.deepStrictEqual(parseMrangeReply([]), [])
     assert.deepStrictEqual(parseMrangeReply(null), [])
+  })
+})
+
+describe("aggregator lists", () => {
+  it("lists increase and irate as aggregators but not reducers", () => {
+    assert.ok(MRANGE.AGGREGATORS.includes("increase"))
+    assert.ok(MRANGE.AGGREGATORS.includes("irate"))
+    assert.ok(!MRANGE_REDUCERS.includes("increase"))
+    assert.ok(!MRANGE_REDUCERS.includes("irate"))
+    assert.ok(!MRANGE_REDUCERS.includes("rate"))
+  })
+})
+
+describe("field validators", () => {
+  it("exports the field validators", () => {
+    assert.strictEqual(validateBucket("0"), "Enter a bucket such as 1m, 30s, or 60000")
+    assert.strictEqual(validateBucket("1m"), null)
+    assert.strictEqual(validateCount("-1"), "Enter a whole number above 0")
+    assert.strictEqual(validateCount(""), null)
+    assert.match(validateAlign("start", true, { kind: "all" }) ?? "", /All data/)
+    assert.strictEqual(validateAlign("start", false, { kind: "all" }), null)
+    assert.strictEqual(validateValueRange({ min: "5", max: "1" }), "Enter numbers with min ≤ max")
+    assert.strictEqual(validateValueRange(null), null)
+    assert.strictEqual(validateCondition("avg", { op: ">", value: "1" }), "avg takes no condition")
+  })
+
+  it("parses a sample row", () => {
+    assert.deepStrictEqual(toSample([1, "nan"]), [1, null])
+    assert.strictEqual(toSample(["x", 1]), null)
   })
 })
