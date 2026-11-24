@@ -1,6 +1,7 @@
 import { aggregatorToken, type MrangeCommand } from "@common/src/timeseries-mrange"
 import { createColorAssigner, seriesStats, type ColorFor, type GraphSeries } from "../timeseries-chart/chart-data"
 import { applyLegendFormat } from "../timeseries-chart/legend-data"
+import { describeAggregation } from "../timeseries-query/describe"
 import type { MrangeQuery, MrangeRun } from "@/state/valkey-features/mrange/mrangeSlice"
 import { filterTextArgs } from "@/lib/ts-filter"
 
@@ -21,7 +22,7 @@ export const toMrangeCommand = (query: MrangeQuery): MrangeCommand => ({
 export function describeQuery(query: MrangeQuery): string {
   const parts: string[] = []
   const { aggregation, groupBy } = query
-  parts.push(aggregation ? `${aggregatorToken(aggregation.aggregator, aggregation.condition)} ${aggregation.bucket.trim()}` : "raw")
+  parts.push(describeAggregation(aggregation))
   if (groupBy) parts.push(`by ${groupBy.label.trim()} (${aggregatorToken(groupBy.reducer, groupBy.condition)})`)
   return parts.join(" · ")
 }
