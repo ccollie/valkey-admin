@@ -35,7 +35,7 @@ Queries are listed below the chart and named A, B, C, and so on. Add one with **
 | Bucket timestamp | `BUCKETTIMESTAMP start`, `end`, or `mid` (with an aggregation) |
 | Latest | `LATEST`: include the latest, possibly partial, compacted bucket |
 
-A field the server would reject is marked, and that query's **Run** stays disabled until it is fixed. A key that does not exist, or that is not a time series, shows the server's error in that query's footer, for example `TSDB: the key does not exist`; the other queries keep their lines.
+A field the server would reject is marked, and that query's **Run** stays disabled until it is fixed. A key that does not exist, or that is not a time series, shows the server's error in that query's footer, such as that the key does not exist; the other queries keep their lines.
 
 ## Time range
 
