@@ -5,6 +5,24 @@ import { RangeQueryRow } from "./range-query-row"
 import type { MrangeSample } from "@common/src/timeseries-mrange"
 import { newRangeQuery, rangeCommandKey, toRangeCommand, type RangeQuery, type RangeRun } from "@/state/valkey-features/range/rangeSlice"
 
+// The picker itself is covered by key-picker-dialog.test.tsx; this stand-in shows the page's
+// selector, sets one, picks k:2, and closes.
+vi.mock("./key-picker-dialog", () => ({
+  KeyPickerDialog: ({ open, source, onPick, onClose }: {
+    open: boolean
+    source: { selector: string; onSelectorChange: (s: string) => void }
+    onPick: (key: string) => void
+    onClose: () => void
+  }) => open ? (
+    <div role="dialog">
+      <span data-testid="picker-selector">{source.selector}</span>
+      <button onClick={() => source.onSelectorChange("cpu")}>Set selector</button>
+      <button onClick={() => onPick("k:2")}>Pick k:2</button>
+      <button onClick={onClose}>Close picker</button>
+    </div>
+  ) : null,
+}))
+
 const query = (changes: Partial<RangeQuery> = {}): RangeQuery => ({ ...newRangeQuery("q1", "A"), key: "cpu:1", ...changes })
 
 const fulfilled = (q: RangeQuery, changes: Partial<RangeRun> = {}): RangeRun => ({
@@ -28,6 +46,13 @@ const renderProps = (q: RangeQuery, run?: RangeRun) => ({
   onDuplicate: vi.fn(),
   onRemove: vi.fn(),
   suggestKeys: vi.fn(async () => [] as string[]),
+  keyPicker: {
+    findSeries: vi.fn(),
+    lookupNames: vi.fn(async () => [] as string[]),
+    labelStats: vi.fn(),
+    selector: "",
+    onSelectorChange: vi.fn(),
+  },
 })
 
 const renderRow = (q: RangeQuery, run?: RangeRun, changes: Partial<ReturnType<typeof renderProps>> = {}) => {
@@ -42,6 +67,18 @@ describe("RangeQueryRow", () => {
     expect(screen.getByRole("button", { name: "Run query A" })).toBeDisabled()
     expect(screen.getByRole("button", { name: "Copy query A as a TS.RANGE command" })).toBeDisabled()
     expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  it("picks a key from the key picker without running the query", async () => {
+    const { user, onChange, onRun } = renderRow(query({ key: "" }))
+    const button = screen.getByRole("button", { name: "Pick a key by labels for query A" })
+    expect(button).toHaveAttribute("title", "Pick a key by labels")
+    await user.click(button)
+    await user.click(screen.getByRole("button", { name: "Pick k:2" }))
+    expect(onChange).toHaveBeenCalledWith({ key: "k:2" })
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Key for query A" })).toHaveFocus())
+    expect(onRun).not.toHaveBeenCalled()
   })
 
   it("runs a valid query", async () => {
