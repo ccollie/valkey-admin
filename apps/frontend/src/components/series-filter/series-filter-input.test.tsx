@@ -110,6 +110,45 @@ describe("SeriesFilterInput", () => {
     expect(onChange).toHaveBeenCalledWith("a=1\ncpu{host=\"a\"}")
   })
 
+  it("reports the new value after an explorer accept", async () => {
+    const onExplorerAccept = vi.fn()
+    render(
+      <SeriesFilterInput
+        aria-label="Filter"
+        labelStats={labelStats}
+        onChange={() => {}}
+        onExplorerAccept={onExplorerAccept}
+        onSubmit={() => {}}
+        value="mem"
+      />,
+    )
+    const user = userEvent.setup()
+    await user.click(screen.getByRole("button", { name: "Open metrics explorer" }))
+    await user.click(screen.getByRole("button", { name: "Accept" }))
+    expect(onExplorerAccept).toHaveBeenCalledWith("cpu{host=\"a\"}")
+  })
+
+  it("reports the editor's whole new text after an explorer accept", async () => {
+    editor.real = true
+    const onExplorerAccept = vi.fn()
+    render(
+      <SeriesFilterInput
+        aria-label="Filter"
+        labelStats={labelStats}
+        multiline
+        onChange={() => {}}
+        onExplorerAccept={onExplorerAccept}
+        onSubmit={() => {}}
+        value={"a=1\nmem"}
+      />,
+    )
+    act(() => realView().dispatch({ selection: { anchor: 5 } }))
+    const user = userEvent.setup()
+    await user.click(screen.getByRole("button", { name: "Open metrics explorer" }))
+    await user.click(screen.getByRole("button", { name: "Accept" }))
+    expect(onExplorerAccept).toHaveBeenCalledWith("a=1\ncpu{host=\"a\"}")
+  })
+
   it("leaves the value alone on cancel", async () => {
     const { user, onChange } = renderInput("mem")
     await user.click(screen.getByRole("button", { name: "Open metrics explorer" }))

@@ -22,6 +22,8 @@ interface SeriesFilterInputProps {
   labelStats?: LabelStatsFetcher
   // One selector per line, each its own FILTER argument (split them with filterArgs).
   multiline?: boolean
+  // Called with the whole new value once a selector accepted from the metrics explorer is in place.
+  onExplorerAccept?: (value: string) => void
   placeholder?: string
   "aria-label": string
   className?: string
@@ -42,6 +44,7 @@ export function SeriesFilterInput({
   lookupNames,
   labelStats,
   multiline = false,
+  onExplorerAccept,
   placeholder,
   "aria-label": ariaLabel,
   className,
@@ -93,9 +96,15 @@ export function SeriesFilterInput({
     const { doc, cursor } = current()
     // The text changed under the dialog, so the range found on opening may no longer be the selector.
     const target = doc === explorer.doc ? explorer.target : explorerTarget(doc, cursor, multiline)
-    if (viewRef.current) applyExplorerResult(viewRef.current, target, text)
-    else onChange(doc.slice(0, target.from) + text + doc.slice(target.to))
+    let next = doc.slice(0, target.from) + text + doc.slice(target.to)
+    if (viewRef.current) {
+      applyExplorerResult(viewRef.current, target, text)
+      next = viewRef.current.state.doc.toString()
+    } else {
+      onChange(next)
+    }
     setExplorer(null)
+    onExplorerAccept?.(next)
   }
 
   return (
