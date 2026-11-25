@@ -135,10 +135,14 @@ export interface RangeSeriesRow {
 // TS.MGET takes the same selectors as TS.QUERYINDEX and also returns each series' labels.
 export const buildSeriesPickerArgs = (selector: string): string[] => ["TS.MGET", "WITHLABELS", "FILTER", selector.trim()]
 
+// Natural order, so ts:999 comes before ts:10296. One collator for every comparison: localeCompare
+// with options builds a new one each time, which takes seconds over 100,000 keys.
+const naturalOrder = new Intl.Collator(undefined, { numeric: true }).compare
+
 // TS.MGET replies like TS.MRANGE (a last sample in place of the samples), so MRANGE's parsing reads
-// its keys and labels. Keys sort in natural order, so ts:999 comes before ts:10296.
+// its keys and labels. Keys sort in natural order.
 export function parseSeriesPickerReply(reply: unknown): RangeSeriesRow[] {
   return parseMrangeReply(reply)
     .map(({ name, labels }) => ({ key: name, labels }))
-    .sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }))
+    .sort((a, b) => naturalOrder(a.key, b.key))
 }
