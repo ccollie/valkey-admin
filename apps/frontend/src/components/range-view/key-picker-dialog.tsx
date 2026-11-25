@@ -1,4 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { EditorView } from "@codemirror/view"
+import { closeCompletion, completionStatus } from "@codemirror/autocomplete"
 import { ChartModal } from "../ui/chart-modal"
 import { Input } from "../ui/input"
 import { Typography } from "../ui/typography"
@@ -111,8 +113,15 @@ function OpenPicker({ source, onPick, onClose }: Omit<KeyPickerDialogProps, "ope
     <ChartModal
       onClose={onClose}
       onEscapeKeyDown={(e) => {
-        // Escape with completions showing closes the completions, not the picker.
-        if (contentRef.current?.querySelector(".cm-tooltip-autocomplete")) e.preventDefault()
+        // Escape with completions showing closes the completions, not the picker. The dialog sees
+        // Escape before the editor does, and keeping the dialog open stops the editor seeing it at
+        // all, so the completions are closed here.
+        const dom = contentRef.current?.querySelector<HTMLElement>(".cm-editor")
+        const view = dom ? EditorView.findFromDOM(dom) : null
+        if (view && completionStatus(view.state) !== null) {
+          closeCompletion(view)
+          e.preventDefault()
+        }
       }}
       onOpenAutoFocus={(e) => {
         e.preventDefault()
@@ -181,7 +190,10 @@ function OpenPicker({ source, onPick, onClose }: Omit<KeyPickerDialogProps, "ope
                   spellCheck={false}
                   value={text}
                 />
-                {shown.length === 0 ? message("No series match the search.") : (
+                {shown.length === 0 ? message(result.total > result.rows.length
+                  // The search box filters only the series listed, so say so when there are more.
+                  ? `None of the first ${result.rows.length.toLocaleString()} series match the search. Narrow the selector to search the rest.`
+                  : "No series match the search.") : (
                   <ul aria-label="Matching series" className="min-h-0 flex-1 overflow-y-auto rounded-md border" id={listId} role="listbox">
                     {shown.map((row, i) => (
                       <li
