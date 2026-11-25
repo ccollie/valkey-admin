@@ -113,6 +113,9 @@ export const VALKEY = {
     keysRequested: "keysRequested",
     keysFulfilled: "keysFulfilled",
     keysFailed: "keysFailed",
+    seriesRequested: "seriesRequested",
+    seriesFulfilled: "seriesFulfilled",
+    seriesFailed: "seriesFailed",
   }),
   TIMESERIES_DASHBOARD: makeNamespace("timeSeriesDashboard", {
     statsRequested: "statsRequested",
