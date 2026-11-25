@@ -81,10 +81,12 @@ export default function KeyDetailsTimeSeries(
     <div className="flex flex-col w-full py-4 gap-4">
       <TimeSeriesInfoPanel className={sectionClass} info={elements.info} onSave={handleAlter} readOnly={readOnly} />
 
+      {/* Above the Chart card rather than in it: they set the samples table's rows too, and stay in reach
+          while the card is collapsed. */}
+      <TimeSeriesRangeControls loading={range?.loading ?? false} onChange={handleViewChange} view={view} />
+
       <TsSection className={sectionClass} title="Chart">
         <div className="flex flex-col gap-3 p-4">
-          <TimeSeriesRangeControls loading={range?.loading ?? false} onChange={handleViewChange} view={view} />
-
           {range?.error && (
             <Alert variant="warning">
               <TriangleAlert className="w-4 h-4" />
