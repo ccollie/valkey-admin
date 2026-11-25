@@ -4,7 +4,9 @@ import {
   DEFAULT_RANGE_ADVANCED,
   RANGE,
   buildRangeArgs,
+  buildSeriesPickerArgs,
   parseRangeReply,
+  parseSeriesPickerReply,
   splitTimestamps,
   validateRangeCommand,
   type RangeAdvanced,
@@ -31,11 +33,15 @@ describe("RANGE constants", () => {
     assert.strictEqual(RANGE.KEY_SUGGESTIONS, 50)
     assert.strictEqual(RANGE.KEY_SCAN_LIMIT, 20_000)
     assert.strictEqual(RANGE.MAX_FILTER_BY_TS, 128)
+    assert.strictEqual(RANGE.SERIES_PICKER_LIMIT, 1000)
   })
 
   it("names the websocket actions", () => {
     assert.strictEqual(VALKEY.RANGE.queryRequested, "range/queryRequested")
     assert.strictEqual(VALKEY.RANGE.keysFulfilled, "range/keysFulfilled")
+    assert.strictEqual(VALKEY.RANGE.seriesRequested, "range/seriesRequested")
+    assert.strictEqual(VALKEY.RANGE.seriesFulfilled, "range/seriesFulfilled")
+    assert.strictEqual(VALKEY.RANGE.seriesFailed, "range/seriesFailed")
   })
 })
 
@@ -140,5 +146,45 @@ describe("parseRangeReply", () => {
   it("returns no samples for a non-array reply", () => {
     assert.deepStrictEqual(parseRangeReply(null), [])
     assert.deepStrictEqual(parseRangeReply({}), [])
+  })
+})
+
+describe("buildSeriesPickerArgs", () => {
+  it("sends the trimmed selector as one FILTER argument", () => {
+    assert.deepStrictEqual(
+      buildSeriesPickerArgs("  go_threads{pod=\"a\"} "),
+      ["TS.MGET", "WITHLABELS", "FILTER", "go_threads{pod=\"a\"}"],
+    )
+  })
+})
+
+describe("parseSeriesPickerReply", () => {
+  const rows = [
+    { key: "k:9", labels: { __name__: "cpu", pod: "a" } },
+    { key: "k:10", labels: { __name__: "cpu", pod: "b" } },
+  ]
+
+  it("parses RESP2 rows and sorts keys in natural order", () => {
+    const reply = [
+      ["k:10", [["__name__", "cpu"], ["pod", "b"]], [1, "2"]],
+      ["k:9", [["__name__", "cpu"], ["pod", "a"]], []],
+    ]
+    assert.deepStrictEqual(parseSeriesPickerReply(reply), rows)
+  })
+
+  it("parses a RESP3 map", () => {
+    const reply = { "k:10": [{ __name__: "cpu", pod: "b" }, [1, 2]], "k:9": [{ __name__: "cpu", pod: "a" }, []] }
+    assert.deepStrictEqual(parseSeriesPickerReply(reply), rows)
+  })
+
+  it("parses Glide map records", () => {
+    const reply = [{ key: "k:10", value: [[{ key: "__name__", value: "cpu" }, { key: "pod", value: "b" }], [1, 2]] }]
+    assert.deepStrictEqual(parseSeriesPickerReply(reply), [rows[1]])
+  })
+
+  it("returns no rows for an empty reply", () => {
+    assert.deepStrictEqual(parseSeriesPickerReply([]), [])
+    assert.deepStrictEqual(parseSeriesPickerReply({}), [])
+    assert.deepStrictEqual(parseSeriesPickerReply(null), [])
   })
 })
