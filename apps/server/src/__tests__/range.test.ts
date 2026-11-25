@@ -2,8 +2,15 @@
 import { describe, it, mock } from "node:test"
 import assert from "node:assert"
 import { ConnectionError, GlideClusterClient, TimeoutError } from "@valkey/valkey-glide"
-import { DEFAULT_RANGE_ADVANCED, RANGE, VALKEY, buildRangeArgs, type RangeCommand } from "valkey-common"
-import { findRangeKeys, rangeKeysRequested, rangeQueryRequested, runRangeQuery } from "../actions/range"
+import { DEFAULT_RANGE_ADVANCED, RANGE, VALKEY, buildRangeArgs, buildSeriesPickerArgs, type RangeCommand } from "valkey-common"
+import {
+  findRangeKeys,
+  findRangeSeries,
+  rangeKeysRequested,
+  rangeQueryRequested,
+  rangeSeriesRequested,
+  runRangeQuery
+} from "../actions/range"
 import { buildScanCommandArgs } from "../valkey-client-commands"
 
 function createMockWs() {
@@ -215,6 +222,74 @@ describe("findRangeKeys", () => {
     } as any)
     const [msg] = parse(messages)
     assert.strictEqual(msg.type, VALKEY.RANGE.keysFailed)
+    assert.strictEqual(msg.payload.error, "Invalid connection Id")
+  })
+})
+
+describe("findRangeSeries", () => {
+  const seriesPayload = { connectionId: "c1", requestId: "s1", selector: " cpu " }
+  const row = (key: string, pod: string) => [key, [["__name__", "cpu"], ["pod", pod]], [T, "1"]]
+
+  it("runs TS.MGET WITHLABELS on the selector and sends sorted rows", async () => {
+    const { mockWs, messages } = createMockWs()
+    const client = createMockClient(() => [row("k:10", "b"), row("k:9", "a")])
+
+    await findRangeSeries(client as any, mockWs as any, seriesPayload)
+
+    assert.deepStrictEqual(client.customCommand.mock.calls[0].arguments[0], buildSeriesPickerArgs(" cpu "))
+    const [msg] = parse(messages)
+    assert.strictEqual(msg.type, VALKEY.RANGE.seriesFulfilled)
+    assert.strictEqual(msg.payload.requestId, "s1")
+    assert.deepStrictEqual(msg.payload.rows, [
+      { key: "k:9", labels: { __name__: "cpu", pod: "a" } },
+      { key: "k:10", labels: { __name__: "cpu", pod: "b" } },
+    ])
+    assert.strictEqual(msg.payload.total, 2)
+  })
+
+  it("caps the rows and reports the total", async () => {
+    const { mockWs, messages } = createMockWs()
+    const client = createMockClient(() => Array.from({ length: RANGE.SERIES_PICKER_LIMIT + 1 }, (_, i) => row(`k:${i}`, String(i))))
+
+    await findRangeSeries(client as any, mockWs as any, seriesPayload)
+
+    const [msg] = parse(messages)
+    assert.strictEqual(msg.payload.rows.length, 1000)
+    assert.strictEqual(msg.payload.total, 1001)
+  })
+
+  it("reports a module error as failed", async () => {
+    const { mockWs, messages } = createMockWs()
+    const client = createMockClient(() => new Error("TSDB: please provide at least one matcher"))
+
+    await findRangeSeries(client as any, mockWs as any, seriesPayload)
+
+    const [msg] = parse(messages)
+    assert.strictEqual(msg.type, VALKEY.RANGE.seriesFailed)
+    assert.strictEqual(msg.payload.error, "TSDB: please provide at least one matcher")
+    assert.strictEqual(msg.payload.unsupported, false)
+    assert.strictEqual(msg.payload.requestId, "s1")
+  })
+
+  it("reports a timeout", async () => {
+    const { mockWs, messages } = createMockWs()
+    const client = createMockClient(() => new TimeoutError("t"))
+
+    await findRangeSeries(client as any, mockWs as any, seriesPayload)
+
+    const [msg] = parse(messages)
+    assert.strictEqual(msg.type, VALKEY.RANGE.seriesFailed)
+    assert.strictEqual(msg.payload.error, "The search timed out: narrow the selector")
+  })
+
+  it("fails an unknown connection", async () => {
+    const { mockWs, messages } = createMockWs()
+    await rangeSeriesRequested({ ws: mockWs, clients: new Map(), connectionId: "c1" } as any)({
+      type: VALKEY.RANGE.seriesRequested,
+      payload: seriesPayload,
+    } as any)
+    const [msg] = parse(messages)
+    assert.strictEqual(msg.type, VALKEY.RANGE.seriesFailed)
     assert.strictEqual(msg.payload.error, "Invalid connection Id")
   })
 })
