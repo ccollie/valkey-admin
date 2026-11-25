@@ -182,6 +182,16 @@ describe("parseSeriesPickerReply", () => {
     assert.deepStrictEqual(parseSeriesPickerReply(reply), [rows[1]])
   })
 
+  it("sorts a large reply quickly, so a broad selector does not stall the server", () => {
+    const reply = Array.from({ length: 100_000 }, (_, i) => [`k8s:go_threads:ts:${(i * 7919) % 100_000}`, [], []])
+    const started = performance.now()
+    const parsed = parseSeriesPickerReply(reply)
+    const elapsed = performance.now() - started
+    assert.strictEqual(parsed[0].key, "k8s:go_threads:ts:0")
+    assert.strictEqual(parsed[99_999].key, "k8s:go_threads:ts:99999")
+    assert.ok(elapsed < 1500, `took ${Math.round(elapsed)} ms`)
+  })
+
   it("returns no rows for an empty reply", () => {
     assert.deepStrictEqual(parseSeriesPickerReply([]), [])
     assert.deepStrictEqual(parseSeriesPickerReply({}), [])
