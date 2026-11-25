@@ -3,7 +3,8 @@ import { VALKEY } from "@common/src/constants.ts"
 import {
   DEFAULT_RANGE_ADVANCED,
   type RangeAdvanced,
-  type RangeCommand
+  type RangeCommand,
+  type RangeSeriesRow
 } from "@common/src/timeseries-range"
 import type { MrangeAggregation, MrangeRange, MrangeSample, ResolvedRange } from "@common/src/timeseries-mrange"
 import type { RootState } from "@/store.ts"
@@ -227,6 +228,18 @@ export const keysRequested = createAction(
 )
 export const keysFulfilled = createAction<{ connectionId: string; requestId: string; keys: string[] }>(VALKEY.RANGE.keysFulfilled)
 export const keysFailed = createAction<{ connectionId: string; requestId: string; error: string }>(VALKEY.RANGE.keysFailed)
+
+// The key picker's search: answered on the action stream by requestRangeSeries, like key completion.
+export const seriesRequested = createAction(
+  VALKEY.RANGE.seriesRequested,
+  (payload: { connectionId: string; selector: string }) => ({ payload: { ...payload, requestId: nanoid() } }),
+)
+export const seriesFulfilled = createAction<{ connectionId: string; requestId: string; rows: RangeSeriesRow[]; total: number }>(
+  VALKEY.RANGE.seriesFulfilled,
+)
+export const seriesFailed = createAction<{ connectionId: string; requestId: string; error: string; unsupported: boolean }>(
+  VALKEY.RANGE.seriesFailed,
+)
 
 export const selectRangeEntry = (connectionId: string) => (state: RootState): RangeEntry | undefined =>
   state[VALKEY.RANGE.name].connections[connectionId]
