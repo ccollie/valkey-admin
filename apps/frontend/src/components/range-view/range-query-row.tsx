@@ -9,6 +9,7 @@ import { copyToClipboard } from "../timeseries-chart/copy-matcher"
 import { RangeKeyInput } from "./range-key-input"
 import { RangeQueryFields } from "./range-query-fields"
 import { countSamples, describeRangeQuery } from "./range-chart-data"
+import type { KeyPickerSource } from "./key-picker-dialog"
 import {
   rangeCommandKey,
   toRangeCommand,
@@ -28,6 +29,8 @@ interface RangeQueryRowProps {
   onRemove: () => void
   // Time-series keys matching the typed text, for the key field.
   suggestKeys: (prefix: string) => Promise<string[]>
+  // The key picker's searches and the page's last selector.
+  keyPicker: KeyPickerSource
   autoFocus?: boolean
 }
 
@@ -61,6 +64,7 @@ export function RangeQueryRow({
   onDuplicate,
   onRemove,
   suggestKeys,
+  keyPicker,
   autoFocus,
 }: RangeQueryRowProps) {
   const errors = validateRangeCommand(toRangeCommand(query), range)
@@ -142,9 +146,11 @@ export function RangeQueryRow({
             <RangeKeyInput
               autoFocus={autoFocus}
               id={query.id}
+              keyPicker={keyPicker}
               label={`Key for query ${query.ref}`}
               onChange={(key) => onChange({ key })}
               onSubmit={() => !invalid && onRun()}
+              pickerLabel={`Pick a key by labels for query ${query.ref}`}
               suggest={suggestKeys}
               value={query.key}
             />

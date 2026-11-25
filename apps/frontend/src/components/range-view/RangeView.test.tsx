@@ -28,6 +28,24 @@ vi.mock("../timeseries-chart/series-chart", () => ({
   },
 }))
 
+// The picker itself is covered by key-picker-dialog.test.tsx; this stand-in shows the page's
+// selector, sets one, picks k:2, and closes.
+vi.mock("./key-picker-dialog", () => ({
+  KeyPickerDialog: ({ open, source, onPick, onClose }: {
+    open: boolean
+    source: { selector: string; onSelectorChange: (s: string) => void }
+    onPick: (key: string) => void
+    onClose: () => void
+  }) => open ? (
+    <div role="dialog">
+      <span data-testid="picker-selector">{source.selector}</span>
+      <button onClick={() => source.onSelectorChange("cpu")}>Set selector</button>
+      <button onClick={() => onPick("k:2")}>Pick k:2</button>
+      <button onClick={onClose}>Close picker</button>
+    </div>
+  ) : null,
+}))
+
 const reducer = combineReducers({ [VALKEY.RANGE.name]: rangeReducer })
 type State = ReturnType<typeof reducer>
 
@@ -102,6 +120,17 @@ describe("RangeView", () => {
     expect(screen.getByRole("region", { name: "Query A" })).toBeInTheDocument()
     expect(screen.getByRole("combobox", { name: "Key for query A" })).toHaveFocus()
     expect(screen.getByText("Run a query to draw its key here.")).toBeInTheDocument()
+  })
+
+  it("keeps the key picker's selector across queries", async () => {
+    const { user } = renderView()
+    await user.click(screen.getByRole("button", { name: "Add query" }))
+    await user.click(screen.getByRole("button", { name: "Pick a key by labels for query A" }))
+    expect(screen.getByTestId("picker-selector")).toHaveTextContent("")
+    await user.click(screen.getByRole("button", { name: "Set selector" }))
+    await user.click(screen.getByRole("button", { name: "Close picker" }))
+    await user.click(screen.getByRole("button", { name: "Pick a key by labels for query B" }))
+    expect(screen.getByTestId("picker-selector")).toHaveTextContent("cpu")
   })
 
   it("Run all dispatches only enabled, valid queries", async () => {

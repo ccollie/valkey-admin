@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useSelector } from "react-redux"
 import { Link, useParams } from "react-router"
 import { ChartLine, ChartSpline, Play, Plus, ZoomOut } from "lucide-react"
+import { CARDINALITY } from "@common/src/timeseries-cardinality"
 import { AppHeader } from "../ui/app-header"
 import RouteContainer from "../ui/route-container"
 import { Button } from "../ui/button"
@@ -16,6 +17,9 @@ import { buildRangeChart } from "./range-chart-data"
 import { useRangeRun } from "./use-range-run"
 import type { MrangeRange } from "@common/src/timeseries-mrange"
 import type { TimeWindow } from "../timeseries-chart/zoom"
+import type { PromqlNameLookup } from "@common/src/timeseries-promql"
+import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
+import type { KeyPickerSource } from "./key-picker-dialog"
 import { useAppDispatch } from "@/hooks/hooks"
 import {
   legendChanged,
@@ -27,7 +31,9 @@ import {
   rangeChanged,
   selectRangeEntry
 } from "@/state/valkey-features/range/rangeSlice"
-import { requestRangeKeys } from "@/state/valkey-features/range/rangeRequests"
+import { requestRangeKeys, requestRangeSeries } from "@/state/valkey-features/range/rangeRequests"
+import { requestPromqlNames } from "@/state/valkey-features/promql/promqlRequests"
+import { requestLabelStats } from "@/state/valkey-features/cardinality/cardinalityRequests"
 
 // Charts single time-series keys with TS.RANGE: one key per query, every query on one chart.
 export const RangeView = () => {
@@ -45,6 +51,26 @@ export const RangeView = () => {
   const suggestKeys = useCallback(
     (prefix: string) => requestRangeKeys(dispatch, connectionId, prefix),
     [dispatch, connectionId],
+  )
+
+  // The key picker: TS.MGET WITHLABELS for its selector, with the selector's completion and metrics
+  // explorer built as the MRANGE view builds them. The last selector is shared by every query's picker.
+  const [pickerSelector, setPickerSelector] = useState("")
+  const findSeries = useCallback(
+    (selector: string) => requestRangeSeries(dispatch, connectionId, selector),
+    [dispatch, connectionId],
+  )
+  const lookupNames = useCallback(
+    (lookup: PromqlNameLookup) => requestPromqlNames(dispatch, connectionId, lookup),
+    [dispatch, connectionId],
+  )
+  const labelStats = useCallback<LabelStatsFetcher>(
+    ({ filter, label }) => requestLabelStats(dispatch, connectionId, { match: filter, focusLabel: label ?? "", topN: CARDINALITY.MAX_TOP_N }),
+    [dispatch, connectionId],
+  )
+  const keyPicker = useMemo<KeyPickerSource>(
+    () => ({ findSeries, lookupNames, labelStats, selector: pickerSelector, onSelectorChange: setPickerSelector }),
+    [findSeries, lookupNames, labelStats, pickerSelector],
   )
 
   useEffect(() => {
@@ -159,6 +185,7 @@ export const RangeView = () => {
             <RangeQueryRow
               autoFocus={focusFirst}
               key={query.id}
+              keyPicker={keyPicker}
               onChange={(changes) => dispatch(queryChanged({ connectionId, queryId: query.id, changes }))}
               onDuplicate={() => dispatch(queryDuplicated({ connectionId, queryId: query.id }))}
               onRemove={() => dispatch(queryRemoved({ connectionId, queryId: query.id }))}
