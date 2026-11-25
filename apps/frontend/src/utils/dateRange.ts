@@ -6,6 +6,15 @@ export type DateRange =
   | { kind: "absolute"; start: number; end: number }
   | { kind: "all" }
 
+// The Key Browser's default, offered by the picker where a page handles it: the samples fetched with the
+// key, which cover whatever time they span rather than a range.
+export type LatestRange = { kind: "latest" }
+
+// What the picker can show as chosen.
+export type PickerRange = DateRange | LatestRange
+
+export const LATEST_SAMPLES_LABEL = "Latest samples"
+
 const SECOND = 1000
 const MINUTE = 60 * SECOND
 const HOUR = 60 * MINUTE
@@ -63,8 +72,10 @@ export const CALENDAR_PRESETS: CalendarPreset[] = [
 export const ALL_DATA_LABEL = "All data"
 
 // The preset `range` is, if any: a relative range by its duration, a whole day by its bounds.
-export function presetLabel(range: DateRange, now: number): string | null {
+export function presetLabel(range: PickerRange, now: number): string | null {
   switch (range.kind) {
+    case "latest":
+      return LATEST_SAMPLES_LABEL
     case "all":
       return ALL_DATA_LABEL
     case "relative":
@@ -101,7 +112,7 @@ export function parseDateTime(text: string): number | null {
 }
 
 // What the trigger button shows for `range`.
-export function describeRange(range: DateRange, now: number): string {
+export function describeRange(range: PickerRange, now: number): string {
   const preset = presetLabel(range, now)
   if (preset !== null) return preset
   if (range.kind === "relative") return `Last ${formatPrometheusDuration(range.durationMs)}`
@@ -109,8 +120,8 @@ export function describeRange(range: DateRange, now: number): string {
   return ALL_DATA_LABEL
 }
 
-// The bounds a range covers at `now`; "all" has none.
-export function rangeBounds(range: DateRange, now: number): { start: number; end: number } | null {
+// The bounds a range covers at `now`; "all" and "latest" have none.
+export function rangeBounds(range: PickerRange, now: number): { start: number; end: number } | null {
   if (range.kind === "relative") return { start: now - range.durationMs, end: now }
   if (range.kind === "absolute") return { start: range.start, end: range.end }
   return null

@@ -797,7 +797,7 @@ describe("keyBrowserSlice", () => {
   })
 
   describe("timeseries ranges", () => {
-    const view = { window: "24h" as const, aggregator: "avg" as const, bucketDuration: "auto" as const }
+    const view = { range: { kind: "relative" as const, durationMs: 86_400_000 }, aggregator: "avg" as const, bucketDuration: "auto" as const }
     const query = { from: 1000, aggregation: { type: "avg" as const, bucketDuration: 60000 } }
     const requested = () => keyBrowserReducer(
       initialState,
