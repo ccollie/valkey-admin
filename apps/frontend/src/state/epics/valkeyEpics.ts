@@ -50,7 +50,11 @@ import {
   subexpressionQueryRequested as promqlSubexpressionQueryRequested
 } from "../valkey-features/promql/promqlSlice.ts"
 import { queryRequested as mrangeQueryRequested } from "../valkey-features/mrange/mrangeSlice.ts"
-import { keysRequested as rangeKeysRequested, queryRequested as rangeQueryRequested } from "../valkey-features/range/rangeSlice.ts"
+import {
+  keysRequested as rangeKeysRequested,
+  queryRequested as rangeQueryRequested,
+  seriesRequested as rangeSeriesRequested
+} from "../valkey-features/range/rangeSlice.ts"
 import {
   metricsResetFulfilled as tsMetricsResetFulfilled,
   metricsResetRequested as tsMetricsResetRequested,
@@ -682,7 +686,7 @@ export const getRangeEpic = () =>
       }),
     ),
     action$.pipe(
-      select(rangeKeysRequested),
+      selectMany(rangeKeysRequested, rangeSeriesRequested),
       tap(({ type, payload }) => {
         try {
           getSocket().next({ type, payload })
