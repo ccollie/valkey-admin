@@ -1,6 +1,7 @@
 import {
   aggregatorToken,
   parseBucket,
+  parseMrangeReply,
   toSample,
   validateAlign,
   validateBucket,
@@ -27,6 +28,8 @@ export const RANGE = {
   // …and gives up after examining this many keys, across every primary in a cluster.
   KEY_SCAN_LIMIT: 20_000,
   MAX_FILTER_BY_TS: 128,
+  // The key picker lists at most this many series from TS.MGET.
+  SERIES_PICKER_LIMIT: 1000,
 } as const
 
 // Fields are kept as typed, so a half-entered value survives until it is valid.
@@ -120,4 +123,22 @@ export function buildRangeArgs(command: RangeCommand, window: MrangeWindow, { ca
 // An array of [timestamp, value] rows in RESP2 and RESP3 alike; values are strings in RESP2.
 export function parseRangeReply(reply: unknown): MrangeSample[] {
   return Array.isArray(reply) ? reply.map(toSample).filter((s): s is MrangeSample => s !== null) : []
+}
+
+// The key picker: the series matching a selector, each with its labels, so a key can be chosen by
+// what it measures rather than by its name.
+export interface RangeSeriesRow {
+  key: string
+  labels: Record<string, string>
+}
+
+// TS.MGET takes the same selectors as TS.QUERYINDEX and also returns each series' labels.
+export const buildSeriesPickerArgs = (selector: string): string[] => ["TS.MGET", "WITHLABELS", "FILTER", selector.trim()]
+
+// TS.MGET replies like TS.MRANGE (a last sample in place of the samples), so MRANGE's parsing reads
+// its keys and labels. Keys sort in natural order, so ts:999 comes before ts:10296.
+export function parseSeriesPickerReply(reply: unknown): RangeSeriesRow[] {
+  return parseMrangeReply(reply)
+    .map(({ name, labels }) => ({ key: name, labels }))
+    .sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }))
 }
