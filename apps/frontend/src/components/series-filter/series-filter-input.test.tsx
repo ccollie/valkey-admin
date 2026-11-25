@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { act, fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { useState } from "react"
@@ -48,6 +48,13 @@ vi.mock("../metrics-explorer/metrics-explorer-dialog", async () => {
   return {
     MetricsExplorerDialog: ({ open, ...props }: DialogProps & { open: boolean }) => (open ? <DialogStub {...props} /> : null),
   }
+})
+
+// The real editor measures text on a later animation frame with Range rects, which jsdom lacks; a
+// frame landing while one is mounted would throw outside any test.
+beforeAll(() => {
+  Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList
+  Range.prototype.getBoundingClientRect ??= () => new DOMRect()
 })
 
 afterEach(() => {
