@@ -9,8 +9,8 @@ Open it with the **RANGE** button on the [TimeSeries](/features/timeseries/) pag
 
 ## Requirements
 
-- The [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) module must be loaded. Each query runs `TS.RANGE`, and key completion runs `SCAN … TYPE TSDB-TYPE`.
-- In cluster mode each query goes to the node that owns its key, and key completion scans every primary.
+- The [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) module must be loaded. Each query runs `TS.RANGE`, key completion runs `SCAN … TYPE TSDB-TYPE`, and the key picker runs `TS.MGET WITHLABELS`.
+- In cluster mode each query goes to the node that owns its key, key completion scans every primary, and the key picker's search is answered by every shard.
 
 If the module is not loaded, the page explains that instead of showing an error.
 
@@ -20,7 +20,7 @@ Queries are listed below the chart and named A, B, C, and so on. Add one with **
 
 | Field | What it does |
 | --- | --- |
-| Key | The time-series key to read, exactly as typed (spaces included). As you type, the field suggests up to 50 time-series keys containing the text; type `*`, `?`, or `[` to use your own glob pattern instead, as in the [Key Browser](/features/key-browser/). **Cmd/Ctrl+Enter** runs the query. |
+| Key | The time-series key to read, exactly as typed (spaces included). As you type, the field suggests up to 50 time-series keys containing the text; type `*`, `?`, or `[` to use your own glob pattern instead, as in the [Key Browser](/features/key-browser/). **Cmd/Ctrl+Enter** runs the query. The filter button at the right of the field opens the [key picker](#pick-a-key-by-labels). |
 | Legend | The name of the query's line. Empty names it after the query and key, e.g. `A: cpu:host1`. |
 | Aggregation | An aggregator (`avg`, `sum`, `max`, `rate`, `increase`, `irate`, `countif`, …) and a bucket such as `1m`, `30s`, or milliseconds. `countif`, `sumif`, `share`, `all`, `any`, and `none` need a condition such as `> 5`; `count` and `sum` accept one. **Fill missing** also reports empty buckets (`EMPTY`). |
 
@@ -37,6 +37,16 @@ Queries are listed below the chart and named A, B, C, and so on. Add one with **
 
 A field the server would reject is marked, and that query's **Run** stays disabled until it is fixed. A key that does not exist, or that is not a time series, shows the server's error in that query's footer, such as that the key does not exist; the other queries keep their lines.
 
+## Pick a key by labels
+
+Keys often say little about what they hold (`k8s:go_threads:ts:10296`), while their labels say which pod or host they measure. The filter button at the right of a query's **Key** field opens **Pick a key**, which finds a key by its labels:
+
+1. Write a [series selector](/reference/series-selectors/), such as `go_threads{pod="coredns-94lv9sr2wz-z2mvv"}`. It is the same editor as the [Cardinality Explorer](/features/cardinality-explorer/)'s, with name completion and the [metrics explorer](/features/cardinality-explorer/#metrics-explorer) button. The search runs `TS.MGET WITHLABELS FILTER <selector>` once you stop typing, or straight away on **Enter**.
+2. The matching series are listed by key. Labels every match shares are shown once, after **All share:**; each row shows only the labels that tell it apart. **Search keys and labels** narrows the list by any text in a key or a label value.
+3. Click a series, or move to it with the arrow keys and press **Enter**. Its key goes into the query's **Key** field. The query does not run until you run it.
+
+The picker remembers the last selector while the page is open, so each query's picker starts from it. A selector the server rejects, such as one with no positive matcher, shows the server's message under the selector.
+
 ## Time range
 
 All queries share one range, set with the same time range picker as the [MRANGE view](/features/mrange/#time-range), including **All data**. Changing the range, or zooming the chart, re-runs the queries that already have results.
@@ -51,4 +61,5 @@ Each query's footer shows how many samples it returned and how long it took, or 
 
 - Each query returns at most 100,000 samples; the footer says when there were more. Aggregate or shorten the range to see the rest. A **Count** you set yourself is sent as is when it is lower.
 - Key completion lists at most 50 keys and stops after examining 20,000 keys, across all primaries in a cluster. A key it does not suggest can still be typed in full.
+- The key picker lists at most 1,000 series and says how many matched in all. Narrow the selector, or the search box, to find the rest.
 - Queries are kept while the app is open and reset when it reloads.
