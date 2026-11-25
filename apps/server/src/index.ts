@@ -31,7 +31,7 @@ import { bigKeysRequested } from "./actions/bigkeys"
 import { cardinalityRequested, labelStatsRequested } from "./actions/cardinality"
 import { promqlNamesRequested, promqlQueryRequested } from "./actions/promql"
 import { mrangeQueryRequested } from "./actions/mrange"
-import { rangeKeysRequested, rangeQueryRequested } from "./actions/range"
+import { rangeKeysRequested, rangeQueryRequested, rangeSeriesRequested } from "./actions/range"
 import {
   timeSeriesDashboardStatsRequested,
   timeSeriesMetricsResetRequested,
@@ -340,6 +340,7 @@ wss.on("connection", (ws: AliveWebSocket) => {
     [VALKEY.MRANGE.queryRequested]: mrangeQueryRequested,
     [VALKEY.RANGE.queryRequested]: rangeQueryRequested,
     [VALKEY.RANGE.keysRequested]: rangeKeysRequested,
+    [VALKEY.RANGE.seriesRequested]: rangeSeriesRequested,
     [VALKEY.TIMESERIES_DASHBOARD.statsRequested]: timeSeriesDashboardStatsRequested,
     [VALKEY.TIMESERIES_DASHBOARD.stringPoolRequested]: timeSeriesStringPoolRequested,
     [VALKEY.TIMESERIES_DASHBOARD.metricsResetRequested]: timeSeriesMetricsResetRequested,

@@ -5,12 +5,14 @@ import {
   TIMESERIES,
   VALKEY,
   buildRangeArgs,
+  buildSeriesPickerArgs,
   parseRangeReply,
+  parseSeriesPickerReply,
   toScanPattern,
   type MrangeWindow,
   type RangeCommand
 } from "valkey-common"
-import { type Deps, safeSend, withDeps } from "./utils"
+import { type Deps, runIndexCommand, safeSend, withDeps } from "./utils"
 import { classifyError, errorMessage, reportConnectionError } from "./timeseries-errors"
 import { buildScanCommandArgs } from "../valkey-client-commands"
 
@@ -31,8 +33,16 @@ type RangeKeysPayload = {
   prefix: string
 }
 
+type RangeSeriesPayload = {
+  connectionId: string
+  requestId: string
+  selector: string
+}
+
 const CONNECTION_ERROR = "Error running TS.RANGE - Valkey instance could be down"
 const TIMEOUT_ERROR = "The query timed out: shorten the range or aggregate"
+const SERIES_CONNECTION_ERROR = "Error running TS.MGET - Valkey instance could be down"
+const SERIES_TIMEOUT_ERROR = "The search timed out: narrow the selector"
 const SCAN_COUNT = 1000
 
 export async function runRangeQuery(
@@ -137,6 +147,35 @@ export async function findRangeKeys(
   }
 }
 
+// The key picker: the series a selector matches, with their labels. TS.MGET has no limit, so the
+// reply is capped here, with the number of matches, before it goes over the websocket.
+export async function findRangeSeries(
+  client: GlideClient | GlideClusterClient,
+  ws: WebSocket,
+  { connectionId, requestId, selector }: RangeSeriesPayload,
+) {
+  const fail = (error: string, unsupported = false) => safeSend(ws, JSON.stringify({
+    type: VALKEY.RANGE.seriesFailed,
+    payload: { connectionId, requestId, error, unsupported },
+  }))
+  try {
+    // An index read: in a cluster, the node it lands on asks every shard.
+    const rows = parseSeriesPickerReply(await runIndexCommand(client, buildSeriesPickerArgs(selector)))
+    safeSend(ws, JSON.stringify({
+      type: VALKEY.RANGE.seriesFulfilled,
+      payload: { connectionId, requestId, rows: rows.slice(0, RANGE.SERIES_PICKER_LIMIT), total: rows.length },
+    }))
+  } catch (err) {
+    if (err instanceof TimeoutError) {
+      fail(SERIES_TIMEOUT_ERROR)
+      return
+    }
+    const error = errorMessage(err)
+    fail(error, (await classifyError(client, error)).unsupported)
+    reportConnectionError(ws, connectionId, err, SERIES_CONNECTION_ERROR)
+  }
+}
+
 export const rangeQueryRequested = withDeps<Deps, void>(
   async ({ ws, clients, connectionId, action }) => {
     const payload = action.payload as unknown as RangePayload
@@ -170,6 +209,21 @@ export const rangeKeysRequested = withDeps<Deps, void>(
       safeSend(ws, JSON.stringify({
         type: VALKEY.RANGE.keysFailed,
         payload: { connectionId, requestId: payload.requestId, error: "Invalid connection Id" },
+      }))
+    }
+  },
+)
+
+export const rangeSeriesRequested = withDeps<Deps, void>(
+  async ({ ws, clients, connectionId, action }) => {
+    const payload = action.payload as unknown as RangeSeriesPayload
+    const connection = clients.get(connectionId)
+    if (connection) {
+      await findRangeSeries(connection.client, ws, payload)
+    } else {
+      safeSend(ws, JSON.stringify({
+        type: VALKEY.RANGE.seriesFailed,
+        payload: { connectionId, requestId: payload.requestId, error: "Invalid connection Id", unsupported: false },
       }))
     }
   },
