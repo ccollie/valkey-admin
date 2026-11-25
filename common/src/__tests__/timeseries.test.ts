@@ -171,19 +171,34 @@ describe("buildTimeSeriesQuery", () => {
     samples: [[9 * 86_400_000, 1], [10 * 86_400_000, 2]] as [number, number][],
   }
 
-  it("starts the latest window at the oldest fetched sample", () => {
-    const query = buildTimeSeriesQuery({ window: "latest", aggregator: "avg", bucketDuration: 60_000 }, elements)
+  const now = 20 * 86_400_000
+
+  it("starts the latest samples at the oldest fetched sample", () => {
+    const query = buildTimeSeriesQuery({ range: { kind: "latest" }, aggregator: "avg", bucketDuration: 60_000 }, elements, now)
     assert.deepStrictEqual(query, { from: 9 * 86_400_000, aggregation: { type: "avg", bucketDuration: 60_000 } })
   })
 
-  it("anchors relative windows to the newest sample", () => {
-    const query = buildTimeSeriesQuery({ window: "24h", aggregator: "raw", bucketDuration: "auto" }, elements)
-    assert.deepStrictEqual(query, { from: 9 * 86_400_000 })
+  it("ends a relative range now, as the RANGE page does", () => {
+    const query = buildTimeSeriesQuery(
+      { range: { kind: "relative", durationMs: 86_400_000 }, aggregator: "raw", bucketDuration: "auto" }, elements, now,
+    )
+    assert.deepStrictEqual(query, { from: 19 * 86_400_000, to: now })
   })
 
-  it("leaves the all window unbounded and picks an auto bucket from the full span", () => {
-    const query = buildTimeSeriesQuery({ window: "all", aggregator: "max", bucketDuration: "auto" }, elements)
+  it("uses an absolute range's bounds and picks an auto bucket from its span", () => {
+    const query = buildTimeSeriesQuery(
+      { range: { kind: "absolute", start: 86_400_000, end: 2 * 86_400_000 }, aggregator: "min", bucketDuration: "auto" },
+      elements,
+      now,
+    )
+    // 1 day / 500 points = 172.8 s → next bucket is 5m
+    assert.deepStrictEqual(query, { from: 86_400_000, to: 2 * 86_400_000, aggregation: { type: "min", bucketDuration: 300_000 } })
+  })
+
+  it("leaves all data unbounded and picks an auto bucket from the full span", () => {
+    const query = buildTimeSeriesQuery({ range: { kind: "all" }, aggregator: "max", bucketDuration: "auto" }, elements, now)
     assert.strictEqual(query.from, undefined)
+    assert.strictEqual(query.to, undefined)
     // 10 days / 500 points = 28.8 min → next bucket is 1h
     assert.deepStrictEqual(query.aggregation, { type: "max", bucketDuration: 3_600_000 })
   })
@@ -201,5 +216,6 @@ describe("isDefaultTimeSeriesView", () => {
   it("is true only for raw latest samples", () => {
     assert.strictEqual(isDefaultTimeSeriesView(DEFAULT_TIMESERIES_VIEW), true)
     assert.strictEqual(isDefaultTimeSeriesView({ ...DEFAULT_TIMESERIES_VIEW, aggregator: "avg" }), false)
+    assert.strictEqual(isDefaultTimeSeriesView({ ...DEFAULT_TIMESERIES_VIEW, range: { kind: "all" } }), false)
   })
 })

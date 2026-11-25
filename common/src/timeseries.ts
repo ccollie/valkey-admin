@@ -217,19 +217,13 @@ const MINUTE = 60 * SECOND
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 
-// Time windows offered by the key view. Relative windows end at the series' newest sample
-// rather than "now", so historical series still show data.
-export const TIMESERIES_WINDOWS = {
-  latest: { label: "Latest samples", span: null },
-  "1h": { label: "Last 1 hour", span: HOUR },
-  "6h": { label: "Last 6 hours", span: 6 * HOUR },
-  "24h": { label: "Last 24 hours", span: DAY },
-  "7d": { label: "Last 7 days", span: 7 * DAY },
-  "30d": { label: "Last 30 days", span: 30 * DAY },
-  all: { label: "All samples", span: null },
-} as const
-
-export type TimeSeriesWindow = keyof typeof TIMESERIES_WINDOWS
+// The span the key view charts. "latest" is the samples fetched with the key; the rest are the date range
+// picker's ranges, as on the RANGE page: a relative range ends now, and "all" is every sample.
+export type TimeSeriesViewRange =
+  | { kind: "latest" }
+  | { kind: "relative"; durationMs: number }
+  | { kind: "absolute"; start: number; end: number }
+  | { kind: "all" }
 
 export const TIMESERIES_BUCKETS = [
   SECOND, 10 * SECOND, MINUTE, 5 * MINUTE, 15 * MINUTE, HOUR, 6 * HOUR, DAY, 7 * DAY,
@@ -239,37 +233,46 @@ export const TIMESERIES_BUCKETS = [
 const AUTO_BUCKET_POINTS = 500
 
 export interface TimeSeriesView {
-  window: TimeSeriesWindow
+  range: TimeSeriesViewRange
   aggregator: TimeSeriesAggregator | "raw"
   bucketDuration: number | "auto"
 }
 
 export const DEFAULT_TIMESERIES_VIEW: TimeSeriesView = {
-  window: "latest",
+  range: { kind: "latest" },
   aggregator: "raw",
   bucketDuration: "auto",
 }
 
 // The default view is served from the samples fetched with the key; anything else needs TS.RANGE.
 export const isDefaultTimeSeriesView = (view: TimeSeriesView): boolean =>
-  view.window === "latest" && view.aggregator === "raw"
+  view.range.kind === "latest" && view.aggregator === "raw"
 
 export function pickAutoBucket(span: number): number {
   const target = span / AUTO_BUCKET_POINTS
   return TIMESERIES_BUCKETS.find((b) => b >= target) ?? TIMESERIES_BUCKETS[TIMESERIES_BUCKETS.length - 1]
 }
 
-export function buildTimeSeriesQuery(view: TimeSeriesView, elements: TimeSeriesElements): TimeSeriesRangeQuery {
+// The bounds TS.RANGE takes for `range` at `now`; an omitted bound is the series' own.
+function viewBounds(range: TimeSeriesViewRange, samples: TimeSeriesSample[], now: number): { from?: number; to?: number } {
+  switch (range.kind) {
+    case "latest":
+      return samples.length > 0 ? { from: samples[0][0] } : {}
+    case "relative":
+      return { from: Math.trunc(now - range.durationMs), to: Math.trunc(now) }
+    case "absolute":
+      return { from: Math.trunc(range.start), to: Math.trunc(range.end) }
+    case "all":
+      return {}
+  }
+}
+
+export function buildTimeSeriesQuery(view: TimeSeriesView, elements: TimeSeriesElements, now = Date.now()): TimeSeriesRangeQuery {
   const { info, samples } = elements
-  const windowSpan = TIMESERIES_WINDOWS[view.window].span
-  const from =
-    view.window === "latest" ? samples[0]?.[0]
-      : windowSpan != null ? info.lastTimestamp - windowSpan
-        : undefined
-  const query: TimeSeriesRangeQuery = { ...(from != null ? { from } : {}) }
+  const query: TimeSeriesRangeQuery = viewBounds(view.range, samples, now)
 
   if (view.aggregator !== "raw") {
-    const span = info.lastTimestamp - (from ?? info.firstTimestamp)
+    const span = (query.to ?? info.lastTimestamp) - (query.from ?? info.firstTimestamp)
     query.aggregation = {
       type: view.aggregator,
       bucketDuration: view.bucketDuration === "auto" ? pickAutoBucket(span) : view.bucketDuration,

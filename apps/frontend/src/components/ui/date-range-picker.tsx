@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils"
 import {
   ALL_DATA_LABEL,
   CALENDAR_PRESETS,
+  LATEST_SAMPLES_LABEL,
   RELATIVE_PRESETS,
   describeRange,
   formatDateTime,
@@ -17,7 +18,8 @@ import {
   rangeBounds,
   shiftRange,
   withDate,
-  type DateRange
+  type DateRange,
+  type PickerRange
 } from "@/utils/dateRange"
 
 const HOUR = 60 * 60 * 1000
@@ -36,20 +38,28 @@ interface Draft {
 }
 
 interface DateRangePickerProps {
-  value: DateRange
+  // "latest" only where `onLatest` is given.
+  value: PickerRange
   onChange: (range: DateRange) => void
   // Offers "All data" in the list, for a page that can query every sample.
   allowAll?: boolean
+  // Offers "Latest samples" first in the list, for a page that can show the samples it already has.
+  onLatest?: () => void
   // Adds buttons either side that move the range by half its length.
   shiftable?: boolean
   // Which edge of the trigger the panel lines up with.
   align?: "start" | "end"
+  // Keeps the panel to one column, the quick ranges above the fields, for a picker in a narrow column
+  // of the page, where the two side by side would be cut off.
+  stacked?: boolean
   className?: string
 }
 
 // A time range picker modeled on VMUI's: a button showing the range, which opens From and To fields with
 // calendars beside a list of relative ranges. Times are read and written in the browser's time zone.
-export function DateRangePicker({ value, onChange, allowAll = false, shiftable = false, align = "start", className }: DateRangePickerProps) {
+export function DateRangePicker(
+  { value, onChange, allowAll = false, onLatest, shiftable = false, align = "start", stacked = false, className }: DateRangePickerProps,
+) {
   const [draft, setDraft] = useState<Draft | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -74,6 +84,15 @@ export function DateRangePicker({ value, onChange, allowAll = false, shiftable =
     onChange(range)
     close()
   }
+  const pickLatest = onLatest && (() => {
+    onLatest()
+    close()
+  })
+  // A range with no bounds has nothing to move.
+  const shift = (direction: -1 | 1) => {
+    if (value.kind !== "latest") onChange(shiftRange(value, direction, Date.now()))
+  }
+  const unbounded = value.kind === "all" || value.kind === "latest"
 
   useDismiss(rootRef, open, () => close(false), () => close())
 
@@ -82,8 +101,8 @@ export function DateRangePicker({ value, onChange, allowAll = false, shiftable =
       {shiftable && (
         <Button
           aria-label="Move time range back"
-          disabled={value.kind === "all"}
-          onClick={() => onChange(shiftRange(value, -1, Date.now()))}
+          disabled={unbounded}
+          onClick={() => shift(-1)}
           size="icon"
           title="Move time range back"
           type="button"
@@ -110,8 +129,8 @@ export function DateRangePicker({ value, onChange, allowAll = false, shiftable =
       {shiftable && (
         <Button
           aria-label="Move time range forward"
-          disabled={value.kind === "all"}
-          onClick={() => onChange(shiftRange(value, 1, Date.now()))}
+          disabled={unbounded}
+          onClick={() => shift(1)}
           size="icon"
           title="Move time range forward"
           type="button"
@@ -129,6 +148,8 @@ export function DateRangePicker({ value, onChange, allowAll = false, shiftable =
           onCancel={() => close()}
           onChange={setDraft}
           onPick={pick}
+          onPickLatest={pickLatest}
+          stacked={stacked}
           value={value}
         />
       )}
@@ -138,21 +159,24 @@ export function DateRangePicker({ value, onChange, allowAll = false, shiftable =
 
 interface RangePanelProps {
   id: string
-  value: DateRange
+  value: PickerRange
   draft: Draft
   allowAll: boolean
   align: "start" | "end"
+  stacked: boolean
   onChange: (draft: Draft) => void
   onPick: (range: DateRange) => void
+  onPickLatest?: () => void
   onCancel: () => void
 }
 
-function RangePanel({ id, value, draft, allowAll, align, onChange, onPick, onCancel }: RangePanelProps) {
+function RangePanel({ id, value, draft, allowAll, align, stacked, onChange, onPick, onPickLatest, onCancel }: RangePanelProps) {
   const start = parseDateTime(draft.from)
   const end = parseDateTime(draft.to)
   const rangeError = start !== null && end !== null && start >= end ? "From must be before To" : null
   const valid = start !== null && end !== null && rangeError === null
-  const unchanged = draft.from === draft.initialFrom && draft.to === draft.initialTo && value.kind !== "all"
+  const bounded = value.kind === "relative" || value.kind === "absolute"
+  const unchanged = bounded && draft.from === draft.initialFrom && draft.to === draft.initialTo
   const active = presetLabel(value, draft.now)
   const zone = localTimeZone(draft.now)
 
@@ -166,7 +190,8 @@ function RangePanel({ id, value, draft, allowAll, align, onChange, onPick, onCan
     <div
       aria-label="Time range"
       className={cn(
-        "absolute top-full z-50 mt-1 flex flex-col-reverse rounded-md border bg-popover text-popover-foreground shadow-md sm:flex-row",
+        "absolute top-full z-50 mt-1 flex flex-col-reverse rounded-md border bg-popover text-popover-foreground shadow-md",
+        !stacked && "sm:flex-row",
         "dark:border-tw-dark-border dark:bg-tw-dark-primary",
         align === "end" ? "right-0" : "left-0",
       )}
@@ -208,8 +233,14 @@ function RangePanel({ id, value, draft, allowAll, align, onChange, onPick, onCan
       </form>
       <ul
         aria-label="Quick ranges"
-        className="flex max-h-48 flex-col overflow-y-auto border-b py-1 sm:max-h-80 sm:w-44 sm:border-b-0 sm:border-l dark:border-tw-dark-border"
+        className={cn(
+          "flex max-h-48 flex-col overflow-y-auto border-b py-1 dark:border-tw-dark-border",
+          !stacked && "sm:max-h-80 sm:w-44 sm:border-b-0 sm:border-l",
+        )}
       >
+        {onPickLatest && (
+          <PresetItem active={value.kind === "latest"} label={LATEST_SAMPLES_LABEL} onClick={onPickLatest} />
+        )}
         {RELATIVE_PRESETS.map((preset) => (
           <PresetItem
             active={active === preset.label}

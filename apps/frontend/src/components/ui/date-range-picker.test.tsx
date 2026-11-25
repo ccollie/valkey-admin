@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { DateRangePicker } from "./date-range-picker"
-import type { DateRange } from "@/utils/dateRange"
+import type { DateRange, PickerRange } from "@/utils/dateRange"
 
 const HOUR = 3_600_000
 // Instants built from local-time parts, so the fields read the same in any time zone.
@@ -20,13 +20,15 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function renderPicker(value: DateRange, props: { allowAll?: boolean; shiftable?: boolean } = {}) {
+interface PickerProps { allowAll?: boolean; shiftable?: boolean; stacked?: boolean; onLatest?: () => void }
+
+function renderPicker(value: PickerRange, props: PickerProps = {}) {
   const onChange = vi.fn()
   const view = render(<DateRangePicker onChange={onChange} value={value} {...props} />)
   return {
     onChange,
     user: userEvent.setup(),
-    rerender: (next: DateRange) => view.rerender(<DateRangePicker onChange={onChange} value={next} {...props} />),
+    rerender: (next: PickerRange) => view.rerender(<DateRangePicker onChange={onChange} value={next} {...props} />),
   }
 }
 
@@ -233,5 +235,62 @@ describe("DateRangePicker shift buttons", () => {
     renderPicker({ kind: "all" }, { shiftable: true, allowAll: true })
     expect(screen.getByRole("button", { name: "Move time range back" })).toBeDisabled()
     expect(screen.getByRole("button", { name: "Move time range forward" })).toBeDisabled()
+  })
+})
+
+describe("DateRangePicker Latest samples", () => {
+  const LATEST: PickerRange = { kind: "latest" }
+
+  it("is offered only where the page handles it", async () => {
+    const { user } = renderPicker(LAST_HOUR)
+    await openPanel(user)
+    expect(within(panel()).queryByRole("button", { name: "Latest samples" })).toBeNull()
+  })
+
+  it("is listed first, and picking it closes the panel without a range", async () => {
+    const onLatest = vi.fn()
+    const { onChange, user } = renderPicker(LAST_HOUR, { onLatest, allowAll: true })
+    await openPanel(user)
+    const quick = within(screen.getByRole("list", { name: "Quick ranges" })).getAllByRole("button")
+    expect(quick[0]).toHaveAccessibleName("Latest samples")
+    await user.click(quick[0])
+    expect(onLatest).toHaveBeenCalledTimes(1)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  it("names the trigger and marks its entry while chosen", async () => {
+    const { user } = renderPicker(LATEST, { onLatest: vi.fn() })
+    expect(trigger()).toHaveAccessibleName("Time range: Latest samples")
+    await openPanel(user)
+    expect(screen.getByRole("button", { name: "Latest samples" })).toHaveAttribute("aria-pressed", "true")
+    expect(screen.getByRole("button", { name: "Last 1 hour" })).toHaveAttribute("aria-pressed", "false")
+  })
+
+  it("applies the untouched fields as the last hour's bounds", async () => {
+    const { onChange, user } = renderPicker(LATEST, { onLatest: vi.fn() })
+    await openPanel(user)
+    await user.click(screen.getByRole("button", { name: "Apply" }))
+    expect(onChange).toHaveBeenCalledWith({ kind: "absolute", start: NOW - HOUR, end: NOW })
+  })
+
+  it("disables the shift buttons", () => {
+    renderPicker(LATEST, { onLatest: vi.fn(), shiftable: true })
+    expect(screen.getByRole("button", { name: "Move time range back" })).toBeDisabled()
+  })
+})
+
+describe("DateRangePicker stacked panel", () => {
+  it("sits beside the quick ranges by default", async () => {
+    const { user } = renderPicker(LAST_HOUR)
+    await openPanel(user)
+    expect(panel()).toHaveClass("sm:flex-row")
+  })
+
+  it("keeps to one column for a narrow column of the page", async () => {
+    const { user } = renderPicker(LAST_HOUR, { stacked: true })
+    await openPanel(user)
+    expect(panel()).not.toHaveClass("sm:flex-row")
+    expect(screen.getByRole("list", { name: "Quick ranges" })).not.toHaveClass("sm:w-44")
   })
 })

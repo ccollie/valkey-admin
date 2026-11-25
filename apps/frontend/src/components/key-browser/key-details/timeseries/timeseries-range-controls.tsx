@@ -2,12 +2,11 @@ import { LoaderCircle } from "lucide-react"
 import {
   TIMESERIES,
   TIMESERIES_BUCKETS,
-  TIMESERIES_WINDOWS,
   formatTimeSeriesDuration,
   type TimeSeriesAggregator,
-  type TimeSeriesView,
-  type TimeSeriesWindow
+  type TimeSeriesView
 } from "@common/src/timeseries"
+import { DateRangePicker } from "../../../ui/date-range-picker"
 import { Label } from "../../../ui/label"
 import { Select } from "../../../ui/select"
 
@@ -17,24 +16,21 @@ interface TimeSeriesRangeControlsProps {
   onChange: (view: TimeSeriesView) => void
 }
 
+// What the chart and the samples table show: the time range, and an optional aggregation.
 export function TimeSeriesRangeControls({ view, loading, onChange }: TimeSeriesRangeControlsProps) {
   const isRaw = view.aggregator === "raw"
 
   return (
     <div className="flex flex-wrap items-end gap-3">
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="ts-window">Window</Label>
-        <Select
-          aria-label="Time window"
-          id="ts-window"
-          onChange={(e) => onChange({ ...view, window: e.target.value as TimeSeriesWindow })}
-          value={view.window}
-        >
-          {Object.entries(TIMESERIES_WINDOWS).map(([value, { label }]) => (
-            <option key={value} value={value}>{label}</option>
-          ))}
-        </Select>
-      </div>
+      {/* The RANGE page's picker, plus the samples fetched with the key, which the chart opens on. Stacked,
+          since the key details column is too narrow for its panel's two columns side by side. */}
+      <DateRangePicker
+        allowAll
+        onChange={(range) => onChange({ ...view, range })}
+        onLatest={() => onChange({ ...view, range: { kind: "latest" } })}
+        stacked
+        value={view.range}
+      />
 
       <div className="flex flex-col gap-1">
         <Label htmlFor="ts-aggregator">Aggregation</Label>
