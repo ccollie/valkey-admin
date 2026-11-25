@@ -61,5 +61,5 @@ Each query's footer shows how many samples it returned and how long it took, or 
 
 - Each query returns at most 100,000 samples; the footer says when there were more. Aggregate or shorten the range to see the rest. A **Count** you set yourself is sent as is when it is lower.
 - Key completion lists at most 50 keys and stops after examining 20,000 keys, across all primaries in a cluster. A key it does not suggest can still be typed in full.
-- The key picker lists at most 1,000 series and says how many matched in all. Narrow the selector, or the search box, to find the rest.
+- The key picker lists at most 1,000 series and says how many matched in all. The search box filters only the series listed; narrow the selector to find the rest.
 - Queries are kept while the app is open and reset when it reloads.

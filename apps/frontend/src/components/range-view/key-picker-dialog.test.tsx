@@ -135,6 +135,14 @@ describe("KeyPickerDialog", () => {
     expect(await screen.findByText("Showing the first 1,000 of 4,210 series")).toBeInTheDocument()
   })
 
+  it("says the search covers only the listed series when the list is capped", async () => {
+    const rows = Array.from({ length: 1000 }, (_, i): RangeSeriesRow => ({ key: `k:${i}`, labels: { pod: String(i) } }))
+    const { user } = renderPicker({ initial: "cpu", findSeries: async () => result(rows, 4210) })
+    await screen.findByText("Showing the first 1,000 of 4,210 series")
+    await user.type(searchBox(), "nothing")
+    expect(screen.getByText("None of the first 1,000 series match the search. Narrow the selector to search the rest.")).toBeInTheDocument()
+  })
+
   it("narrows rows with the search box", async () => {
     const { user } = renderPicker({ initial: "cpu" })
     await screen.findByText("2 series")
