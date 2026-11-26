@@ -66,6 +66,23 @@ describe("PromqlQueryHistory", () => {
     expect(within(dialog).queryByRole("button", { name: "Remove from history" })).not.toBeInTheDocument()
   })
 
+  it("deletes a favorite and leaves the history alone", async () => {
+    const { user, lists: current } = renderHistory()
+    const dialog = await open(user)
+    await user.click(within(dialog).getByRole("button", { name: "Favorites (1)" }))
+    await user.click(within(dialog).getByRole("button", { name: "Delete favorite" }))
+    expect(current()).toMatchObject({ saved: ["up", "sum(rate(x[5m]))"], favorites: [] })
+    expect(within(dialog).getByText("No favorite queries. Star a query to keep it here.")).toBeInTheDocument()
+  })
+
+  it("offers Delete favorite only on the Favorites tab", async () => {
+    const { user } = renderHistory()
+    const dialog = await open(user)
+    expect(within(dialog).queryByRole("button", { name: "Delete favorite" })).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole("button", { name: "Saved history (2)" }))
+    expect(within(dialog).queryByRole("button", { name: "Delete favorite" })).not.toBeInTheDocument()
+  })
+
   it("removes one query, and clears a list only once confirmed", async () => {
     const { user, lists: current } = renderHistory()
     const dialog = await open(user)
