@@ -40,7 +40,7 @@ export default defineConfig({
 						{ label: 'AI Assistants (MCP)', slug: 'features/mcp' },
 						{ label: 'TimeSeries', slug: 'features/timeseries' },
 						{ label: 'Cardinality Explorer', slug: 'features/cardinality-explorer' },
-						{ label: 'PromQL Query', slug: 'features/promql-query' },
+						{ label: 'PromQL', slug: 'features/promql-query' },
 						{ label: 'MRANGE', slug: 'features/mrange' },
 						{ label: 'RANGE', slug: 'features/range' },
 					],

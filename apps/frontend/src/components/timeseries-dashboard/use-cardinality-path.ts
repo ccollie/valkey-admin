@@ -5,7 +5,7 @@ const useConnectionPath = (page: string): string => {
   return clusterId ? `/${clusterId}/${id}/${page}` : `/${id}/${page}`
 }
 
-// The Cardinality Explorer, PromQL Query, MRANGE, and RANGE views have no sidebar entries; the TimeSeries page links to them.
+// The Cardinality Explorer, PromQL, MRANGE, and RANGE views have no sidebar entries; the TimeSeries page links to them.
 export const useCardinalityPath = (): string => useConnectionPath("cardinality")
 export const usePromqlPath = (): string => useConnectionPath("promql")
 export const useMrangePath = (): string => useConnectionPath("mrange")

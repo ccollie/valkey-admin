@@ -3,7 +3,7 @@ title: TimeSeries
 description: Series count, module memory, ingestion, and query load for the valkey-timeseries module
 ---
 
-The TimeSeries page is a dashboard for the valkey-timeseries module as a whole: how many series it holds, how much memory it uses outside your keys, how fast data is arriving, and whether the PromQL query pool is keeping up. To see which metrics and labels create the series, open the [Cardinality Explorer](/features/cardinality-explorer/) with the button at the top of the page; to run PromQL expressions against the series, open [PromQL Query](/features/promql-query/); to compare several sets of series on one chart, open [MRANGE](/features/mrange/); to chart particular keys, open [RANGE](/features/range/).
+The TimeSeries page is a dashboard for the valkey-timeseries module as a whole: how many series it holds, how much memory it uses outside your keys, how fast data is arriving, and whether the PromQL query pool is keeping up. To see which metrics and labels create the series, open the [Cardinality Explorer](/features/cardinality-explorer/) with the button at the top of the page; to run PromQL expressions against the series, open [PromQL](/features/promql-query/); to compare several sets of series on one chart, open [MRANGE](/features/mrange/); to chart particular keys, open [RANGE](/features/range/).
 
 ## Requirements
 

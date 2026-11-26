@@ -15,7 +15,7 @@ Full documentation lives at **[valkey-admin.valkey.io](https://valkey-admin.valk
 - **[AI Assistants (MCP)](https://valkey-admin.valkey.io/features/mcp/)** — Read-only MCP server that lets assistants such as Claude Code and Cursor read server info, big keys, hot keys, command logs, and cluster topology.
 - **[TimeSeries](https://valkey-admin.valkey.io/features/timeseries/)** — Series count, module memory (label index and string pool), ingestion and query rates, and PromQL pool load (requires the valkey-timeseries module).
 - **[Cardinality Explorer](https://valkey-admin.valkey.io/features/cardinality-explorer/)** — Find the metric names, labels, and label values that contribute the most time series (requires the valkey-timeseries module).
-- **[PromQL Query](https://valkey-admin.valkey.io/features/promql-query/)** — Run PromQL expressions with autocompletion, see the result as a table, graph, or JSON, and keep a per-connection query history and favorites (requires the valkey-timeseries module).
+- **[PromQL](https://valkey-admin.valkey.io/features/promql-query/)** — Run PromQL expressions with autocompletion, see the result as a table, graph, or JSON, and keep a per-connection query history and favorites (requires the valkey-timeseries module).
 - **[MRANGE](https://valkey-admin.valkey.io/features/mrange/)** — Run several `TS.MRANGE` queries over one time range and compare their series on one chart, with aggregation, grouping, and per-query legends (requires the valkey-timeseries module).
 - **[RANGE](https://valkey-admin.valkey.io/features/range/)** — Chart single time-series keys with `TS.RANGE` over one time range, with key completion, aggregation, and per-query legends (requires the valkey-timeseries module).
 
