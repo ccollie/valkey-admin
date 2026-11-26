@@ -101,7 +101,7 @@ export const PromqlQuery = () => {
       <AppHeader
         description="Evaluate PromQL expressions against the valkey-timeseries module"
         icon={<SquareFunction size={20} />}
-        title="PromQL Query"
+        title="PromQL"
       />
       <div className="flex items-center justify-between gap-3">
         <Typography variant="bodyXs">
