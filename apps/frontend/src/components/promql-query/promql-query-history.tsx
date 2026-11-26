@@ -85,7 +85,7 @@ function QueryHistoryItem({ connectionId, list, expr, filter, onRun }: QueryHist
         title={removeLabel}
         variant="destructiveGhost"
       >
-        {list === "favorites" ? <Trash2 size={16} /> : <X size={16} />}
+        <Trash2 size={16} />
       </Button>
     </li>
   )
