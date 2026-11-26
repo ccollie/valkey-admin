@@ -105,7 +105,7 @@ export const TimeSeriesDashboard = () => {
             <AlertDescription>{error.message}</AlertDescription>
           </Alert>
         )}
-        <TsKpis nodeCount={nodeCount} rates={rates} totals={totals} />
+        <TsKpis nodeCount={nodeCount} totals={totals} />
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <TsTrendChart
             current={formatCount(totals.index.series)}
