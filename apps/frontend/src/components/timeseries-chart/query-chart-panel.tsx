@@ -16,8 +16,9 @@ interface QueryChartPanelProps {
   // Whether any query has run, so an empty chart can say why it is empty.
   hasRuns: boolean
   window: ResolvedRange | null
-  legend: GraphLegendSettings
-  onChangeLegend: (changes: Partial<GraphLegendSettings>) => void
+  // The full legend's settings; without them the chart shows a simple legend.
+  legend?: GraphLegendSettings
+  onChangeLegend?: (changes: Partial<GraphLegendSettings>) => void
   hidden: ReadonlySet<string>
   onHiddenChange: (hidden: Set<string>) => void
   onShowAllData: () => void

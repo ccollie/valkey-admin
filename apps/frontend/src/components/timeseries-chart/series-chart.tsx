@@ -8,6 +8,7 @@ import { seriesExtent, typicalStep, type GraphSeries } from "./chart-data"
 import { attachGestures, selectedWindow, selectUnlessPanning, type GestureOptions } from "./chart-gestures"
 import { ChartHover } from "./chart-hover"
 import { GraphLegend } from "./graph-legend"
+import { SimpleLegend } from "./simple-legend"
 import { createChartHover, type ChartHoverController } from "./hover-controller"
 import { nextHiddenSeries } from "./legend-data"
 import { buildUplotData, stackData, type UplotTable } from "./uplot-data"
@@ -171,8 +172,10 @@ interface SeriesChartProps {
   // The time axis; null fits it to the samples.
   domain: [number, number] | null
   displayMode?: GraphDisplayMode
-  legend: GraphLegendSettings
-  onChangeLegend: (changes: Partial<GraphLegendSettings>) => void
+  // The full legend's settings and how to change them. Without them the chart shows a simple legend:
+  // a swatch and name per series.
+  legend?: GraphLegendSettings
+  onChangeLegend?: (changes: Partial<GraphLegendSettings>) => void
   // Series left off the chart, by key; owned by the caller so other views can isolate series too.
   hidden: ReadonlySet<string>
   onHiddenChange: (hidden: Set<string>) => void
@@ -394,15 +397,19 @@ export function SeriesChart({
           {`Samples aligned to ${formatPrometheusDuration(table.snapStep)} for display.`}
         </Typography>
       )}
-      <GraphLegend
-        hidden={hidden}
-        onChangeSettings={onChangeLegend}
-        onClickSeries={clickSeries}
-        onFocusSeries={focusSeries}
-        onShowAll={() => onHiddenChange(new Set())}
-        series={series}
-        settings={legend}
-      />
+      {legend && onChangeLegend ? (
+        <GraphLegend
+          hidden={hidden}
+          onChangeSettings={onChangeLegend}
+          onClickSeries={clickSeries}
+          onFocusSeries={focusSeries}
+          onShowAll={() => onHiddenChange(new Set())}
+          series={series}
+          settings={legend}
+        />
+      ) : (
+        <SimpleLegend hidden={hidden} onClickSeries={clickSeries} onFocusSeries={focusSeries} series={series} />
+      )}
     </>
   )
 }

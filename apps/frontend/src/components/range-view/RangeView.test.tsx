@@ -7,7 +7,6 @@ import userEvent from "@testing-library/user-event"
 import { VALKEY } from "@common/src/constants"
 import { resolveRange, type MrangeRange, type MrangeSample } from "@common/src/timeseries-mrange"
 import { RangeView } from "./RangeView"
-import { DEFAULT_LEGEND_SETTINGS } from "../timeseries-chart/legend-settings"
 import type { ComponentProps } from "react"
 import type { SeriesChart } from "../timeseries-chart/series-chart"
 import type { TimeWindow } from "../timeseries-chart/zoom"
@@ -78,7 +77,6 @@ const entry = (changes: Partial<RangeEntry> = {}): RangeEntry => ({
   refCount: 0,
   range: LAST_HOUR,
   zoomOrigin: null,
-  legend: DEFAULT_LEGEND_SETTINGS,
   runs: {},
   window: null,
   lastRunAt: null,
@@ -150,6 +148,12 @@ describe("RangeView", () => {
   it("draws a run's samples on the chart", () => {
     renderView(viewState().state)
     expect(mocked.chartProps.at(-1)?.series.map((s) => s.name)).toEqual(["A: cpu:1"])
+  })
+
+  it("gives the chart no legend settings, so it shows the simple legend", () => {
+    renderView(viewState().state)
+    expect(mocked.chartProps.at(-1)?.legend).toBeUndefined()
+    expect(mocked.chartProps.at(-1)?.onChangeLegend).toBeUndefined()
   })
 
   it("says when a key returned no samples in the window", () => {

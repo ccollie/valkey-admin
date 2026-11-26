@@ -18,9 +18,9 @@ export interface RangeChart {
 // the window still gets a line with no points, so the chart can say there were no samples. A
 // pending re-run keeps the previous run's line until the new samples arrive.
 //
-// TS.RANGE returns no labels; each series carries its key as a `key` label so the shared legend's
-// table view, label format, and grouping have something to show. Series are keyed by query and
-// key, so a hidden line stays hidden across runs. Pass one colorFor across runs to keep colours.
+// TS.RANGE returns no labels; each series carries its key as a `key` label, and the chart's
+// simple legend names each line. Series are keyed by query and key, so a hidden line stays
+// hidden across runs. Pass one colorFor across runs to keep colours.
 export function buildRangeChart(
   queries: RangeQuery[],
   runs: Record<string, RangeRun>,
