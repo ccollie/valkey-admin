@@ -1,11 +1,11 @@
 ---
-title: PromQL Query
+title: PromQL
 description: Evaluate PromQL expressions against the valkey-timeseries module
 ---
 
-PromQL Query runs PromQL expressions against the time series in a database and shows the result as a table, a graph, or raw JSON. Use it to check what a dashboard or alert expression returns without leaving Valkey Admin.
+The PromQL page runs PromQL expressions against the time series in a database and shows the result as a table, a graph, or raw JSON. Use it to check what a dashboard or alert expression returns without leaving Valkey Admin.
 
-Open it with the **PromQL Query** button on the [TimeSeries](/features/timeseries/) page.
+Open it with the **PromQL** button on the [TimeSeries](/features/timeseries/) page.
 
 ## Requirements
 

@@ -78,7 +78,7 @@ export function AppSidebar() {
                     to: (clusterId ? `/${clusterId}/${id}/timeseries` : `/${id}/timeseries`),
                     title: "TimeSeries",
                     icon: ChartSpline,
-                    // The Cardinality Explorer and PromQL Query open from the TimeSeries page.
+                    // The Cardinality Explorer and PromQL pages open from the TimeSeries page.
                     alsoActiveOn: ["/cardinality", "/promql"],
                   },
                   { to: (clusterId ? `/${clusterId}/${id}/sendcommand` : `/${id}/sendcommand`), 

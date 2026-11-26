@@ -187,7 +187,7 @@ export const TimeSeriesDashboard = () => {
           <Button asChild size="sm" variant="outline">
             <Link title="Evaluate PromQL expressions against this server's time series" to={promqlPath}>
               <SquareFunction size={15} />
-              PromQL Query
+              PromQL
             </Link>
           </Button>
           <Button asChild size="sm" variant="outline">
