@@ -40,7 +40,7 @@ Every executed expression is recorded against the connection it ran on. The hist
 | Saved history | The last 100 queries run on the connection | Until the connection is deleted |
 | Favorites | Queries you starred | Until the connection is deleted |
 
-Each query can be run in the panel the list was opened from, copied, starred, or removed from the history; the filter box narrows the list. **Clear** empties the session or saved history after you confirm. The star button in the editor adds the expression being edited to the favorites, or removes it.
+Each query can be run in the panel the list was opened from, copied, starred, or removed from the history; on the Favorites list, the trash button deletes the favorite without touching the session or saved history. The filter box narrows the list. **Clear** empties the session or saved history after you confirm. The star button in the editor adds the expression being edited to the favorites, or removes it.
 
 Saved history and favorites are stored with the connection in the browser, so deleting the connection deletes them. Editing a connection keeps them, even when the new host, port, or database gives it a new identity.
 

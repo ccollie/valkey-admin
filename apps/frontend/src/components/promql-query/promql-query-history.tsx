@@ -48,6 +48,7 @@ interface QueryHistoryItemProps {
 
 function QueryHistoryItem({ connectionId, list, expr, filter, onRun }: QueryHistoryItemProps) {
   const dispatch = useAppDispatch()
+  const removeLabel = list === "favorites" ? "Delete favorite" : "Remove from history"
 
   return (
     <li className="flex items-start gap-1 py-1.5">
@@ -77,17 +78,15 @@ function QueryHistoryItem({ connectionId, list, expr, filter, onRun }: QueryHist
         <Copy size={16} />
       </Button>
       <PromqlFavoriteButton connectionId={connectionId} expr={expr} />
-      {list !== "favorites" && (
-        <Button
-          aria-label="Remove from history"
-          onClick={() => dispatch(queryListEntryRemoved({ connectionId, list, expr }))}
-          size="icon"
-          title="Remove from history"
-          variant="destructiveGhost"
-        >
-          <X size={16} />
-        </Button>
-      )}
+      <Button
+        aria-label={removeLabel}
+        onClick={() => dispatch(queryListEntryRemoved({ connectionId, list, expr }))}
+        size="icon"
+        title={removeLabel}
+        variant="destructiveGhost"
+      >
+        {list === "favorites" ? <Trash2 size={16} /> : <X size={16} />}
+      </Button>
     </li>
   )
 }
