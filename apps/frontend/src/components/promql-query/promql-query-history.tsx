@@ -77,7 +77,7 @@ function QueryHistoryItem({ connectionId, list, expr, filter, onRun }: QueryHist
       >
         <Copy size={16} />
       </Button>
-      <PromqlFavoriteButton connectionId={connectionId} expr={expr} />
+      {list !== "favorites" && <PromqlFavoriteButton connectionId={connectionId} expr={expr} />}
       <Button
         aria-label={removeLabel}
         onClick={() => dispatch(queryListEntryRemoved({ connectionId, list, expr }))}

@@ -60,9 +60,17 @@ describe("PromqlQueryHistory", () => {
     await user.click(within(dialog).getByRole("button", { name: "Add to favorites" }))
     expect(current().favorites).toEqual(["up", "sum(rate(x[5m]))"])
 
-    await user.click(within(dialog).getByRole("button", { name: "Favorites (2)" }))
+    await user.click(within(dialog).getByRole("button", { name: "Saved history (2)" }))
     await user.click(within(dialog).getAllByRole("button", { name: "Remove from favorites" })[1])
     expect(current().favorites).toEqual(["up"])
+  })
+
+  it("shows Delete favorite instead of the star and Remove from history on the Favorites tab", async () => {
+    const { user } = renderHistory()
+    const dialog = await open(user)
+    await user.click(within(dialog).getByRole("button", { name: "Favorites (1)" }))
+    expect(within(dialog).getByRole("button", { name: "Delete favorite" })).toBeInTheDocument()
+    expect(within(dialog).queryByRole("button", { name: "Remove from favorites" })).not.toBeInTheDocument()
     expect(within(dialog).queryByRole("button", { name: "Remove from history" })).not.toBeInTheDocument()
   })
 
