@@ -22,7 +22,6 @@ import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
 import type { KeyPickerSource } from "./key-picker-dialog"
 import { useAppDispatch } from "@/hooks/hooks"
 import {
-  legendChanged,
   pageOpened,
   queryAdded,
   queryChanged,
@@ -162,10 +161,8 @@ export const RangeView = () => {
           chart={chart}
           hasRuns={Object.keys(entry.runs).length > 0}
           hidden={hidden}
-          legend={entry.legend}
           noSeriesText="No key returned samples"
           notRunText="Run a query to draw its key here."
-          onChangeLegend={(changes) => dispatch(legendChanged({ connectionId, changes }))}
           onHiddenChange={setHidden}
           onResetZoom={entry.zoomOrigin ? resetZoom : undefined}
           onShowAllData={() => changeRange({ kind: "all" })}

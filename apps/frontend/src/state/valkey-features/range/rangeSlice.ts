@@ -8,7 +8,6 @@ import {
 } from "@common/src/timeseries-range"
 import type { MrangeAggregation, MrangeRange, MrangeSample, ResolvedRange } from "@common/src/timeseries-mrange"
 import type { RootState } from "@/store.ts"
-import { DEFAULT_LEGEND_SETTINGS, type GraphLegendSettings } from "@/components/timeseries-chart/legend-settings"
 import { DEFAULT_MRANGE_RANGE, refFor } from "@/state/valkey-features/mrange/mrangeSlice"
 
 // The RANGE view: queries on single keys, kept for the session, each with its latest run.
@@ -53,7 +52,6 @@ export interface RangeEntry {
   range: MrangeRange
   // The range before the chart's first zoom, kept for Reset zoom; null when not zoomed.
   zoomOrigin: MrangeRange | null
-  legend: GraphLegendSettings
   runs: Record<string, RangeRun>
   // The window of the latest run, which sets the chart's time axis.
   window: ResolvedRange | null
@@ -93,7 +91,6 @@ const newEntry = (): RangeEntry => ({
   refCount: 0,
   range: DEFAULT_MRANGE_RANGE,
   zoomOrigin: null,
-  legend: DEFAULT_LEGEND_SETTINGS,
   runs: {},
   window: null,
   lastRunAt: null,
@@ -159,10 +156,6 @@ const rangeSlice = createSlice({
       const entry = (state.connections[connectionId] ??= newEntry())
       entry.range = range
       entry.zoomOrigin = zoomOrigin ?? null
-    },
-    legendChanged: (state, action: ConnectionPayload<{ changes: Partial<GraphLegendSettings> }>) => {
-      const entry = state.connections[action.payload.connectionId]
-      if (entry) entry.legend = { ...entry.legend, ...action.payload.changes }
     },
     queryRequested: {
       reducer: (
@@ -251,7 +244,6 @@ export const {
   queryRemoved,
   queryChanged,
   rangeChanged,
-  legendChanged,
   queryRequested,
   queryFulfilled,
   queryFailed,
