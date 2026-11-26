@@ -20,22 +20,23 @@ const totals: TsModuleStats = {
 }
 
 describe("TsKpis", () => {
-  it("shows the series, index, memory, and call figures", () => {
-    render(<TsKpis nodeCount={1} rates={null} totals={totals} />)
+  it("shows the series, index, and memory figures", () => {
+    render(<TsKpis nodeCount={1} totals={totals} />)
 
-    for (const label of ["Series", "Label terms", "Module heap", "Ingest calls"]) {
+    for (const label of ["Series", "Label terms", "Module heap"]) {
       expect(screen.getByText(label)).toBeInTheDocument()
     }
+    expect(screen.queryByText("Ingest calls")).not.toBeInTheDocument()
   })
 
   it("leaves the PromQL queue to the PromQL query pool section", () => {
-    render(<TsKpis nodeCount={1} rates={null} totals={totals} />)
+    render(<TsKpis nodeCount={1} totals={totals} />)
 
     expect(screen.queryByText("PromQL queued")).not.toBeInTheDocument()
   })
 
   it("leaves the interned strings to the String interning section", () => {
-    render(<TsKpis nodeCount={1} rates={null} totals={totals} />)
+    render(<TsKpis nodeCount={1} totals={totals} />)
 
     expect(screen.queryByText("Interned strings")).not.toBeInTheDocument()
   })

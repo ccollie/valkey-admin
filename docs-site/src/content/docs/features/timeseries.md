@@ -37,9 +37,8 @@ or at startup with the module load argument `debug-mode yes`. When `CONFIG GET` 
 | Series | Series in the label index |
 | Label terms | Distinct label names and label=value pairs in the index |
 | Module heap | Label index, string pool, and PromQL query cache: memory the module holds outside any key |
-| Ingest calls | `TS.ADD`, `TS.MADD`, `TS.INCRBY`, `TS.DECRBY`, and `TS.ADDBULK` calls per second. This counts calls, not samples: one `TS.MADD` can carry many samples. |
 
-Trend charts show series, module heap, ingest calls per second, and read calls per second over the retained history.
+Trend charts show series, module heap, ingest calls per second, and read calls per second over the retained history. The ingest chart counts `TS.ADD`, `TS.MADD`, `TS.INCRBY`, `TS.DECRBY`, and `TS.ADDBULK` calls, not samples: one `TS.MADD` can carry many samples.
 
 ## Module Memory
 
