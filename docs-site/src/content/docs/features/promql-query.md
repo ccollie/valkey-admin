@@ -56,7 +56,7 @@ The tree button after the editor shows the executed expression as its syntax tre
 
 Range selectors are run as `last_over_time()` of themselves, which returns the same series without fetching every sample in the range.
 
-Click a node to show its subexpression in the Table, Graph, and JSON tabs; click it again, or the root, to go back to the whole expression.
+Click a node to show its subexpression in the Table, Graph, and JSON tabs; click it again, or the root, to go back to the whole expression. A range selector or subquery node can't be graphed (see [Graph](#graph)); use the Table tab to see its samples.
 
 Expressions are parsed in the browser with the official PromQL grammar ([@prometheus-io/lezer-promql](https://www.npmjs.com/package/@prometheus-io/lezer-promql)) and the checks Prometheus applies after parsing, such as function argument types and where `offset` and `@` may appear.
 
@@ -71,6 +71,8 @@ The **Table** tab runs an instant query and lists each series with its value. Ra
 ## Graph
 
 The **Graph** tab runs a range query and plots each series.
+
+A range query needs one value per series at each step, so an expression that evaluates to a range vector (such as `http_requests_total[5m]` or a subquery) or to a string can't be graphed. The tab says so instead of running the query; the [Table](#table) tab shows the result, and wrapping a range vector in a function such as `rate()` or `avg_over_time()` makes it graphable. An expression that doesn't parse is still sent, so the error comes from the server.
 
 | Control | What it does |
 | --- | --- |

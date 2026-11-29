@@ -20,6 +20,9 @@ import type { HeatmapScale } from "../timeseries-chart/heatmap-cells"
 import type { TimeWindow } from "../timeseries-chart/zoom"
 import type { GraphLegendSettings, PromqlGraphDisplayMode, PromqlPanel } from "@/state/valkey-features/promql/promqlSlice"
 import type { DateRange } from "@/utils/dateRange"
+import { valueType } from "@/lib/promql/ast"
+import { parsePromql } from "@/lib/promql/parse"
+import { humanizedValueType, nodeValueType } from "@/lib/promql/utils"
 
 // A panel's range and end time as the picker's range: with no end time it is the last `range`, ending now.
 const panelRange = ({ range, endTime }: Pick<PromqlPanel, "range" | "endTime">): DateRange =>
@@ -35,6 +38,19 @@ const fromPickerRange = (picked: DateRange): Pick<PromqlPanel, "range" | "endTim
       // Not offered here: a range query needs bounds.
       return null
   }
+}
+
+// The type of an expression that a range query refuses: a range vector, such as the `metric[5m]` inside
+// rate() picked in the tree view, or a string. Null when it can be graphed, and when the parser cannot
+// tell, so that a query that does not parse is still sent and the server reports why.
+function ungraphableType(expr: string): valueType | null {
+  let type: valueType | null
+  try {
+    type = nodeValueType(parsePromql(expr))
+  } catch {
+    return null
+  }
+  return type === valueType.matrix || type === valueType.string ? type : null
 }
 
 // Beyond this many histograms the rest are left out with a notice, as lines are past MAX_GRAPH_SERIES.
@@ -165,7 +181,9 @@ interface PromqlGraphTabProps {
 }
 
 export function PromqlGraphTab({ connectionId, panel, onChange }: PromqlGraphTabProps) {
-  const query = usePanelQuery(connectionId, panel, "range")
+  // A range query of a range vector or a string is an error, so it is not sent.
+  const ungraphable = useMemo(() => ungraphableType(panel.expr), [panel.expr])
+  const query = usePanelQuery(connectionId, panel, "range", ungraphable === null)
   // The expression of the result on screen. While a query for that same expression loads (a zoom, or a
   // new range or step), the graph stays opaque and interactive. A new expression loads over the previous
   // one's lines, and a graph mounted mid-load has no result of its own yet: both are dimmed.
@@ -196,6 +214,21 @@ export function PromqlGraphTab({ connectionId, panel, onChange }: PromqlGraphTab
   const resetZoom = () => {
     const origin = panelRef.current.zoomOrigin
     if (origin) onChange({ range: origin.range, endTime: origin.endTime, zoomOrigin: null })
+  }
+
+  if (ungraphable !== null) {
+    return (
+      <Alert>
+        <AlertTitle>This expression cannot be graphed</AlertTitle>
+        <AlertDescription>
+          {ungraphable === valueType.matrix
+            ? "It evaluates to a range vector, which holds a window of raw samples per series rather than one value " +
+              "per step. The Table tab shows those samples. To graph it, wrap it in a function that takes a range " +
+              "vector, such as rate() or avg_over_time()."
+            : `It evaluates to a ${humanizedValueType[ungraphable]}, which a range query cannot return. The Table tab shows its value.`}
+        </AlertDescription>
+      </Alert>
+    )
   }
 
   return (

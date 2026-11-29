@@ -18,12 +18,19 @@ type HeatmapProps = ComponentProps<typeof HeatmapChart>
 // mocks below share with the tests.
 const mocked = vi.hoisted(() => ({
   query: undefined as PromqlQueryResult | undefined,
+  // Whether the tab last asked for its query to run.
+  queryEnabled: undefined as boolean | undefined,
   chartProps: [] as ChartProps[],
   chartMounts: 0,
   heatmapProps: [] as HeatmapProps[],
 }))
 
-vi.mock("./use-panel-query", () => ({ usePanelQuery: () => mocked.query }))
+vi.mock("./use-panel-query", () => ({
+  usePanelQuery: (_connectionId: string, _panel: PromqlPanel, _kind: string, enabled = true) => {
+    mocked.queryEnabled = enabled
+    return enabled ? mocked.query : undefined
+  },
+}))
 
 // jsdom has no canvas: the chart is a stand-in that records what it was given and how often it mounted.
 vi.mock("../timeseries-chart/series-chart", async () => {
@@ -115,6 +122,7 @@ const resetButton = () => screen.queryByRole("button", { name: "Reset zoom" })
 
 beforeEach(() => {
   mocked.query = rangeResult()
+  mocked.queryEnabled = undefined
   mocked.chartProps = []
   mocked.chartMounts = 0
   mocked.heatmapProps = []
@@ -495,5 +503,52 @@ describe("PromqlGraphTab time range picker", () => {
     const { onChange, user } = renderTab({ range: HOUR, endTime: T })
     await user.click(screen.getByRole("button", { name: "Move time range back" }))
     expect(onChange).toHaveBeenCalledWith({ range: HOUR, endTime: T - HOUR / 2 })
+  })
+})
+
+describe("PromqlGraphTab expressions a range query refuses", () => {
+  const notice = () => screen.queryByText("This expression cannot be graphed")
+
+  it.each([
+    ["a range selector", "http_request_duration_seconds_bucket{job=\"cart-web\"}[5m]"],
+    ["a subquery", "rate(up[5m])[1h:1m]"],
+    ["a parenthesized range selector", "(up[5m])"],
+  ])("does not run %s and says why", (_name, expr) => {
+    renderTab({ expr })
+    expect(mocked.queryEnabled).toBe(false)
+    expect(notice()).toBeInTheDocument()
+    expect(screen.getByText(/evaluates to a range vector/)).toBeInTheDocument()
+    expect(screen.queryByTestId("series-chart")).not.toBeInTheDocument()
+  })
+
+  it("does not run a string", () => {
+    renderTab({ expr: "\"hello\"" })
+    expect(mocked.queryEnabled).toBe(false)
+    expect(screen.getByText(/evaluates to a string/)).toBeInTheDocument()
+  })
+
+  it.each([
+    ["an instant vector", "up"],
+    ["a function of a range vector", "rate(up[5m])"],
+    ["a scalar", "1 + 2"],
+    ["the histogram_quantile of a rate", "histogram_quantile(0.95, sum by (le) (rate(up[5m])))"],
+  ])("runs %s", (_name, expr) => {
+    renderTab({ expr })
+    expect(mocked.queryEnabled).toBe(true)
+    expect(notice()).not.toBeInTheDocument()
+  })
+
+  it("still runs an expression that does not parse, so the server reports the error", () => {
+    renderTab({ expr: "rate(up[5m]" })
+    expect(mocked.queryEnabled).toBe(true)
+    expect(notice()).not.toBeInTheDocument()
+  })
+
+  it("runs again once the expression can be graphed", () => {
+    const { rerender } = renderTab({ expr: "up[5m]" })
+    expect(mocked.queryEnabled).toBe(false)
+    rerender({ expr: "rate(up[5m])" })
+    expect(mocked.queryEnabled).toBe(true)
+    expect(screen.getByTestId("series-chart")).toBeInTheDocument()
   })
 })
