@@ -84,7 +84,7 @@ Events inside commands and background work that `INFO commandstats` cannot see, 
 | `asm` | Cluster only: work around atomic slot migration (Valkey 9.0+), indexing imported keys and cleaning up after exported slots |
 | Blocked Reads (`blocked_read`) | Blocking reads (`TS.READ ... BLOCK`): reads blocked, served at once, refused, timed out, or released by a deletion |
 | `clustermap` | Cluster only: rebuilds of the cluster map that fan-outs choose their targets from, and its age and refresh interval |
-| Queued Commands (`exec`) | Jobs queued, running, and rejected on the fan-out and analysis worker lanes (the fan-out lane's metrics are cluster only) |
+| Queued Commands (`exec`) | Jobs queued, running, and rejected on the worker lanes: analysis, fan-out (cluster only), and `TS.MRANGE` (standalone only) |
 | Cluster Fan-out (`fanout`) | Cluster only: fan-out operations as coordinator, requests served as a peer, errors by kind, timeouts, and bytes sent |
 | Index Reconciliation (`index_reconciliation`) | The pass that checks a preloaded label index against the keys after an RDB load |
 | Replication & Persistence Metrics (`rdb`) | Saves and loads of the label index carried in the RDB, and their failures |
@@ -103,7 +103,7 @@ Each section is a collapsible group, closed by default, whose header shows how m
 
 **Hide idle** (on by default) hides counters and histograms that are still at zero. A section whose metrics are all idle has no group, and a note below the groups counts the hidden metrics.
 
-In a cluster, the dashboard reads with `CLUSTER`: counters and histograms are summed over every node, replicas included, and every node must have debug mode enabled. That read is itself a fan-out, so each refresh adds a little to the `fanout` counters. On a standalone server, the cluster map, fan-out, and slot migration metrics (the `asm`, `clustermap`, and `fanout` sections and the `exec_fanout_*` lane metrics) are not listed, since a standalone server has no cluster map, never fans out, and owns every slot.
+In a cluster, the dashboard reads with `CLUSTER`: counters and histograms are summed over every node, replicas included, and every node must have debug mode enabled. That read is itself a fan-out, so each refresh adds a little to the `fanout` counters. On a standalone server, the cluster map, fan-out, and slot migration metrics (the `asm`, `clustermap`, and `fanout` sections and the `exec_fanout_*` lane metrics) are not listed, since a standalone server has no cluster map, never fans out, and owns every slot. In a cluster, the `TS.MRANGE` lane metrics (`exec_mrange_*`) are not listed, since a cluster's `TS.MRANGE` fans out and runs on the fan-out lane instead.
 
 **Reset** runs `TS._DEBUG METRICS RESET` (with `CLUSTER` in a cluster) after you confirm it. Counters and histograms start over from zero for everyone reading them, and gauges are left alone.
 

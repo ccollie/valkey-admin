@@ -217,6 +217,14 @@ export const metricUnit = (name: string): MetricUnit => {
 // never fans out, and owns every slot, so there is nothing to read in them.
 export const isClusterOnlyMetric = (name: string) => /^clustermap_|^asm_|(^|_)fanout_/.test(name)
 
+// The TS.MRANGE worker lane ("exec_mrange_*") serves a standalone server's TS.MRANGE reads. In a
+// cluster those reads fan out and run on the fan-out lane instead, so this lane stays idle.
+export const isStandaloneOnlyMetric = (name: string) => /^exec_mrange_/.test(name)
+
+// Whether a metric can say anything on this topology.
+export const metricAppliesTo = (name: string, cluster: boolean) =>
+  cluster ? !isStandaloneOnlyMetric(name) : !isClusterOnlyMetric(name)
+
 export function formatMetricValue(name: string, value: number): string {
   switch (metricUnit(name)) {
     // Zero before the event has ever happened.
