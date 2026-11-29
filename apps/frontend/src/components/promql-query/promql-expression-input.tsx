@@ -6,14 +6,18 @@ import { bracketMatching, indentOnInput, syntaxHighlighting } from "@codemirror/
 import { lintKeymap } from "@codemirror/lint"
 import { highlightSelectionMatches } from "@codemirror/search"
 import { PromQLExtension, newCompleteStrategy } from "@prometheus-io/codemirror-promql"
-import { AlignLeft, Copy, Ellipsis, FolderTree, LoaderCircle, Play, Terminal, Trash2 } from "lucide-react"
+import { AlignLeft, BookOpen, Copy, Ellipsis, FolderTree, LoaderCircle, Play, Terminal, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "../ui/button"
+import { MetricsExplorerDialog } from "../metrics-explorer/metrics-explorer-dialog"
+import { applyExplorerResult, type ExplorerTarget } from "../series-filter/explorer-target"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu"
 import { HistoryCompleteStrategy, ValkeyPrometheusClient, promqlEditorTheme, promqlHighlightStyle } from "./promql-codemirror"
 import { PromqlFavoriteButton } from "./promql-favorite-button"
 import { PromqlQueryHistory } from "./promql-query-history"
+import { promqlExplorerTarget } from "./promql-explorer-target"
 import type { PromqlNameLookup } from "@common/src/timeseries-promql"
+import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
 import { cn } from "@/lib/utils"
 import { errorPosition, parsePromql, PromqlParseError } from "@/lib/promql/parse"
 import { formatExpression } from "@/lib/promql/serialize"
@@ -28,6 +32,8 @@ interface PromqlExpressionInputProps {
   queryHistory: string[]
   pending: boolean
   lookupNames: (lookup: PromqlNameLookup) => Promise<string[]>
+  // Fetches TS.LABELSTATS for a selector; passing it shows the metrics explorer icon.
+  labelStats?: LabelStatsFetcher
   executeQuery: (expr: string) => void
   treeShown: boolean
   toggleTree: () => void
@@ -43,6 +49,7 @@ export function PromqlExpressionInput({
   queryHistory,
   pending,
   lookupNames,
+  labelStats,
   executeQuery,
   treeShown,
   toggleTree,
@@ -51,6 +58,36 @@ export function PromqlExpressionInput({
 }: PromqlExpressionInputProps) {
   const [expr, setExpr] = useState(initialExpr)
   useEffect(() => setExpr(initialExpr), [initialExpr, runCount])
+
+  const viewRef = useRef<EditorView | null>(null)
+  // The text the explorer opened on, and the part of it an accepted selector replaces.
+  const [explorer, setExplorer] = useState<{ doc: string; target: ExplorerTarget } | null>(null)
+  const explorerOpen = explorer !== null
+  const explorerOpened = useRef(false)
+
+  // Focus goes back to the editor once the dialog has unmounted; until then its focus trap takes it away.
+  useEffect(() => {
+    if (explorerOpen) explorerOpened.current = true
+    else if (explorerOpened.current) viewRef.current?.focus()
+  }, [explorerOpen])
+
+  // The selector under the cursor, or the selection; without an editor, the cursor is at the end.
+  const currentTarget = () => {
+    const view = viewRef.current
+    const doc = view ? view.state.doc.toString() : expr
+    const { from, to } = view ? view.state.selection.main : { from: doc.length, to: doc.length }
+    return { doc, target: promqlExplorerTarget(doc, from, to) }
+  }
+
+  const acceptExplorer = (text: string) => {
+    if (!explorer) return
+    const current = currentTarget()
+    // The text changed under the dialog, so the range found on opening may no longer be the selector.
+    const target = current.doc === explorer.doc ? explorer.target : current.target
+    if (viewRef.current) applyExplorerResult(viewRef.current, target, text)
+    else setExpr(current.doc.slice(0, target.from) + text + current.doc.slice(target.to))
+    setExplorer(null)
+  }
 
   // Rewrites the draft in canonical form, broken over lines where it is long.
   const formatDraft = () => {
@@ -145,10 +182,24 @@ export function PromqlExpressionInput({
           className="min-w-0 flex-1 text-sm"
           extensions={extensions}
           onChange={setExpr}
+          onCreateEditor={(view) => (viewRef.current = view)}
           theme="none"
           value={expr}
         />
         <div className="-mr-2 flex shrink-0 items-center gap-0.5 self-start border-l border-input py-1 pl-1">
+          {labelStats && (
+            <Button
+              aria-label="Open metrics explorer"
+              className={fieldAction}
+              onClick={() => setExplorer(currentTarget())}
+              size="icon"
+              title="Open metrics explorer"
+              type="button"
+              variant="ghost"
+            >
+              <BookOpen />
+            </Button>
+          )}
           <PromqlQueryHistory className={fieldAction} connectionId={connectionId} onRun={executeQuery} />
           <PromqlFavoriteButton className={fieldAction} connectionId={connectionId} expr={expr} />
           <Button
@@ -164,6 +215,15 @@ export function PromqlExpressionInput({
           </Button>
         </div>
       </div>
+      {labelStats && (
+        <MetricsExplorerDialog
+          initialText={explorer?.target.text ?? ""}
+          labelStats={labelStats}
+          onAccept={acceptExplorer}
+          onClose={() => setExplorer(null)}
+          open={explorerOpen}
+        />
+      )}
       <Button
         aria-label={treeShown ? "Hide tree view" : "Show tree view"}
         aria-pressed={treeShown}
