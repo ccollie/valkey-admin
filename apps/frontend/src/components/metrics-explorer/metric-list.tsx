@@ -114,7 +114,8 @@ export function MetricList({ labelStats, onExplore, onUse }: MetricListProps) {
           <thead>
             <tr className="text-left">
               <th className={HEADER_CLASS}>Metric</th>
-              <th className={cn(HEADER_CLASS, "text-right")}>Series</th>
+              {/* As narrow as its widest count, so the row actions sit right beside it. */}
+              <th className={cn(HEADER_CLASS, "w-px pl-2 text-right whitespace-nowrap")}>Series</th>
             </tr>
           </thead>
           <tbody>
@@ -125,7 +126,7 @@ export function MetricList({ labelStats, onExplore, onUse }: MetricListProps) {
                 key={name}
                 onClick={() => onExplore(name)}
               >
-                <td className="px-4 py-1.5">
+                <td className="py-1.5 pl-4">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono break-all">
                       {matchRuns(name, indices).map(({ text, hit }, i) =>
@@ -138,7 +139,7 @@ export function MetricList({ labelStats, onExplore, onUse }: MetricListProps) {
                     </div>
                   </div>
                 </td>
-                <td className="px-4 py-1.5 text-right tabular-nums">{count.toLocaleString()}</td>
+                <td className="py-1.5 pr-4 pl-2 text-right whitespace-nowrap tabular-nums">{count.toLocaleString()}</td>
               </tr>
             ))}
           </tbody>
