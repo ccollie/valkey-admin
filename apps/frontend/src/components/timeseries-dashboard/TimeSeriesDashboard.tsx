@@ -184,15 +184,9 @@ export const TimeSeriesDashboard = () => {
         </Typography>
         <div className="flex items-center gap-2">
           <Button asChild size="sm" variant="outline">
-            <Link title="Evaluate PromQL expressions against this server's time series" to={promqlPath}>
-              <SquareFunction size={15} />
-              PromQL
-            </Link>
-          </Button>
-          <Button asChild size="sm" variant="outline">
-            <Link title="Query several sets of series with TS.MRANGE and compare them on one chart" to={mrangePath}>
-              <ChartNoAxesCombined size={15} />
-              MRANGE
+            <Link title="Find the metric names and labels that create the most series" to={cardinalityPath}>
+              <ChartBarDecreasing size={15} />
+              Cardinality Explorer
             </Link>
           </Button>
           <Button asChild size="sm" variant="outline">
@@ -202,9 +196,15 @@ export const TimeSeriesDashboard = () => {
             </Link>
           </Button>
           <Button asChild size="sm" variant="outline">
-            <Link title="Find the metric names and labels that create the most series" to={cardinalityPath}>
-              <ChartBarDecreasing size={15} />
-              Cardinality Explorer
+            <Link title="Query several sets of series with TS.MRANGE and compare them on one chart" to={mrangePath}>
+              <ChartNoAxesCombined size={15} />
+              MRANGE
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link title="Evaluate PromQL expressions against this server's time series" to={promqlPath}>
+              <SquareFunction size={15} />
+              PromQL
             </Link>
           </Button>
           <Button
