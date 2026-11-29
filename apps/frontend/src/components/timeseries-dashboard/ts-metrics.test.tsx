@@ -19,6 +19,7 @@ const metrics: TsMetric[] = [
   metric("task", "task_retention_trim_running"),
   metric("exec", "exec_analysis_running"),
   metric("exec", "exec_fanout_queued"),
+  metric("exec", "exec_mrange_queued"),
   metric("fanout", "fanout_operations_total"),
 ]
 
@@ -42,7 +43,7 @@ const queryGroupToggle = (section: string) => screen.queryByRole("button", { nam
 const search = (value: string) => fireEvent.change(screen.getByRole("textbox", { name: "Search metrics" }), { target: { value } })
 
 describe("TsMetrics", () => {
-  it("leaves out the cluster map, fan-out and slot migration metrics and their groups on a standalone server", () => {
+  it("leaves out the cluster map, fan-out and slot migration metrics on a standalone server, but lists the TS.MRANGE lane", () => {
     renderMetrics(false)
 
     for (const section of ["asm", "clustermap", "Cluster Fan-out"]) {
@@ -51,10 +52,11 @@ describe("TsMetrics", () => {
     fireEvent.click(groupToggle("Queued Commands"))
     expect(screen.getByText("exec_analysis_running")).toBeInTheDocument()
     expect(screen.queryByText("exec_fanout_queued")).not.toBeInTheDocument()
+    expect(screen.getByText("exec_mrange_queued")).toBeInTheDocument()
     expect(groupToggle("Background Tasks")).toBeInTheDocument()
   })
 
-  it("lists the cluster map, fan-out and slot migration metrics in a cluster", () => {
+  it("lists the cluster map, fan-out and slot migration metrics in a cluster, but not the TS.MRANGE lane", () => {
     renderMetrics(true)
 
     for (const section of ["asm", "clustermap", "Cluster Fan-out"]) {
@@ -62,6 +64,7 @@ describe("TsMetrics", () => {
     }
     fireEvent.click(groupToggle("Queued Commands"))
     expect(screen.getByText("exec_fanout_queued")).toBeInTheDocument()
+    expect(screen.queryByText("exec_mrange_queued")).not.toBeInTheDocument()
   })
 
   it("shows one closed group per section, with its metric count, in the module's order", () => {

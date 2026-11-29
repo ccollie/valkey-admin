@@ -15,7 +15,7 @@ import {
   formatCompact,
   formatMetricValue,
   formatQuantile,
-  isClusterOnlyMetric,
+  metricAppliesTo,
   metricSectionLabel
 } from "./ts-dashboard-utils"
 import type { TsHistogram, TsMetric, TsMetricsSource } from "@common/src/timeseries-dashboard"
@@ -208,12 +208,17 @@ interface TsMetricsProps {
   error: string | null
 }
 
+const CLUSTER_UNLISTED =
+  "The standalone TS.MRANGE worker lane (exec_mrange_*) is not listed: in a cluster, TS.MRANGE fans out and runs " +
+  "on the fan-out lane."
+
 function describeSource(source: TsMetricsSource | null, cluster: boolean): string {
   if (source === "info") {
     return "From the module's INFO sections, which mirror most of TS._DEBUG METRICS without needing debug mode. " +
       "Counters run since startup. " +
       (cluster
-        ? "Counters are summed over the primaries (replicas are not read), and gauges are listed per primary."
+        ? "Counters are summed over the primaries (replicas are not read), and gauges are listed per primary. " +
+          CLUSTER_UNLISTED
         : "Fan-out and slot migration metrics apply only to a cluster, so they are not listed on a standalone server.")
   }
   return "From TS._DEBUG METRICS: events inside commands and background work (maintenance tasks, RDB saves and " +
@@ -221,7 +226,7 @@ function describeSource(source: TsMetricsSource | null, cluster: boolean): strin
     "Counters run since startup or the last reset; percentiles cover the last refresh interval. " +
     (cluster
       ? "Counters and histograms are summed over every node, replicas included, and gauges are listed per node. " +
-        "Reading them is itself a fan-out, so each refresh adds to the fan-out counters."
+        "Reading them is itself a fan-out, so each refresh adds to the fan-out counters. " + CLUSTER_UNLISTED
       : "Cluster map, fan-out and slot migration metrics apply only to a cluster, so they are not listed on a " +
         "standalone server.")
 }
@@ -235,7 +240,7 @@ export function TsMetrics({ connectionId, cluster, metrics, source, rates, error
   const resetError = useSelector(selectTsMetricsResetError(connectionId))
 
   const listed = (metrics ?? [])
-    .filter((metric) => cluster || !isClusterOnlyMetric(metric.name))
+    .filter((metric) => metricAppliesTo(metric.name, cluster))
     .map((metric) => ({ ...metric, rate: rates?.[metric.name] ?? null }) as MetricRow)
   const shown = hideIdle ? listed.filter((row) => !isIdle(row)) : listed
   const hidden = listed.length - shown.length
