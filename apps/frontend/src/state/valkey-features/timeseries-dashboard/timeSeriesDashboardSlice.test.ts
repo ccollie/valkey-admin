@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest"
 import { ERROR, FULFILLED, PENDING } from "@common/src/constants"
 import {
   TS_DASHBOARD,
-  aggregateTsModuleStats,
   parseTsModuleStats,
   type TsDashboardSnapshot,
   type TsMetric,
@@ -45,13 +44,12 @@ const snapshot = (
   debug: { metrics, metricsSource, inflight: null, configParams: null, error: null },
   takenAt,
 })
-const withTotals = (s: TsDashboardSnapshot) => ({ snapshot: s, totals: aggregateTsModuleStats(s.nodes) })
 
 describe("computeTsDashboardRates", () => {
   it("derives per-second rates and latency from counter deltas", () => {
     const rates = computeTsDashboardRates(
-      withTotals(snapshot(0, [node("n1", { adds: 100, ranges: 10, rejected: 1, cancelled: 0 })])),
-      withTotals(snapshot(10_000, [node("n1", { adds: 300, ranges: 20, rejected: 3, cancelled: 5 })])),
+      snapshot(0, [node("n1", { adds: 100, ranges: 10, rejected: 1, cancelled: 0 })]),
+      snapshot(10_000, [node("n1", { adds: 300, ranges: 20, rejected: 3, cancelled: 5 })]),
     )
     expect(rates).toMatchObject({
       ingestCallsPerSec: 20, readCallsPerSec: 1, writeCallsPerSec: 0, promqlRejectedPerSec: 0.2, promqlCancelledPerSec: 0.5,
@@ -61,21 +59,41 @@ describe("computeTsDashboardRates", () => {
     })
   })
 
+  it("sums each node's rate, weighting latency by calls", () => {
+    const rates = computeTsDashboardRates(
+      snapshot(0, [node("a", { adds: 0 }), node("b", { ranges: 0 })]),
+      snapshot(10_000, [node("a", { adds: 100 }), node("b", { adds: 300, ranges: 50 })]),
+    )
+    expect(rates).toMatchObject({ ingestCallsPerSec: 40, readCallsPerSec: 5 })
+    expect(rates?.commands.find((c) => c.command === "ts.add")?.usecPerCall).toBe(10)
+  })
+
   it("has no latency for a command not called during the interval", () => {
     const s = snapshot(0, [node("n1", { adds: 5 })])
-    const rates = computeTsDashboardRates(withTotals(s), withTotals({ ...s, takenAt: 1000 }))
+    const rates = computeTsDashboardRates(s, { ...s, takenAt: 1000 })
     expect(rates?.commands.find((c) => c.command === "ts.add")?.usecPerCall).toBeNull()
   })
 
-  it("gives up when a counter goes backwards or the primaries change", () => {
-    expect(computeTsDashboardRates(
-      withTotals(snapshot(0, [node("n1", { adds: 100 })])),
-      withTotals(snapshot(1000, [node("n1", { adds: 5 })])),
-    )).toBeNull()
-    expect(computeTsDashboardRates(
-      withTotals(snapshot(0, [node("n1")])),
-      withTotals(snapshot(1000, [node("n2")])),
-    )).toBeNull()
+  it("counts a restarted node from zero without blanking the others", () => {
+    const rates = computeTsDashboardRates(
+      snapshot(0, [node("a", { adds: 1000, ranges: 10, rejected: 7 }), node("b", { adds: 100 })]),
+      // a restarted: every counter starts over, though ts.range has since passed its old count.
+      snapshot(10_000, [node("a", { adds: 40, ranges: 30, rejected: 2 }), node("b", { adds: 200 })]),
+    )
+    expect(rates).toMatchObject({ ingestCallsPerSec: 14, readCallsPerSec: 3, promqlRejectedPerSec: 0.2 })
+  })
+
+  it("treats a command gone from commandstats as CONFIG RESETSTAT", () => {
+    const rates = computeTsDashboardRates(
+      snapshot(0, [{ ...node("a", { adds: 50 }), commands: node("a", { adds: 50, ranges: 500 }).commands }]),
+      snapshot(10_000, [{ ...node("a"), commands: node("a", { adds: 60 }).commands.filter((c) => c.command === "ts.add") }]),
+    )
+    expect(rates?.ingestCallsPerSec).toBe(6)
+  })
+
+  it("gives up when the nodes change or no time passed", () => {
+    expect(computeTsDashboardRates(snapshot(0, [node("n1")]), snapshot(1000, [node("n2")]))).toBeNull()
+    expect(computeTsDashboardRates(snapshot(1000, [node("n1")]), snapshot(1000, [node("n1")]))).toBeNull()
   })
 })
 
