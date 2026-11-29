@@ -14,6 +14,7 @@ import {
   groupTsConfig,
   histogramQuantile,
   isConfigDefault,
+  metricAppliesTo,
   metricSectionLabel,
   metricUnit,
   moduleHeapBytes
@@ -170,6 +171,20 @@ describe("describeDebugError", () => {
     // As Glide reports a module reply without an error code.
     expect(describeDebugError("Unknown: subcommand: METRICS try HELP subcommand", "METRICS"))
       .toBe("This version of valkey-timeseries does not support TS._DEBUG METRICS.")
+  })
+})
+
+describe("metricAppliesTo", () => {
+  it("lists cluster-only metrics in a cluster and the TS.MRANGE lane on a standalone server", () => {
+    const names = ["clustermap_age_seconds", "asm_keys_published_total", "fanout_operations_total", "exec_fanout_queued",
+      "exec_mrange_queued", "exec_analysis_queued", "task_retention_trim_running"]
+    expect(names.filter((name) => metricAppliesTo(name, true))).toEqual([
+      "clustermap_age_seconds", "asm_keys_published_total", "fanout_operations_total", "exec_fanout_queued",
+      "exec_analysis_queued", "task_retention_trim_running",
+    ])
+    expect(names.filter((name) => metricAppliesTo(name, false))).toEqual([
+      "exec_mrange_queued", "exec_analysis_queued", "task_retention_trim_running",
+    ])
   })
 })
 
