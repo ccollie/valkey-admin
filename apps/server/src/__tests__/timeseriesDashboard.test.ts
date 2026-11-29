@@ -3,7 +3,7 @@ import { describe, it, mock } from "node:test"
 import assert from "node:assert"
 import { GlideClusterClient } from "@valkey/valkey-glide"
 import { VALKEY } from "valkey-common"
-import { getTimeSeriesDashboardStats, getTimeSeriesStringPool, resetTimeSeriesMetrics } from "../actions/timeseriesDashboard"
+import { getTimeSeriesDashboardStats, getTimeSeriesStringPool } from "../actions/timeseriesDashboard"
 
 function createMockWs() {
   const messages: string[] = []
@@ -261,30 +261,5 @@ describe("getTimeSeriesStringPool", () => {
     assert.strictEqual(msg.type, VALKEY.TIMESERIES_DASHBOARD.stringPoolFailed)
     assert.strictEqual(msg.payload.topK, 10)
     assert.strictEqual(msg.payload.unsupported, false)
-  })
-})
-
-describe("resetTimeSeriesMetrics", () => {
-  it("resets every node in a cluster", async () => {
-    const { mockWs, messages } = createMockWs()
-    const client = createMockClusterClient({ "TS._DEBUG METRICS": "OK" })
-
-    await resetTimeSeriesMetrics(client, mockWs as any, { connectionId: "c1" })
-
-    assert.deepStrictEqual(client.customCommand.mock.calls[0].arguments, [
-      ["TS._DEBUG", "METRICS", "RESET", "CLUSTER"], { route: "randomNode" },
-    ])
-    assert.strictEqual(parse(messages)[0].type, VALKEY.TIMESERIES_DASHBOARD.metricsResetFulfilled)
-  })
-
-  it("reports a refusal", async () => {
-    const { mockWs, messages } = createMockWs()
-    const client = createMockClient({ "TS._DEBUG METRICS": new Error("TSDB: TS._DEBUG is disabled") })
-
-    await resetTimeSeriesMetrics(client as any, mockWs as any, { connectionId: "c1" })
-
-    const [msg] = parse(messages)
-    assert.strictEqual(msg.type, VALKEY.TIMESERIES_DASHBOARD.metricsResetFailed)
-    assert.match(msg.payload.error, /disabled/)
   })
 })

@@ -149,7 +149,6 @@ export const TimeSeriesDashboard = () => {
         <TsCommandTable commands={totals.commands} rates={rates} />
         <TsMetrics
           cluster={snapshot.cluster}
-          connectionId={connectionId}
           error={debug.error}
           metrics={debug.metrics}
           rates={metricRates}

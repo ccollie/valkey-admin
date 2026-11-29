@@ -70,11 +70,6 @@ interface StringPoolState {
   lastUpdatedAt: number | null
 }
 
-interface MetricsResetState {
-  status: Status | null
-  error: TsDashboardError | null
-}
-
 interface TsDashboardEntry {
   status: Status
   polling: boolean
@@ -89,7 +84,6 @@ interface TsDashboardEntry {
   error: TsDashboardError | null
   lastUpdatedAt: number | null
   stringPool: StringPoolState
-  metricsReset: MetricsResetState
 }
 
 // Keyed by connectionId.
@@ -114,7 +108,6 @@ const emptyEntry = (): TsDashboardEntry => ({
   error: null,
   lastUpdatedAt: null,
   stringPool: emptyStringPool(),
-  metricsReset: { status: null, error: null },
 })
 
 const sameNodes = (a: TsDashboardSnapshot, b: TsDashboardSnapshot) =>
@@ -270,12 +263,6 @@ export const selectTsDashboardRates = (connectionId: string) => (state: RootStat
 export const selectTsMetricRates = (connectionId: string) => (state: RootState) =>
   R.pathOr<Record<string, TsMetricRate> | null>(null, path(connectionId, "metricRates"), state)
 
-export const selectTsMetricsResetStatus = (connectionId: string) => (state: RootState) =>
-  R.pathOr<Status | null>(null, path(connectionId, "metricsReset", "status"), state)
-
-export const selectTsMetricsResetError = (connectionId: string) => (state: RootState) =>
-  R.pathOr<TsDashboardError | null>(null, path(connectionId, "metricsReset", "error"), state)
-
 export const selectTsDashboardHistory = (connectionId: string) => (state: RootState) =>
   R.pathOr<TsDashboardPoint[]>(NO_HISTORY, path(connectionId, "history"), state)
 
@@ -387,21 +374,6 @@ const timeSeriesDashboardSlice = createSlice({
       pool.status = ERROR
       pool.error = { message: error, unsupported }
     },
-    metricsResetRequested: (state, action: PayloadAction<{ connectionId: string }>) => {
-      entryFor(state, action.payload.connectionId).metricsReset = { status: PENDING, error: null }
-    },
-    metricsResetFulfilled: (state, action: PayloadAction<{ connectionId: string }>) => {
-      const entry = state[action.payload.connectionId]
-      if (entry) entry.metricsReset = { status: FULFILLED, error: null }
-    },
-    metricsResetFailed: (
-      state,
-      action: PayloadAction<{ connectionId: string; error: string; unsupported: boolean }>,
-    ) => {
-      const { connectionId, error, unsupported } = action.payload
-      const entry = state[connectionId]
-      if (entry) entry.metricsReset = { status: ERROR, error: { message: error, unsupported } }
-    },
   },
 })
 
@@ -415,7 +387,4 @@ export const {
   stringPoolRequested,
   stringPoolFulfilled,
   stringPoolFailed,
-  metricsResetRequested,
-  metricsResetFulfilled,
-  metricsResetFailed,
 } = timeSeriesDashboardSlice.actions

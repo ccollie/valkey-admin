@@ -51,10 +51,6 @@ export const buildStringPoolStatsArgs = (topK: number, cluster = false): string[
 export const buildDebugMetricsArgs = (cluster: boolean): string[] =>
   ["TS._DEBUG", "METRICS", "VERBOSE", ...clusterArg(cluster)]
 
-// Restarts counters and histograms from zero (gauges are left alone) for every reader.
-export const buildDebugMetricsResetArgs = (cluster: boolean): string[] =>
-  ["TS._DEBUG", "METRICS", "RESET", ...clusterArg(cluster)]
-
 export const TS_DEBUG_INFLIGHT_ARGS = ["TS._DEBUG", "INFLIGHT"]
 export const TS_DEBUG_LIST_CONFIGS_ARGS = ["TS._DEBUG", "LIST_CONFIGS", "VERBOSE"]
 

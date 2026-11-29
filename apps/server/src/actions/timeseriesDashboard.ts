@@ -16,7 +16,6 @@ import {
   TS_DEBUG_LIST_CONFIGS_ARGS,
   TS_METRICS_INFO_ARGS,
   buildDebugMetricsArgs,
-  buildDebugMetricsResetArgs,
   buildStringPoolStatsArgs,
   clampStringPoolTopK,
   hasTsModuleInfo,
@@ -215,21 +214,6 @@ export async function getTimeSeriesStringPool(
   }
 }
 
-// Shared by everyone reading the counters, so the dashboard asks before sending it.
-export async function resetTimeSeriesMetrics(client: Client, ws: WebSocket, { connectionId }: StatsPayload) {
-  try {
-    await onAnyNode(client, buildDebugMetricsResetArgs(client instanceof GlideClusterClient))
-    safeSend(ws, JSON.stringify({ type: VALKEY.TIMESERIES_DASHBOARD.metricsResetFulfilled, payload: { connectionId } }))
-  } catch (err) {
-    const error = errorMessage(err)
-    safeSend(ws, JSON.stringify({
-      type: VALKEY.TIMESERIES_DASHBOARD.metricsResetFailed,
-      payload: { connectionId, error, unsupported: isUnsupported(error) },
-    }))
-    reportConnectionError(ws, connectionId, err)
-  }
-}
-
 const withClient = <P extends { connectionId: string }>(
   run: (client: Client, ws: WebSocket, payload: P) => Promise<void>,
   failedType: string,
@@ -255,9 +239,4 @@ export const timeSeriesDashboardStatsRequested = withClient(
 export const timeSeriesStringPoolRequested = withClient(
   getTimeSeriesStringPool,
   VALKEY.TIMESERIES_DASHBOARD.stringPoolFailed,
-)
-
-export const timeSeriesMetricsResetRequested = withClient(
-  resetTimeSeriesMetrics,
-  VALKEY.TIMESERIES_DASHBOARD.metricsResetFailed,
 )

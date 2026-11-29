@@ -34,7 +34,6 @@ import { mrangeQueryRequested } from "./actions/mrange"
 import { rangeKeysRequested, rangeQueryRequested, rangeSeriesRequested } from "./actions/range"
 import {
   timeSeriesDashboardStatsRequested,
-  timeSeriesMetricsResetRequested,
   timeSeriesStringPoolRequested
 } from "./actions/timeseriesDashboard"
 import { commandLogsRequested } from "./actions/commandLogs"
@@ -343,7 +342,6 @@ wss.on("connection", (ws: AliveWebSocket) => {
     [VALKEY.RANGE.seriesRequested]: rangeSeriesRequested,
     [VALKEY.TIMESERIES_DASHBOARD.statsRequested]: timeSeriesDashboardStatsRequested,
     [VALKEY.TIMESERIES_DASHBOARD.stringPoolRequested]: timeSeriesStringPoolRequested,
-    [VALKEY.TIMESERIES_DASHBOARD.metricsResetRequested]: timeSeriesMetricsResetRequested,
     [VALKEY.COMMANDLOGS.commandLogsRequested]: commandLogsRequested,
     [VALKEY.CONFIG.enableClusterSlotStats]: enableClusterSlotStats,
     [VALKEY.CPU.cpuUsageRequested]: cpuUsageRequested,
