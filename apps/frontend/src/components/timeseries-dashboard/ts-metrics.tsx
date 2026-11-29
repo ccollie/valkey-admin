@@ -1,9 +1,6 @@
 import { useId, useState } from "react"
-import { useSelector } from "react-redux"
-import { CircleChevronDown, CircleChevronUp, Dot, RotateCcw, Search } from "lucide-react"
-import { ERROR, PENDING } from "@common/src/constants"
+import { CircleChevronDown, CircleChevronUp, Dot, Search } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert"
-import { Button } from "../ui/button"
 import { Input } from "../ui/input"
 import { Label } from "../ui/label"
 import { Switch } from "../ui/switch"
@@ -19,13 +16,7 @@ import {
   metricSectionLabel
 } from "./ts-dashboard-utils"
 import type { TsHistogram, TsMetric, TsMetricsSource } from "@common/src/timeseries-dashboard"
-import { useAppDispatch } from "@/hooks/hooks"
-import {
-  metricsResetRequested,
-  selectTsMetricsResetError,
-  selectTsMetricsResetStatus,
-  type TsMetricRate
-} from "@/state/valkey-features/timeseries-dashboard/timeSeriesDashboardSlice"
+import { type TsMetricRate } from "@/state/valkey-features/timeseries-dashboard/timeSeriesDashboardSlice"
 import { cn } from "@/lib/utils"
 
 type MetricRow = TsMetric & { rate: TsMetricRate | null }
@@ -160,45 +151,7 @@ function MetricGroup({ section, rows, total, open, onToggle }: MetricGroupProps)
   )
 }
 
-// Asks once before resetting, since every reader of the counters starts over with this one.
-function ResetButton({ connectionId }: { connectionId: string }) {
-  const dispatch = useAppDispatch()
-  const status = useSelector(selectTsMetricsResetStatus(connectionId))
-  const [confirming, setConfirming] = useState(false)
-
-  if (!confirming) {
-    return (
-      <Button
-        disabled={status === PENDING}
-        onClick={() => setConfirming(true)}
-        size="sm"
-        title="Start counters and histograms over from zero (TS._DEBUG METRICS RESET)"
-        variant="outline"
-      >
-        <RotateCcw className={cn(status === PENDING && "animate-spin")} size={15} />
-        Reset
-      </Button>
-    )
-  }
-  return (
-    <div className="flex items-center gap-1">
-      <Button
-        onClick={() => {
-          setConfirming(false)
-          dispatch(metricsResetRequested({ connectionId }))
-        }}
-        size="sm"
-        variant="destructiveGhost"
-      >
-        Reset for everyone
-      </Button>
-      <Button onClick={() => setConfirming(false)} size="sm" variant="ghost">Cancel</Button>
-    </div>
-  )
-}
-
 interface TsMetricsProps {
-  connectionId: string
   cluster: boolean
   // From INFO when TS._DEBUG METRICS was refused, and null when INFO had none either; `error`
   // says why METRICS was refused.
@@ -231,13 +184,11 @@ function describeSource(source: TsMetricsSource | null, cluster: boolean): strin
         "standalone server.")
 }
 
-export function TsMetrics({ connectionId, cluster, metrics, source, rates, error }: TsMetricsProps) {
+export function TsMetrics({ cluster, metrics, source, rates, error }: TsMetricsProps) {
   const [hideIdle, setHideIdle] = useState(true)
   const [query, setQuery] = useState("")
   // By section name, so groups stay open across refreshes.
   const [openSections, setOpenSections] = useState<ReadonlySet<string>>(new Set())
-  const resetStatus = useSelector(selectTsMetricsResetStatus(connectionId))
-  const resetError = useSelector(selectTsMetricsResetError(connectionId))
 
   const listed = (metrics ?? [])
     .filter((metric) => metricAppliesTo(metric.name, cluster))
@@ -268,14 +219,10 @@ export function TsMetrics({ connectionId, cluster, metrics, source, rates, error
   return (
     <TsSection
       actions={metrics && (
-        <div className="flex items-center gap-3">
-          <Label className="cursor-pointer font-normal" title="Hide counters and histograms that are still at zero">
-            <Switch checked={hideIdle} onCheckedChange={setHideIdle} />
-            Hide idle
-          </Label>
-          {/* INFO counts since startup whatever METRICS RESET does. */}
-          {source === "debug" && <ResetButton connectionId={connectionId} />}
-        </div>
+        <Label className="cursor-pointer font-normal" title="Hide counters and histograms that are still at zero">
+          <Switch checked={hideIdle} onCheckedChange={setHideIdle} />
+          Hide idle
+        </Label>
       )}
       description={describeSource(source, cluster)}
       title="Module metrics"
@@ -285,17 +232,9 @@ export function TsMetrics({ connectionId, cluster, metrics, source, rates, error
           <Alert>
             <AlertTitle>Reduced metrics from INFO</AlertTitle>
             <AlertDescription>
-              TS._DEBUG METRICS is unavailable, so histograms, descriptions, the worker lane and cluster map metrics,
-              and Reset are missing. {describeDebugError(error ?? "TS._DEBUG METRICS returned nothing", "METRICS")}
+              TS._DEBUG METRICS is unavailable, so histograms, descriptions, and the worker lane and cluster map
+              metrics are missing. {describeDebugError(error ?? "TS._DEBUG METRICS returned nothing", "METRICS")}
             </AlertDescription>
-          </Alert>
-        </div>
-      )}
-      {resetStatus === ERROR && resetError && (
-        <div className="px-4 pt-4">
-          <Alert variant="destructive">
-            <AlertTitle>Unable to reset the metrics</AlertTitle>
-            <AlertDescription>{describeDebugError(resetError.message, "METRICS RESET")}</AlertDescription>
           </Alert>
         </div>
       )}
