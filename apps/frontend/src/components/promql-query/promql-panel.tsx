@@ -2,6 +2,7 @@ import { useCallback, useState } from "react"
 import { useSelector } from "react-redux"
 import { Braces, ChartSpline, Table, X } from "lucide-react"
 import { PENDING } from "@common/src/constants"
+import { CARDINALITY } from "@common/src/timeseries-cardinality"
 import { TabGroup } from "../ui/tab-group"
 import { Button } from "../ui/button"
 import { Typography } from "../ui/typography"
@@ -12,10 +13,12 @@ import { PromqlJsonTab } from "./promql-json-tab"
 import { PromqlTree } from "./promql-tree"
 import { PromqlCode } from "./promql-code"
 import type { PromqlNameLookup } from "@common/src/timeseries-promql"
+import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
 import type { ASTNode } from "@/lib/promql/ast"
 import { useAppDispatch } from "@/hooks/hooks"
 import serializeNode from "@/lib/promql/serialize"
 import { requestPromqlNames } from "@/state/valkey-features/promql/promqlRequests"
+import { requestLabelStats } from "@/state/valkey-features/cardinality/cardinalityRequests"
 import {
   panelDuplicated,
   panelRemoved,
@@ -69,6 +72,11 @@ export function PromqlPanel({ connectionId, panel, metricNames, queryHistory }: 
     [connectionId, dispatch],
   )
 
+  const labelStats = useCallback<LabelStatsFetcher>(
+    ({ filter, label }) => requestLabelStats(dispatch, connectionId, { match: filter, focusLabel: label ?? "", topN: CARDINALITY.MAX_TOP_N }),
+    [connectionId, dispatch],
+  )
+
   const select = useCallback(
     (next: { path: string; node: ASTNode } | null) =>
       setSelection(next && { ...next, expr: panel.expr, runCount: panel.runCount }),
@@ -93,6 +101,7 @@ export function PromqlPanel({ connectionId, panel, metricNames, queryHistory }: 
         duplicatePanel={(expr) => dispatch(panelDuplicated({ connectionId, panelId, expr }))}
         executeQuery={(expr) => dispatch(queryExecuted({ connectionId, panelId, expr }))}
         initialExpr={panel.expr}
+        labelStats={labelStats}
         lookupNames={lookupNames}
         metricNames={metricNames}
         pending={activeQuery?.status === PENDING}
