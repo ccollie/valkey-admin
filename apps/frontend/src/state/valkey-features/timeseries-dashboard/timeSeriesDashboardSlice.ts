@@ -6,9 +6,11 @@ import {
   aggregateTsModuleStats,
   type StringPoolNodeStats,
   type TsCommandKind,
+  type TsCommandStat,
   type TsDashboardSnapshot,
   type TsHistogram,
-  type TsModuleStats
+  type TsModuleStats,
+  type TsNodeStats
 } from "@common/src/timeseries-dashboard"
 import type { RootState } from "@/store.ts"
 
@@ -118,35 +120,71 @@ const emptyEntry = (): TsDashboardEntry => ({
 const sameNodes = (a: TsDashboardSnapshot, b: TsDashboardSnapshot) =>
   R.equals(a.nodes.map((n) => n.nodeId).sort(), b.nodes.map((n) => n.nodeId).sort())
 
-// Per-second rates between two snapshots. Returns null when the counters are not comparable:
-// a node restarted (a counter went backwards), the primaries changed, or no time passed.
-export function computeTsDashboardRates(
-  prev: { snapshot: TsDashboardSnapshot; totals: TsModuleStats },
-  next: { snapshot: TsDashboardSnapshot; totals: TsModuleStats },
-): TsDashboardRates | null {
-  const seconds = (next.snapshot.takenAt - prev.snapshot.takenAt) / 1000
-  if (seconds <= 0 || !sameNodes(prev.snapshot, next.snapshot)) return null
+// One node's counter increases over an interval. A counter that went backwards means its family
+// restarted from zero: commandstats after a restart or CONFIG RESETSTAT, the PromQL pool's counters
+// after a restart. That family then counts from zero, as Prometheus' rate() does, so the node still
+// contributes what it did since the reset and no other node loses its rate.
+interface NodeDeltas {
+  commands: TsCommandStat[]
+  rejected: number
+  cancelled: number
+}
 
-  const before = new Map(prev.totals.commands.map((c) => [c.command, c]))
-  const commands: TsCommandRate[] = []
-  for (const stat of next.totals.commands) {
-    // commandstats lists a command only once it has been called, so a missing entry is zero.
+function nodeDeltas(prev: TsNodeStats, next: TsNodeStats): NodeDeltas {
+  // commandstats lists a command only once it has been called, so a missing entry is zero.
+  const before = new Map(prev.commands.map((c) => [c.command, c]))
+  const commandsReset = next.commands.some((stat) => {
     const was = before.get(stat.command)
-    const calls = stat.calls - (was?.calls ?? 0)
-    const usec = stat.usec - (was?.usec ?? 0)
-    const failed = stat.failedCalls - (was?.failedCalls ?? 0)
-    if (calls < 0 || usec < 0 || failed < 0) return null
-    commands.push({
-      command: stat.command,
-      kind: stat.kind,
-      callsPerSec: calls / seconds,
-      usecPerCall: calls > 0 ? usec / calls : null,
-      failedPerSec: failed / seconds,
-    })
+    return was !== undefined && (stat.calls < was.calls || stat.usec < was.usec || stat.failedCalls < was.failedCalls)
+  }) || prev.commands.some((was) => was.calls > 0 && !next.commands.some((stat) => stat.command === was.command))
+  const commands = next.commands.map((stat) => {
+    const was = commandsReset ? undefined : before.get(stat.command)
+    return {
+      ...stat,
+      calls: stat.calls - (was?.calls ?? 0),
+      usec: stat.usec - (was?.usec ?? 0),
+      failedCalls: stat.failedCalls - (was?.failedCalls ?? 0),
+      rejectedCalls: stat.rejectedCalls - (was?.rejectedCalls ?? 0),
+    }
+  })
+  const promqlReset = next.promql.rejected < prev.promql.rejected || next.promql.cancelled < prev.promql.cancelled
+  const since = promqlReset ? { rejected: 0, cancelled: 0 } : prev.promql
+  return {
+    commands,
+    rejected: next.promql.rejected - since.rejected,
+    cancelled: next.promql.cancelled - since.cancelled,
   }
-  const rejected = next.totals.promql.rejected - prev.totals.promql.rejected
-  const cancelled = next.totals.promql.cancelled - prev.totals.promql.cancelled
-  if (rejected < 0 || cancelled < 0) return null
+}
+
+// Per-second rates between two snapshots, computed on each node and then summed, so a node that
+// restarted (or ran CONFIG RESETSTAT) counts from zero without blanking the others. Returns null
+// when the nodes changed (a failover or resharding) or no time passed.
+export function computeTsDashboardRates(prev: TsDashboardSnapshot, next: TsDashboardSnapshot): TsDashboardRates | null {
+  const seconds = (next.takenAt - prev.takenAt) / 1000
+  if (seconds <= 0 || !sameNodes(prev, next)) return null
+
+  const prevNodes = new Map(prev.nodes.map((node) => [node.nodeId, node]))
+  const deltas = next.nodes.map((node) => nodeDeltas(prevNodes.get(node.nodeId)!, node))
+
+  const byCommand = new Map<string, TsCommandStat>()
+  for (const stat of deltas.flatMap((d) => d.commands)) {
+    const sum = byCommand.get(stat.command)
+    if (sum) {
+      sum.calls += stat.calls
+      sum.usec += stat.usec
+      sum.failedCalls += stat.failedCalls
+    } else {
+      byCommand.set(stat.command, { ...stat })
+    }
+  }
+  const commands: TsCommandRate[] = [...byCommand.values()].map((stat) => ({
+    command: stat.command,
+    kind: stat.kind,
+    callsPerSec: stat.calls / seconds,
+    usecPerCall: stat.calls > 0 ? stat.usec / stat.calls : null,
+    failedPerSec: stat.failedCalls / seconds,
+  }))
+  const sum = (pick: (d: NodeDeltas) => number) => deltas.reduce((total, d) => total + pick(d), 0)
 
   const rateOf = (kind: TsCommandKind) =>
     commands.filter((c) => c.kind === kind).reduce((total, c) => total + c.callsPerSec, 0)
@@ -154,8 +192,8 @@ export function computeTsDashboardRates(
     ingestCallsPerSec: rateOf("ingest"),
     writeCallsPerSec: rateOf("write"),
     readCallsPerSec: rateOf("read"),
-    promqlRejectedPerSec: rejected / seconds,
-    promqlCancelledPerSec: cancelled / seconds,
+    promqlRejectedPerSec: sum((d) => d.rejected) / seconds,
+    promqlCancelledPerSec: sum((d) => d.cancelled) / seconds,
     commands: commands.sort((a, b) => b.callsPerSec - a.callsPerSec || a.command.localeCompare(b.command)),
   }
 }
@@ -170,8 +208,8 @@ function intervalHistogram(prev: TsHistogram, next: TsHistogram): TsHistogram | 
   return { count, sum: next.sum - prev.sum, buckets }
 }
 
-// Per-second rates for TS._DEBUG METRICS between two snapshots, under the same conditions as
-// computeTsDashboardRates. Counters are compared one by one: METRICS RESET rebases them without
+// Per-second rates for TS._DEBUG METRICS between two snapshots, which also need the same nodes and
+// some time between them. Counters are compared one by one: METRICS RESET rebases them without
 // touching commandstats, so only the metrics lose their rate for that interval. Nothing compares
 // across a switch between METRICS and its INFO fallback, whose counters ignore the reset baseline.
 export function computeTsMetricRates(
@@ -278,9 +316,7 @@ const timeSeriesDashboardSlice = createSlice({
       const { connectionId, snapshot } = action.payload
       const entry = entryFor(state, connectionId)
       const totals = aggregateTsModuleStats(snapshot.nodes)
-      const rates = entry.snapshot && entry.totals
-        ? computeTsDashboardRates({ snapshot: entry.snapshot, totals: entry.totals }, { snapshot, totals })
-        : null
+      const rates = entry.snapshot ? computeTsDashboardRates(entry.snapshot, snapshot) : null
       entry.status = FULFILLED
       entry.metricRates = entry.snapshot ? computeTsMetricRates(entry.snapshot, snapshot) : null
       entry.snapshot = snapshot

@@ -16,7 +16,7 @@ If the module is not loaded, the page explains that instead of showing an error.
 
 ## Refreshing
 
-The page refreshes every 10 seconds while it is open, and the refresh button reads immediately. Rates (calls per second, rejections per second) are computed between consecutive refreshes, so they appear from the second refresh onwards. A rate is left blank for an interval in which a counter went backwards (a node restarted or `CONFIG RESETSTAT` ran) or the set of primaries changed.
+The page refreshes every 10 seconds while it is open, and the refresh button reads immediately. Rates (calls per second, rejections per second) are computed between consecutive refreshes, so they appear from the second refresh onwards. In a cluster each primary's rate is computed on its own and the rates are added up. When a node's counters went backwards (it restarted, or `CONFIG RESETSTAT` ran on it), that node's counts start again from zero for the interval and the other nodes are unaffected. A rate is left blank only for an interval in which the set of primaries changed, such as after a failover.
 
 The trend charts keep the last 60 refreshes (10 minutes), including after you navigate away and back. If a refresh fails, the last figures stay on screen with the error above them.
 
