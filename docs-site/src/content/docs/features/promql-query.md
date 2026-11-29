@@ -9,7 +9,7 @@ Open it with the **PromQL** button on the [TimeSeries](/features/timeseries/) pa
 
 ## Requirements
 
-- The [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) module must be loaded. Instant queries run with `TS.QUERY` and graphs with `TS.QUERYRANGE`; autocompletion reads `TS.METRICNAMES`, `TS.LABELNAMES`, and `TS.LABELVALUES`.
+- The [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) module must be loaded. Instant queries run with `TS.QUERY` and graphs with `TS.QUERYRANGE`; autocompletion reads `TS.METRICNAMES`, `TS.LABELNAMES`, and `TS.LABELVALUES`, and the [metrics explorer](#metrics-explorer) reads `TS.LABELSTATS`.
 - Queries are per logical database: they read the series of the current connection's database. In cluster mode the module fans each query out across shards.
 
 If the module is not loaded, the page explains that instead of showing an error. If the module is loaded but the build does not include a command the page needs, the page names the missing command instead: queries report that the build has no PromQL (`TS.QUERY` / `TS.QUERYRANGE`), and a missing name lookup only turns off metric name autocompletion.
@@ -24,9 +24,15 @@ The editor highlights PromQL syntax, flags syntax errors, and completes:
 
 Press **Enter** (or click **Execute**) to run the expression and **Shift+Enter** for a new line. Each query is limited to 4.5 seconds on the server.
 
-The history, favorite, and format buttons sit at the right edge of the editor; the tree view button and **Execute** follow it, and the **⋯** menu after **Execute** holds the actions for the query panel itself.
+The metrics explorer, history, favorite, and format buttons sit at the right edge of the editor; the tree view button and **Execute** follow it, and the **⋯** menu after **Execute** holds the actions for the query panel itself.
 
 **Format expression** (the align button in the editor) rewrites the expression in canonical form, splitting it over indented lines where it is longer than 100 characters. If the expression does not parse, a message says where.
+
+### Metrics explorer
+
+The book icon at the right of the editor, left of the history button, opens the same [metrics explorer](/features/cardinality-explorer/#metrics-explorer) as the Cardinality Explorer's series selector: pick a metric, narrow it by label values with series counts from `TS.LABELSTATS`, then **Use metric** or **Use selector**.
+
+The explorer works on the vector selector under the cursor: if the cursor is on one, such as `http_requests_total{env="prod"}` in `rate(http_requests_total{env="prod"}[5m])`, the explorer starts from its metric and matchers and accepting replaces it, leaving any range, `offset`, or surrounding function in place. Otherwise the selector is inserted at the cursor, or replaces the selected text. Accepting does not run the query (**Cmd/Ctrl+Z** undoes it); closing the explorer leaves the expression as it was.
 
 A page can hold several queries: **Add query** appends one, and **Duplicate query** and **Remove query** in the **⋯** menu copy or remove it. Queries and their results are kept per connection while you move around the app.
 
