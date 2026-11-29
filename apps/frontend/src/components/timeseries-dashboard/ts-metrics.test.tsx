@@ -1,11 +1,7 @@
-import { configureStore } from "@reduxjs/toolkit"
 import { fireEvent, render, screen, within } from "@testing-library/react"
-import { Provider } from "react-redux"
 import { describe, expect, it } from "vitest"
-import { VALKEY } from "@common/src/constants"
 import { TsMetrics } from "./ts-metrics"
 import type { TsMetric, TsMetricsSource } from "@common/src/timeseries-dashboard"
-import timeSeriesDashboardReducer from "@/state/valkey-features/timeseries-dashboard/timeSeriesDashboardSlice"
 
 const metric = (section: string, name: string): TsMetric =>
   ({ name, section, description: "", kind: "gauge", value: 1 })
@@ -23,18 +19,16 @@ const metrics: TsMetric[] = [
   metric("fanout", "fanout_operations_total"),
 ]
 
-const store = () => configureStore({ reducer: { [VALKEY.TIMESERIES_DASHBOARD.name]: timeSeriesDashboardReducer } })
-
 function renderMetrics(
   cluster: boolean,
   source: TsMetricsSource = "debug",
   error: string | null = null,
   listed: TsMetric[] = metrics,
 ) {
-  const props = { cluster, connectionId: "localhost-6379", error, rates: null, source }
-  const view = render(<Provider store={store()}><TsMetrics {...props} metrics={listed} /></Provider>)
+  const props = { cluster, error, rates: null, source }
+  const view = render(<TsMetrics {...props} metrics={listed} />)
   // Re-renders with new metrics, as a refresh does.
-  return (next: TsMetric[]) => view.rerender(<Provider store={store()}><TsMetrics {...props} metrics={next} /></Provider>)
+  return (next: TsMetric[]) => view.rerender(<TsMetrics {...props} metrics={next} />)
 }
 
 // A group's toggle is named by its section, then its count.
@@ -168,19 +162,17 @@ describe("TsMetrics", () => {
     expect(screen.getByText("task_tombstone_cleanup_running")).toBeInTheDocument()
   })
 
-  it("offers Reset for TS._DEBUG METRICS", () => {
+  it("has no INFO note for TS._DEBUG METRICS", () => {
     renderMetrics(false)
 
-    expect(screen.getByRole("button", { name: "Reset" })).toBeInTheDocument()
     expect(screen.queryByText("Reduced metrics from INFO")).not.toBeInTheDocument()
   })
 
-  it("explains the INFO fallback and has no Reset", () => {
+  it("explains the INFO fallback", () => {
     renderMetrics(false, "info", "TSDB: TS._DEBUG is disabled")
 
     expect(screen.getByText("Reduced metrics from INFO")).toBeInTheDocument()
     expect(screen.getByText(/CONFIG SET ts.debug-mode yes/)).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument()
     expect(groupToggle("Background Tasks")).toBeInTheDocument()
   })
 })

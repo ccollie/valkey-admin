@@ -10,8 +10,6 @@ import {
 import reducer, {
   computeTsDashboardRates,
   computeTsMetricRates,
-  metricsResetFailed,
-  metricsResetRequested,
   pollingStarted,
   pollingStopped,
   statsFailed,
@@ -196,12 +194,5 @@ describe("timeSeriesDashboardSlice", () => {
 
     state = reducer(state, stringPoolRequested({ connectionId: "c1", topK: 20, target: "cluster" }))
     expect(state["c1"].stringPool.nodes).toEqual([])
-  })
-
-  it("tracks a metrics reset", () => {
-    let state = reducer({}, metricsResetRequested({ connectionId: "c1" }))
-    expect(state["c1"].metricsReset.status).toBe(PENDING)
-    state = reducer(state, metricsResetFailed({ connectionId: "c1", error: "NOPERM", unsupported: false }))
-    expect(state["c1"].metricsReset).toEqual({ status: ERROR, error: { message: "NOPERM", unsupported: false } })
   })
 })

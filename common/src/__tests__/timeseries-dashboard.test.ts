@@ -5,7 +5,6 @@ import {
   TS_METRICS_INFO_ARGS,
   aggregateTsModuleStats,
   buildDebugMetricsArgs,
-  buildDebugMetricsResetArgs,
   buildStringPoolStatsArgs,
   hasTsModuleInfo,
   parseStringPoolStats,
@@ -167,7 +166,6 @@ describe("buildStringPoolStatsArgs", () => {
   it("adds CLUSTER only for a cluster", () => {
     assert.deepStrictEqual(buildStringPoolStatsArgs(5, true), ["TS._DEBUG", "STRINGPOOLSTATS", "5", "CLUSTER"])
     assert.deepStrictEqual(buildDebugMetricsArgs(false), ["TS._DEBUG", "METRICS", "VERBOSE"])
-    assert.deepStrictEqual(buildDebugMetricsResetArgs(true), ["TS._DEBUG", "METRICS", "RESET", "CLUSTER"])
   })
 })
 
