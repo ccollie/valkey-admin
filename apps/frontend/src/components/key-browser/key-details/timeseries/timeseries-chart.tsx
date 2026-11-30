@@ -1,8 +1,9 @@
+import { useId } from "react"
 import {
+  Area,
+  AreaChart,
   Brush,
   CartesianGrid,
-  Line,
-  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -46,6 +47,8 @@ function SampleTooltip({ active, payload, label, valueLabel }: SampleTooltipProp
 }
 
 export function TimeSeriesChart({ samples, valueLabel }: TimeSeriesChartProps) {
+  const gradientId = useId()
+
   if (samples.length === 0) {
     return (
       <div className="flex h-72 items-center justify-center rounded-md border border-dashed border-border">
@@ -60,9 +63,15 @@ export function TimeSeriesChart({ samples, valueLabel }: TimeSeriesChartProps) {
   const formatTick = axisTimeFormatter(span)
 
   return (
-    <figure aria-label={`Line chart of ${samples.length} samples`} className="h-72 w-full">
+    <figure aria-label={`Area chart of ${samples.length} samples`} className="h-72 w-full">
       <ResponsiveContainer height="100%" width="100%">
-        <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+        <AreaChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+          <defs>
+            <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="5%" stopColor="var(--chart-1)" stopOpacity={0.3} />
+              <stop offset="95%" stopColor="var(--chart-1)" stopOpacity={0} />
+            </linearGradient>
+          </defs>
           <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
           <XAxis
             dataKey="timestamp"
@@ -88,10 +97,11 @@ export function TimeSeriesChart({ samples, valueLabel }: TimeSeriesChartProps) {
             cursor={{ stroke: "var(--muted-foreground)", strokeDasharray: "3 3" }}
             isAnimationActive={false}
           />
-          <Line
+          <Area
             activeDot={{ r: 5, stroke: "var(--background)", strokeWidth: 2 }}
             dataKey="value"
             dot={samples.length <= MAX_POINTS_WITH_DOTS ? { r: 3, strokeWidth: 0, fill: "var(--chart-1)" } : false}
+            fill={`url(#${gradientId})`}
             isAnimationActive={false}
             name={valueLabel}
             stroke="var(--chart-1)"
@@ -108,7 +118,7 @@ export function TimeSeriesChart({ samples, valueLabel }: TimeSeriesChartProps) {
               travellerWidth={8}
             />
           )}
-        </LineChart>
+        </AreaChart>
       </ResponsiveContainer>
     </figure>
   )
