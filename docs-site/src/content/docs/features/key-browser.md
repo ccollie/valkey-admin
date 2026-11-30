@@ -67,7 +67,7 @@ A TimeSeries key opens with:
 
 - **Series summary**: sample count, first and last sample, retention, duplicate policy, sample encoding (Gorilla, Chimp, or uncompressed), chunk usage, memory, labels, and compaction rules (or the source key, for a compaction target).
 - **Time range and aggregation**: above the chart, and kept in reach when the Chart section is collapsed, since they set the samples table too. The time range uses the same picker as the [MRANGE view](/features/mrange/#time-range), with **All data**, plus **Latest samples**, which the key opens on: the newest 500 samples, whatever time they cover. Relative ranges such as **Last 1 hour** end now, so a series with no recent samples shows none for them. Pick an aggregation (`avg`, `min`, `max`, `sum`, `count`, `first`, `last`, `range`, `std.p`, `std.s`, `var.p`, `var.s`, `twa`) and a bucket size (or Auto, which targets about 500 points). Anything but raw **Latest samples** runs `TS.RANGE` on demand and returns at most 5,000 points.
-- **Chart**: a line chart of the chosen samples; drag the brush under the chart to zoom.
+- **Chart**: an area chart of the chosen samples; drag the brush under the chart to zoom.
 - **Samples table**: raw samples or aggregated buckets, newest first.
 
 Unlike other types, a TimeSeries key is not hidden behind the size warning when it is large, because only a bounded number of samples is ever read.
