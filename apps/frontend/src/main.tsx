@@ -39,6 +39,14 @@ const rangeView = (
   </Suspense>
 )
 
+// The ANOMALIES view shares RANGE's key field and the series chart.
+const AnomaliesView = lazy(() => import("@/components/anomalies-view/AnomaliesView.tsx").then((m) => ({ default: m.AnomaliesView })))
+const anomaliesView = (
+  <Suspense fallback={<LoadingState message="Loading ANOMALIES view..." />}>
+    <AnomaliesView />
+  </Suspense>
+)
+
 // eslint-disable-next-line react-refresh/only-export-components
 const AppWithHistory = () => {
   const location = useLocation()
@@ -73,6 +81,7 @@ const AppWithHistory = () => {
           <Route element={<CardinalityExplorer />} path="/:clusterId/:id/cardinality" />
           <Route element={mrangeView} path="/:clusterId/:id/mrange" />
           <Route element={rangeView} path="/:clusterId/:id/range" />
+          <Route element={anomaliesView} path="/:clusterId/:id/anomalies" />
           <Route element={<Settings />} path="/:clusterId/:id/settings" />
           <Route element={<LearnMore />} path="/:clusterId/:id/learnmore" />
         </Route>
@@ -88,6 +97,7 @@ const AppWithHistory = () => {
           <Route element={<CardinalityExplorer />} path="/:id/cardinality" />
           <Route element={mrangeView} path="/:id/mrange" />
           <Route element={rangeView} path="/:id/range" />
+          <Route element={anomaliesView} path="/:id/anomalies" />
           <Route element={<Settings />} path="/:id/settings" />
           <Route element={<LearnMore />} path="/:id/learnmore" />
         </Route>
