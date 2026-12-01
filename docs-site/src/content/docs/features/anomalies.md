@@ -1,0 +1,104 @@
+---
+title: Anomalies
+description: Find anomalies in one time-series key with TS.OUTLIERS and mark them on its chart
+---
+
+The ANOMALIES view runs `TS.OUTLIERS` on one time-series key over a time range, scores every sample, and marks the ones that stand out on the key's chart. A table below the chart lists them. Use it to find the spikes and dips in a metric without reading it sample by sample. To chart several keys side by side instead, use [RANGE](/features/range/).
+
+Open it with the **Anomalies** button on the [TimeSeries](/features/timeseries/) page.
+
+## Requirements
+
+- A [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) build that includes `TS.OUTLIERS`. Upstream valkey-timeseries and the valkey-bundle image do not have the command yet. Each run sends `TS.OUTLIERS … OUTPUT FULL`, key completion runs `SCAN … TYPE TSDB-TYPE`, and the key picker runs `TS.MGET WITHLABELS`.
+- In cluster mode the command goes to the node that owns the key, key completion scans every primary, and the key picker's search is answered by every shard.
+
+If the module is not loaded, the page explains that instead of showing an error. If the module is loaded but has no `TS.OUTLIERS`, the chart area says so (**TS.OUTLIERS not available**) and the query form stays usable, so you can run it again once the server has a build that includes the command.
+
+## Query
+
+The query sits below the chart. Choose a key, a method, and a direction, then select **Run**.
+
+| Field | What it does |
+| --- | --- |
+| Key | The time-series key to score, exactly as typed (spaces included). Suggestions and glob patterns work as in the [RANGE view's Key field](/features/range/#queries). **Cmd/Ctrl+Enter** runs the query. To find a key by its labels, use the filter button at the right of the field; see [Pick a key by labels](/features/range/#pick-a-key-by-labels). |
+| Method | How each sample is scored: **Z-score** (the default), **Modified Z-score**, **IQR**, or **ESD**. See [Methods](#methods). Changing the method clears **Threshold**, since the same number means something different to each method. |
+| Threshold | **Z-score**, **Modified Z-score**, and **IQR** only. How far from normal a sample must be to count. Any number above 0. A blank field uses the module's default, shown in the field: 3 for Z-score, 3.5 for Modified Z-score, 1.5 for IQR. |
+| Alpha | **ESD** only. The significance level of the test, a number between 0 and 1. A blank field uses the module's default, 0.05. |
+| Max outliers | **ESD** only. The most anomalies the test looks for, a whole number from 1 to 1,000. A blank field uses the module's default. |
+| Variant | **ESD** only. **Hybrid** (the default) uses the median and the median absolute deviation, which outliers distort less. **Classic** uses the mean and the standard deviation. |
+| Direction | Which side of normal counts. **Both** (the default), **Above (positive)**, or **Below (negative)**. |
+
+A blank field is not sent, so the module's own default applies. A field the server would reject is marked, and **Run** stays disabled until it is fixed. The clipboard button next to **Run** copies the query as the exact `TS.OUTLIERS` command it runs, on one line, ready to paste into [Send Command](/features/send-command/). For example, with **All data** selected:
+
+```
+TS.OUTLIERS cpu:host1 - + METHOD ZSCORE THRESHOLD 3 DIRECTION BOTH OUTPUT FULL
+```
+
+Under the form, a status line says **Not run yet**, **Running…**, or, once you change a field after a run, **Edited since the last run**. The chart keeps showing the last result until you run again. When a run fails for a reason the page does not explain in place of the chart, the server's error shows in red in the status line.
+
+### Methods
+
+| Method | Command argument | How a sample is scored |
+| --- | --- | --- |
+| Z-score | `ZSCORE` | How many standard deviations the sample is from the mean. |
+| Modified Z-score | `MODIFIED-ZSCORE` | The same with the median and the median absolute deviation, so a few extreme samples distort the result less. |
+| IQR | `IQR` | How far the sample lies outside the middle half of the data: the fences sit **Threshold** interquartile ranges beyond the first and third quartiles. |
+| ESD | `ESD` | The generalized extreme studentized deviate test, which finds up to **Max outliers** anomalies at the significance level **Alpha**. |
+
+Z-score, Modified Z-score, and IQR have a lower and an upper fence with a center line between them, which the [chart](#chart) can draw. ESD has none.
+
+For every method, a sample is an anomaly when its score is above 0.5, the module's boundary. **Direction** picks which side counts: `POSITIVE` for samples above normal, `NEGATIVE` for samples below, `BOTH` for either.
+
+## Time range
+
+The query runs over one range, set with the same time range picker as the [MRANGE view](/features/mrange/#time-range), including **All data**. The page opens on **Last 1 hour**. Changing the range, or zooming the chart, runs the query again once it has a result.
+
+## Chart
+
+The key is drawn as one line, with a marker on each anomaly: ▲ for a sample above normal and ▼ for one below. By default the line is plain, not filled; the **Line** and **Area** buttons at the top right of the page switch between plain lines and a filled area, and the choice is kept while the app is open. A simple legend under the chart names the line by its key. Ctrl or Cmd click it to hide the line together with its markers.
+
+The **Fences** switch (on by default) shades the normal band for **Z-score**, **Modified Z-score**, and **IQR**: the area between the lower and upper fence, with a dashed line at each fence and a dotted line at the center. A fence the module does not report leaves that side of the band open. **ESD** draws no band, so the switch has no effect on it. While the band is shown, the y axis widens to include the fences, even when they lie beyond every sample; switch **Fences** off to fit the axis to the samples alone.
+
+[Zoom and pan](/features/mrange/#zoom-and-pan) work as on RANGE, with **Reset zoom** next to the range picker. A zoom or pan sets the range to a custom range and, once the query has a result, runs it again.
+
+If the run found nothing to chart, the chart area says why instead:
+
+| Message | When |
+| --- | --- |
+| Enter a key and run it to mark its anomalies here. | Before the first run. |
+| Running TS.OUTLIERS… | The first run is waiting for the server. |
+| No time series named `<key>` | The key does not exist. |
+| Not enough samples in this range to detect anomalies (needs at least 3) | The range holds fewer than 3 samples. **Show all data** widens the range, unless it is already **All data**. |
+| No result: the run failed. | Any other failure, such as a timeout. The server's error is in the status line of the form. |
+
+## Results
+
+Below the form, a summary line reads like this:
+
+```
+2 anomalies in 1,440 samples · zscore · fences -1.2 to 8.4 · 12 ms
+```
+
+It gives the number of anomalies and samples scored, the method, the fences (left out for **ESD**, and shown as `-∞` or `∞` for a missing fence), and how long the run took. The time is left out while a re-run is waiting.
+
+The table lists the anomalies in time order:
+
+| Column | What it shows |
+| --- | --- |
+| Time | The sample's timestamp. |
+| Value | The sample's value. |
+| Direction | **▲ above** or **▼ below** normal. |
+| Score | The module's score for the sample, to three decimals. |
+
+With no anomalies, the table is replaced by **No anomalies found.**
+
+## Limits
+
+- The chart line holds at most 100,000 samples. A longer series is thinned: it is split into equal buckets, and each keeps its first, lowest, highest, and last sample. The summary then says **Showing N of M samples on the chart; every anomaly is marked.** because anomalies are taken from every sample, not from the thinned line. Thinning can bridge a short gap, since it keeps only the lowest and highest finite values of a bucket, so a NaN or infinite sample inside one may no longer show as a gap in the line. Shorten the range to see the line as it is.
+- At most 10,000 anomalies are sent to the page, and only those are marked and listed. When there are more, the summary still counts them all and adds **First 10,000 of 12,345 anomalies listed.**, and the sentence about the thinned line no longer claims that every anomaly is marked.
+- The table shows the first 500 anomalies, in time order, and says **Showing the first 500 of 600 anomalies.** when there are more. The chart still marks every anomaly that was sent.
+- A sample whose value is NaN or infinite is not marked, listed, or counted as an anomaly.
+- A run needs at least 3 samples in the range. The module also limits how many samples one run may score, with its `ts-outliers-max-samples` setting (1,000,000 by default). If a range is over it, shorten the range.
+- A run over a very long range can time out. The status line then reads **The detection timed out: shorten the range**.
+- Key completion and the key picker have the [limits they have on RANGE](/features/range/#limits).
+- The query, its last result, and the range are kept while the app is open and reset when it reloads.
