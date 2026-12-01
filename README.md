@@ -18,6 +18,7 @@ Full documentation lives at **[valkey-admin.valkey.io](https://valkey-admin.valk
 - **[PromQL](https://valkey-admin.valkey.io/features/promql-query/)** — Run PromQL expressions with autocompletion, see the result as a table, graph, or JSON, and keep a per-connection query history and favorites (requires the valkey-timeseries module).
 - **[MRANGE](https://valkey-admin.valkey.io/features/mrange/)** — Run several `TS.MRANGE` queries over one time range and compare their series on one chart, with aggregation, grouping, and per-query legends (requires the valkey-timeseries module).
 - **[Range](https://valkey-admin.valkey.io/features/range/)** — Chart single time-series keys with `TS.RANGE` over one time range, with key completion, aggregation, and per-query legends (requires the valkey-timeseries module).
+- **[Anomalies](https://valkey-admin.valkey.io/features/anomalies/)** — Find anomalies in one time-series key with `TS.OUTLIERS` (Z-score, modified Z-score, IQR, or ESD) and mark them on its chart (requires a valkey-timeseries build that includes `TS.OUTLIERS`).
 
 ## Compatibility
 
