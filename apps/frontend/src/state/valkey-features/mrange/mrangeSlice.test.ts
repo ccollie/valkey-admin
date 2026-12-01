@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest"
 import { DEFAULT_MRANGE_ADVANCED, type MrangeCommand } from "@common/src/timeseries-mrange"
 import reducer, {
   commandKey,
+  displayModeChanged,
   legendChanged,
   newQuery,
   pageOpened,
@@ -160,6 +161,15 @@ describe("mrangeSlice", () => {
     const queryId = firstId(base)
     const { state } = request(base, queryId)
     expect(entryOf(reducer(state, queryRemoved({ connectionId: C, queryId }))).runs).toEqual({})
+  })
+
+  it("draws areas by default and switches to lines and back", () => {
+    let state = opened()
+    expect(entryOf(state).displayMode).toBe("area")
+    state = reducer(state, displayModeChanged({ connectionId: C, displayMode: "lines" }))
+    expect(entryOf(state).displayMode).toBe("lines")
+    state = reducer(state, displayModeChanged({ connectionId: C, displayMode: "area" }))
+    expect(entryOf(state).displayMode).toBe("area")
   })
 })
 

@@ -92,6 +92,7 @@ function viewState({ range = LAST_HOUR, zoomOrigin = null, samples = [[T, 1], [T
     range,
     zoomOrigin,
     legend: DEFAULT_LEGEND_SETTINGS,
+    displayMode: "area",
     runs: {
       [query.id]: {
         requestId: "r1",
@@ -150,6 +151,23 @@ describe("MrangeView", () => {
     expect(runs(store)).toEqual(["A"])
   })
 
+  it("draws areas by default, and the Line and Area buttons switch the chart", async () => {
+    const { store, user } = renderView(viewState().state)
+    const line = screen.getByRole("button", { name: "Line" })
+    const area = screen.getByRole("button", { name: "Area" })
+    expect(area).toHaveAttribute("aria-pressed", "true")
+    expect(line).toHaveAttribute("aria-pressed", "false")
+    expect(chartProps().displayMode).toBe("area")
+
+    await user.click(line)
+    expect(entryOf(store).displayMode).toBe("lines")
+    expect(line).toHaveAttribute("aria-pressed", "true")
+    expect(chartProps().displayMode).toBe("lines")
+
+    await user.click(area)
+    expect(chartProps().displayMode).toBe("area")
+  })
+
   it("explains a server without the module", () => {
     renderView({
       [VALKEY.MRANGE.name]: {
@@ -160,6 +178,7 @@ describe("MrangeView", () => {
             range: { kind: "all" },
             zoomOrigin: null,
             legend: { view: "lines", hideCommonLabels: false, hideStats: false, format: "", groupBy: "" },
+            displayMode: "area",
             runs: {},
             window: null,
             lastRunAt: null,
