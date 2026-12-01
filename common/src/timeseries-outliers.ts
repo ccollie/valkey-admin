@@ -17,8 +17,6 @@ export const OUTLIERS = {
   MAX_LINE_POINTS: 100_000,
   // Every anomaly is drawn as a marker, so they are capped on their own; the rest are only counted.
   MAX_ANOMALIES: 10_000,
-  // A sample scoring above this is an anomaly.
-  SCORE_BOUNDARY: 0.5,
 } as const
 
 export type OutlierMethod = typeof OUTLIERS.METHODS[number]
@@ -101,8 +99,10 @@ export function buildOutliersArgs(command: OutliersCommand, window: MrangeWindow
 
 // ---------- Reply ----------
 
-// signal is 1 for a positive anomaly, -1 for a negative one, and 0 for a normal sample.
-// value and score are null for a NaN or ±Inf sample, which JSON cannot carry.
+// signal is 1 for a positive anomaly, -1 for a negative one, and 0 for a sample the module does not
+// flag. The module zeroes the signal of a sample that falls outside the requested DIRECTION but still
+// reports its raw score, so a score past the method's boundary (0.5) is not enough to call a sample
+// an anomaly: only a non-zero signal is. value and score are null for a NaN or ±Inf sample, which JSON cannot carry.
 export interface OutlierSample {
   t: number
   value: number | null
@@ -168,7 +168,10 @@ export function parseOutliersFullReply(reply: unknown): OutliersResult {
 
 // ---------- Payload ----------
 
-export const isAnomaly = (s: OutlierSample): boolean => s.score !== null && s.score > OUTLIERS.SCORE_BOUNDARY
+// An anomaly is a sample the module flagged in the chosen DIRECTION, which is what a non-zero signal
+// means. The score is not the test: under POSITIVE a sample below normal can score high with signal 0.
+export const isAnomaly = (s: OutlierSample): s is OutlierSample & { score: number; signal: -1 | 1 } =>
+  s.signal !== 0 && s.score !== null
 
 // Thins a series to about maxPoints without losing its shape: the samples are split into equal
 // buckets and each keeps its first, lowest, highest, and last sample (four per bucket). Only finite
@@ -228,9 +231,9 @@ export function toOutliersPayload(result: OutliersResult): OutliersPayload {
   const anomalies: Anomaly[] = []
   let anomalyCount = 0
   for (const s of samples) {
-    if (!isAnomaly(s) || s.value === null || s.score === null) continue
+    if (!isAnomaly(s) || s.value === null) continue
     anomalyCount++
-    if (anomalies.length < OUTLIERS.MAX_ANOMALIES) anomalies.push({ t: s.t, value: s.value, score: s.score, signal: s.signal < 0 ? -1 : 1 })
+    if (anomalies.length < OUTLIERS.MAX_ANOMALIES) anomalies.push({ t: s.t, value: s.value, score: s.score, signal: s.signal })
   }
 
   return {
