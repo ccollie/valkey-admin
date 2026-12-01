@@ -47,7 +47,7 @@ const count = (n: number, one: string, many: string) => `${n.toLocaleString()} $
 function describeRun(run: AnomaliesRun, result: OutliersPayload): string {
   const parts = [
     `${count(result.anomalyCount, "anomaly", "anomalies")} in ${count(result.sampleCount, "sample", "samples")}`,
-    result.method || run.command.method,
+    result.method || run.resultCommand?.method || run.command.method,
   ]
   const { fences } = result
   if (fences && (fences.lower !== null || fences.upper !== null)) {
@@ -208,6 +208,7 @@ export const AnomaliesView = () => {
         <AnomaliesQueryForm
           autoFocus={!entry.query.key && !run}
           keyPicker={keyPicker}
+          missingCommand={entry.missingCommand}
           onChange={(changes) => dispatch(queryChanged({ connectionId, changes }))}
           onRun={runQuery}
           query={entry.query}
@@ -227,7 +228,7 @@ export const AnomaliesView = () => {
               )}
               {result.anomaliesTruncated && (
                 <Typography className="text-muted-foreground" variant="bodyXs">
-                  First {result.anomalies.length.toLocaleString()} of {result.anomalyCount.toLocaleString()} anomalies listed.
+                  First {result.anomalies.length.toLocaleString()} of {result.anomalyCount.toLocaleString()} anomalies marked.
                 </Typography>
               )}
             </div>
