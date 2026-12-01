@@ -10,6 +10,7 @@ const payload = (changes: Partial<OutliersPayload> = {}): OutliersPayload => ({
   direction: "both",
   parameters: {},
   fences: FENCES,
+  controlLimits: null,
   points: [[1, 1], [2, 9], [3, null], [4, -4]],
   anomalies: [{ t: 2, value: 9, score: 4.2, signal: 1 }, { t: 4, value: -4, score: 3.1, signal: -1 }],
   sampleCount: 4,
@@ -54,6 +55,18 @@ describe("buildAnomaliesChart", () => {
     expect(buildAnomaliesChart(run(), false, "red").overlay?.band).toBeNull()
     const esd = run({ result: payload({ method: "esd", fences: null }) })
     expect(buildAnomaliesChart(esd, true, "red").overlay).toMatchObject({ band: null, markers: expect.any(Array) })
+  })
+
+  it("adds the band, center line included, for Double MAD and MAD", () => {
+    const doubleMad = run({ result: payload({ method: "double-mad", fences: { lower: 8, upper: 95.5, center: 50 } }) })
+    expect(buildAnomaliesChart(doubleMad, true, "red").overlay?.band).toEqual({ lower: 8, upper: 95.5, center: 50 })
+    const mad = run({ result: payload({ method: "mad", fences: { lower: 10, upper: 90, center: null } }) })
+    expect(buildAnomaliesChart(mad, true, "red").overlay?.band).toEqual({ lower: 10, upper: 90, center: null })
+  })
+
+  it("draws no band for EWMA, whose control limits bound the smoothed value", () => {
+    const ewma = run({ result: payload({ method: "ewma", fences: null, controlLimits: { lower: 2, upper: 6, center: 4 } }) })
+    expect(buildAnomaliesChart(ewma, true, "red").overlay).toMatchObject({ band: null, markers: expect.any(Array) })
   })
 
   it("keeps the previous result while a re-run is pending", () => {
