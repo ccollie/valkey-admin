@@ -77,6 +77,7 @@ const entry = (changes: Partial<RangeEntry> = {}): RangeEntry => ({
   refCount: 0,
   range: LAST_HOUR,
   zoomOrigin: null,
+  displayMode: "area",
   runs: {},
   window: null,
   lastRunAt: null,
@@ -148,6 +149,23 @@ describe("RangeView", () => {
   it("draws a run's samples on the chart", () => {
     renderView(viewState().state)
     expect(mocked.chartProps.at(-1)?.series.map((s) => s.name)).toEqual(["A: cpu:1"])
+  })
+
+  it("draws areas by default, and the Line and Area buttons switch the chart", async () => {
+    const { store, user } = renderView(viewState().state)
+    const line = screen.getByRole("button", { name: "Line" })
+    const area = screen.getByRole("button", { name: "Area" })
+    expect(area).toHaveAttribute("aria-pressed", "true")
+    expect(line).toHaveAttribute("aria-pressed", "false")
+    expect(mocked.chartProps.at(-1)?.displayMode).toBe("area")
+
+    await user.click(line)
+    expect(entryOf(store).displayMode).toBe("lines")
+    expect(line).toHaveAttribute("aria-pressed", "true")
+    expect(mocked.chartProps.at(-1)?.displayMode).toBe("lines")
+
+    await user.click(area)
+    expect(mocked.chartProps.at(-1)?.displayMode).toBe("area")
   })
 
   it("gives the chart no legend settings, so it shows the simple legend", () => {

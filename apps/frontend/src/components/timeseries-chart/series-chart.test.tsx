@@ -333,6 +333,30 @@ describe("SeriesChart", () => {
     expect(plot.opts.series[2].fill).toBe(fill)
   })
 
+  it("fills each series down to zero, unstacked and with no bands, in area mode", () => {
+    const { rerender } = render(chart())
+    expect(recorder.plots[0].opts.series[1].fill).toBeUndefined()
+    rerender(chart({ displayMode: "area" }))
+    expect(recorder.plots).toHaveLength(2)
+    expect(recorder.plots[0].destroy).toHaveBeenCalledTimes(1)
+    const plot = recorder.plots[1]
+    // The series' own values, not running totals.
+    expect(plot.data).toEqual(recorder.plots[0].data)
+    expect(plot.opts.bands).toBeUndefined()
+    expect(plot.opts.series.slice(1).map((s) => s.fill)).toEqual([
+      "color-mix(in srgb, var(--chart-a) 25%, transparent)",
+      "color-mix(in srgb, var(--chart-b) 25%, transparent)",
+    ])
+  })
+
+  it("hides a series in area mode with setSeries, as lines do, without rebuilding", () => {
+    const { rerender } = render(chart({ displayMode: "area" }))
+    const [plot] = recorder.plots
+    rerender(chart({ displayMode: "area", hidden: new Set(["b"]) }))
+    expect(recorder.plots).toHaveLength(1)
+    expect(plot.setSeries).toHaveBeenCalledWith(2, { show: false })
+  })
+
   it("stacks only the visible series and restacks when one is hidden", () => {
     const { rerender } = render(chart({ displayMode: "stacked" }))
     const [plot] = recorder.plots

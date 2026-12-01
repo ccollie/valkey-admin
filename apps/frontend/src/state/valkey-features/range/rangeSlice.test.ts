@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest"
 import { DEFAULT_RANGE_ADVANCED, type RangeCommand } from "@common/src/timeseries-range"
 import reducer, {
+  displayModeChanged,
   newRangeQuery,
   pageOpened,
   queryAdded,
@@ -109,5 +110,14 @@ describe("rangeSlice", () => {
     expect(entryOf(state).zoomOrigin).toEqual(hour)
     state = reducer(state, rangeChanged({ connectionId: C, range: { kind: "all" } }))
     expect(entryOf(state)).toMatchObject({ range: { kind: "all" }, zoomOrigin: null })
+  })
+
+  it("draws areas by default and switches to lines and back", () => {
+    let state = opened()
+    expect(entryOf(state).displayMode).toBe("area")
+    state = reducer(state, displayModeChanged({ connectionId: C, displayMode: "lines" }))
+    expect(entryOf(state).displayMode).toBe("lines")
+    state = reducer(state, displayModeChanged({ connectionId: C, displayMode: "area" }))
+    expect(entryOf(state).displayMode).toBe("area")
   })
 })
