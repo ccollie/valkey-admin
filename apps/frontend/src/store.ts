@@ -14,6 +14,7 @@ import bigKeysReducer from "@/state/valkey-features/bigkeys/bigKeysSlice.ts"
 import cardinalityReducer from "@/state/valkey-features/cardinality/cardinalitySlice.ts"
 import mrangeReducer from "@/state/valkey-features/mrange/mrangeSlice.ts"
 import rangeReducer from "@/state/valkey-features/range/rangeSlice.ts"
+import anomaliesReducer from "@/state/valkey-features/anomalies/anomaliesSlice.ts"
 import timeSeriesDashboardReducer from "@/state/valkey-features/timeseries-dashboard/timeSeriesDashboardSlice.ts"
 import commandLogsReducer from "@/state/valkey-features/commandlogs/commandLogsSlice"
 import configReducer from "@/state/valkey-features/config/configSlice"
@@ -35,6 +36,7 @@ export const store = configureStore({
     [VALKEY.CARDINALITY.name]: cardinalityReducer,
     [VALKEY.MRANGE.name]: mrangeReducer,
     [VALKEY.RANGE.name]: rangeReducer,
+    [VALKEY.ANOMALIES.name]: anomaliesReducer,
     [VALKEY.TIMESERIES_DASHBOARD.name]: timeSeriesDashboardReducer,
     [VALKEY.COMMANDLOGS.name]: commandLogsReducer,
     [VALKEY.CONFIG.name]: configReducer,
