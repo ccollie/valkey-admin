@@ -69,14 +69,25 @@ describe("anomaliesSlice", () => {
     expect(entryOf(state).query).toEqual({ key: "cpu:1", method: "zscore", params, direction: "positive" })
   })
 
-  it("clears the threshold when the method changes", () => {
+  it("clears the threshold and alpha when the method changes, and keeps the selects", () => {
     let state = reducer(opened(), queryChanged({
-      connectionId: C, changes: { params: { ...DEFAULT_OUTLIER_PARAMS, threshold: "2", alpha: "0.1" } },
+      connectionId: C,
+      changes: { params: { ...DEFAULT_OUTLIER_PARAMS, threshold: "2", alpha: "0.1", esdVariant: "classic", estimator: "simple" } },
     }))
     state = reducer(state, queryChanged({ connectionId: C, changes: { method: "zscore" } }))
-    expect(entryOf(state).query.params.threshold).toBe("2")
+    expect(entryOf(state).query.params).toMatchObject({ threshold: "2", alpha: "0.1" })
     state = reducer(state, queryChanged({ connectionId: C, changes: { method: "iqr" } }))
-    expect(entryOf(state).query).toMatchObject({ method: "iqr", params: { threshold: "", alpha: "0.1" } })
+    expect(entryOf(state).query).toMatchObject({
+      method: "iqr", params: { threshold: "", alpha: "", esdVariant: "classic", estimator: "simple" },
+    })
+  })
+
+  it("does not carry ESD's alpha over to EWMA", () => {
+    // ESD and EWMA give alpha a different default and range.
+    let state = reducer(opened(), queryChanged({ connectionId: C, changes: { method: "esd" } }))
+    state = reducer(state, queryChanged({ connectionId: C, changes: { params: { ...entryOf(state).query.params, alpha: "0.01" } } }))
+    state = reducer(state, queryChanged({ connectionId: C, changes: { method: "ewma" } }))
+    expect(entryOf(state).query).toMatchObject({ method: "ewma", params: { alpha: "" } })
   })
 
   it("marks a run stale when a command field changes", () => {
@@ -94,7 +105,7 @@ describe("anomaliesSlice", () => {
     const zscore: AnomaliesQuery = { key: "a", method: "zscore", params: DEFAULT_OUTLIER_PARAMS, direction: "both" }
     const key = anomaliesCommandKey(zscore)
 
-    // Z-score to ESD with Alpha typed, and back: the command ends up identical.
+    // Z-score to ESD with Alpha typed, and back: Alpha is cleared and the command ends up identical.
     let state = reducer(opened(), queryChanged({ connectionId: C, changes: zscore }))
     state = reducer(state, queryChanged({ connectionId: C, changes: { method: "esd" } }))
     const { params } = entryOf(state).query
@@ -102,7 +113,7 @@ describe("anomaliesSlice", () => {
     const esd = anomaliesCommandKey(entryOf(state).query)
     expect(esd).not.toBe(key)
     state = reducer(state, queryChanged({ connectionId: C, changes: { method: "zscore" } }))
-    expect(entryOf(state).query.params.alpha).toBe("0.1")
+    expect(entryOf(state).query.params.alpha).toBe("")
     expect(anomaliesCommandKey(entryOf(state).query)).toBe(key)
 
     // Fields the method does not send do not count, a field it does send does.

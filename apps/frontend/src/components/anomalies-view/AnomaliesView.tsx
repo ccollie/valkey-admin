@@ -42,17 +42,20 @@ const TOO_FEW_SAMPLES = `Not enough samples in this range to detect anomalies (n
 // "1 anomaly", "1,440 samples".
 const count = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`
 
-// "2 anomalies in 1,440 samples · zscore · fences -1.2 to 8.4 · 12 ms". A missing fence leaves its
-// side of the band open; a pending re-run has no time yet.
+// "2 anomalies in 1,440 samples · zscore · fences -1.2 to 8.4 · 12 ms", or "control limits 202.86M to
+// 339.47M" for EWMA in place of the fences. A missing fence or limit leaves its side open; a pending
+// re-run has no time yet.
 function describeRun(run: AnomaliesRun, result: OutliersPayload): string {
   const parts = [
     `${count(result.anomalyCount, "anomaly", "anomalies")} in ${count(result.sampleCount, "sample", "samples")}`,
     result.method || run.resultCommand?.method || run.command.method,
   ]
-  const { fences } = result
+  const bound = (v: number | null, open: string) => (v === null ? open : formatAxisValue(v))
+  const { fences, controlLimits } = result
   if (fences && (fences.lower !== null || fences.upper !== null)) {
-    const fence = (v: number | null, open: string) => (v === null ? open : formatAxisValue(v))
-    parts.push(`fences ${fence(fences.lower, "-∞")} to ${fence(fences.upper, "∞")}`)
+    parts.push(`fences ${bound(fences.lower, "-∞")} to ${bound(fences.upper, "∞")}`)
+  } else if (controlLimits && (controlLimits.lower !== null || controlLimits.upper !== null)) {
+    parts.push(`control limits ${bound(controlLimits.lower, "-∞")} to ${bound(controlLimits.upper, "∞")}`)
   }
   if (run.elapsedMs !== null) parts.push(`${run.elapsedMs} ms`)
   return parts.join(" · ")
@@ -183,7 +186,10 @@ export const AnomaliesView = () => {
           )}
         </div>
         <div className="flex items-center gap-3">
-          <Label className="cursor-pointer text-xs font-normal" title="Shade the normal band between the method's fences (ESD has none)">
+          <Label
+            className="cursor-pointer text-xs font-normal"
+            title="Shade the normal band between the method's fences (ESD and EWMA have none)"
+          >
             <Switch
               checked={entry.showFences}
               onCheckedChange={(checked) => dispatch(showFencesChanged({ connectionId, showFences: checked }))}

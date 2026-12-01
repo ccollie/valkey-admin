@@ -111,8 +111,9 @@ const anomaliesSlice = createSlice({
       const { query } = (state.connections[connectionId] ??= newEntry())
       const methodChanged = changes.method !== undefined && changes.method !== query.method
       Object.assign(query, changes)
-      // A threshold means something different to each method, so the old one does not carry over.
-      if (methodChanged) query.params = { ...query.params, threshold: "" }
+      // A threshold means something different to each method, and ESD and EWMA give alpha a different
+      // default and range, so neither carries over. The selects (ESD variant, estimator) are kept.
+      if (methodChanged) query.params = { ...query.params, threshold: "", alpha: "" }
     },
     // A zoom passes the range from before it as `zoomOrigin`, and Reset zoom passes null. Any
     // other change omits it, which clears it, since a hand-set range leaves nothing to reset to.

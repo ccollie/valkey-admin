@@ -5,6 +5,7 @@ import {
   buildOutliersArgs,
   validateOutliersCommand,
   type OutlierDirection,
+  type OutlierEstimator,
   type OutlierMethod,
   type OutlierParams
 } from "@common/src/timeseries-outliers"
@@ -27,7 +28,16 @@ const METHOD_LABELS: Record<OutlierMethod, string> = {
   zscore: "Z-score",
   "modified-zscore": "Modified Z-score",
   iqr: "IQR",
+  mad: "MAD",
+  "double-mad": "Double MAD",
   esd: "ESD",
+  ewma: "EWMA",
+}
+
+const ESTIMATOR_LABELS: Record<OutlierEstimator, string> = {
+  invariant: "Invariant",
+  simple: "Simple",
+  "harrell-davis": "Harrell-Davis",
 }
 
 const DIRECTION_LABELS: Record<OutlierDirection, string> = {
@@ -134,7 +144,7 @@ export function AnomaliesQueryForm({
                 className="h-9 w-24 font-mono"
                 inputMode="decimal"
                 onChange={(e) => setParams({ alpha: e.currentTarget.value })}
-                placeholder={String(OUTLIERS.DEFAULT_ALPHA)}
+                placeholder={String(OUTLIERS.DEFAULT_ESD_ALPHA)}
                 title="Significance level of the test, between 0 and 1 (ALPHA); blank uses the default"
                 value={params.alpha}
               />
@@ -164,19 +174,47 @@ export function AnomaliesQueryForm({
               </Select>
             </Field>
           </>
-        ) : (
-          <Field error={errors.threshold} label="Threshold">
+        ) : method === "ewma" ? (
+          <Field error={errors.alpha} label="Alpha">
             <Input
-              aria-invalid={errors.threshold ? true : undefined}
-              aria-label="Threshold"
+              aria-invalid={errors.alpha ? true : undefined}
+              aria-label="Alpha"
               className="h-9 w-24 font-mono"
               inputMode="decimal"
-              onChange={(e) => setParams({ threshold: e.currentTarget.value })}
-              placeholder={String(OUTLIERS.DEFAULT_THRESHOLD[method])}
-              title="How far from normal a sample must be to count (THRESHOLD); blank uses the default"
-              value={params.threshold}
+              onChange={(e) => setParams({ alpha: e.currentTarget.value })}
+              placeholder={String(OUTLIERS.DEFAULT_EWMA_ALPHA)}
+              title="Smoothing factor of the moving average, above 0 and up to 1 (ALPHA); blank uses the default"
+              value={params.alpha}
             />
           </Field>
+        ) : (
+          <>
+            <Field error={errors.threshold} label="Threshold">
+              <Input
+                aria-invalid={errors.threshold ? true : undefined}
+                aria-label="Threshold"
+                className="h-9 w-24 font-mono"
+                inputMode="decimal"
+                onChange={(e) => setParams({ threshold: e.currentTarget.value })}
+                placeholder={String(OUTLIERS.DEFAULT_THRESHOLD[method])}
+                title="How far from normal a sample must be to count (THRESHOLD); blank uses the default"
+                value={params.threshold}
+              />
+            </Field>
+            {(method === "mad" || method === "double-mad") && (
+              <Field label="Estimator">
+                <Select
+                  aria-label="Estimator"
+                  className="h-9"
+                  onChange={(e) => setParams({ estimator: e.currentTarget.value as OutlierEstimator })}
+                  title="How the median and the median absolute deviation are estimated from the samples (ESTIMATOR)"
+                  value={params.estimator}
+                >
+                  {OUTLIERS.ESTIMATORS.map((e) => <option key={e} value={e}>{ESTIMATOR_LABELS[e]}</option>)}
+                </Select>
+              </Field>
+            )}
+          </>
         )}
 
         <Field label="Direction">
