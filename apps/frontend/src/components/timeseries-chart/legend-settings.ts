@@ -1,4 +1,5 @@
-export type GraphDisplayMode = "lines" | "stacked"
+// "area" fills each series down to zero; "stacked" piles the visible series on one another.
+export type GraphDisplayMode = "lines" | "area" | "stacked"
 export type GraphLegendView = "lines" | "table"
 
 export interface GraphLegendSettings {
