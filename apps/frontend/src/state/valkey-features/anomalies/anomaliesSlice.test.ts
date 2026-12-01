@@ -155,6 +155,17 @@ describe("anomaliesSlice", () => {
     expect(entryOf(state)).toMatchObject({ unsupported: true, missingCommand: "TS.OUTLIERS" })
   })
 
+  it("clears a missing command or module once a run succeeds", () => {
+    const a = request(opened())
+    let state = fail(a.state, a.requestId, { missingCommand: "TS.OUTLIERS" })
+    const b = request(state)
+    state = fail(b.state, b.requestId, { unsupported: true })
+    expect(entryOf(state)).toMatchObject({ unsupported: true, missingCommand: "TS.OUTLIERS" })
+    const c = request(state)
+    state = fulfil(c.state, c.requestId)
+    expect(entryOf(state)).toMatchObject({ unsupported: false, missingCommand: null })
+  })
+
   it("stores and clears zoomOrigin", () => {
     const hour = { kind: "relative" as const, durationMs: 3_600_000 }
     let state = reducer(opened(), rangeChanged({ connectionId: C, range: { kind: "absolute", start: 1, end: 2 }, zoomOrigin: hour }))

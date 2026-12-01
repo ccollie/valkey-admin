@@ -1,7 +1,7 @@
 import { useEffect } from "react"
 import { useSelector } from "react-redux"
 import { Link, useParams } from "react-router"
-import { ChartBarDecreasing, ChartLine, ChartNoAxesCombined, ChartSpline, RefreshCcw } from "lucide-react"
+import { ChartBarDecreasing, ChartLine, ChartNoAxesCombined, ChartSpline, RefreshCcw, TriangleAlert } from "lucide-react"
 import { formatBytes } from "@common/src/bytes-conversion"
 import { PENDING } from "@common/src/constants"
 import { TS_CONFIG, TS_DASHBOARD } from "@common/src/timeseries-dashboard"
@@ -21,7 +21,7 @@ import { TsNodeTable } from "./ts-node-table"
 import { TsConfigTable } from "./ts-config-table"
 import { TsMetrics } from "./ts-metrics"
 import { TsInflight } from "./ts-inflight"
-import { useCardinalityPath, useMrangePath, useRangePath } from "./use-cardinality-path"
+import { useAnomaliesPath, useCardinalityPath, useMrangePath, useRangePath } from "./use-cardinality-path"
 import { formatBytesShort, formatCompact, formatCount, formatRate, moduleHeapBytes } from "./ts-dashboard-utils"
 import { useAppDispatch } from "@/hooks/hooks"
 import {
@@ -60,6 +60,7 @@ export const TimeSeriesDashboard = () => {
   const cardinalityPath = useCardinalityPath()
   const mrangePath = useMrangePath()
   const rangePath = useRangePath()
+  const anomaliesPath = useAnomaliesPath()
 
   // Refreshes while the page is open; history survives navigating away and back.
   useEffect(() => {
@@ -182,6 +183,12 @@ export const TimeSeriesDashboard = () => {
             <Link title="Chart single time-series keys with TS.RANGE on one chart" to={rangePath}>
               <ChartLine size={15} />
               RANGE
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link title="Find anomalies in one time-series key with TS.OUTLIERS" to={anomaliesPath}>
+              <TriangleAlert size={15} />
+              Anomalies
             </Link>
           </Button>
           <Button asChild size="sm" variant="outline">
