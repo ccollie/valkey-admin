@@ -56,7 +56,7 @@ All queries share one range, set with the same time range picker as the [PromQL 
 
 ## Chart
 
-Every enabled query's series are drawn on the one chart, colored in order and grouped by query in the legend, whose header shows the query's aggregation and series count. Click a series in the legend to show only it; Ctrl or Cmd click hides or shows just that series. Hovering a series in the legend draws its line thicker. The tooltip lists the values of the series nearest the cursor, highest first (up to 10, then "and N more"), and a dot on each line marks the sample it shows, so queries sampled at different times line up. The line nearest the cursor is drawn thicker too.
+Every enabled query's series are drawn on the one chart, colored in order and grouped by query in the legend, whose header shows the query's aggregation and series count. By default each series is filled down to zero as a translucent area; the **Line** and **Area** buttons at the top right of the page switch between plain lines and filled areas, and the choice is kept while the app is open. Click a series in the legend to show only it; Ctrl or Cmd click hides or shows just that series. Hovering a series in the legend draws its line thicker. The tooltip lists the values of the series nearest the cursor, highest first (up to 10, then "and N more"), and a dot on each line marks the sample it shows, so queries sampled at different times line up. The line nearest the cursor is drawn thicker too.
 
 When many series are drawn together and their samples fall at different times, as raw samples often do, the chart aligns the samples to a common step to stay responsive and says so under the chart: "Samples aligned to 15s for display." The lines and the tooltip then use the aligned samples.
 
