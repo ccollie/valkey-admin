@@ -6,7 +6,7 @@ import { formatSampleTime } from "../key-browser/key-details/timeseries/format"
 import { SeriesChart } from "./series-chart"
 import type { GraphSeries } from "./chart-data"
 import type { ResolvedRange } from "@common/src/timeseries-mrange"
-import type { GraphLegendSettings } from "./legend-settings"
+import type { GraphDisplayMode, GraphLegendSettings } from "./legend-settings"
 import type { TimeWindow } from "./zoom"
 
 // The chart of a page of queries (MRANGE, RANGE) with its empty states.
@@ -16,6 +16,8 @@ interface QueryChartPanelProps {
   // Whether any query has run, so an empty chart can say why it is empty.
   hasRuns: boolean
   window: ResolvedRange | null
+  // How the series are drawn; lines by default.
+  displayMode?: GraphDisplayMode
   // The full legend's settings; without them the chart shows a simple legend.
   legend?: GraphLegendSettings
   onChangeLegend?: (changes: Partial<GraphLegendSettings>) => void
@@ -35,6 +37,7 @@ export function QueryChartPanel({
   chart,
   hasRuns,
   window,
+  displayMode,
   legend,
   onChangeLegend,
   hidden,
@@ -79,6 +82,7 @@ export function QueryChartPanel({
         </Alert>
       )}
       <SeriesChart
+        displayMode={displayMode}
         domain={window?.domain ?? null}
         hidden={hidden}
         legend={legend}

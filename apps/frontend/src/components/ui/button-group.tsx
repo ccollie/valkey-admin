@@ -22,6 +22,7 @@ export function ButtonGroup({
     <div className={"flex gap-2"}>
       {options.map((option) => (
         <Button
+          aria-pressed={value === option.value}
           key={String(option.value)}
           onClick={() => onChange(option.value)}
           size={"sm"}
