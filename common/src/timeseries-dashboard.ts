@@ -1,11 +1,10 @@
 import { toReplyEntries } from "./timeseries"
 
 // Module-wide statistics for the valkey-timeseries dashboard. The module (named `ts`) adds INFO
-// sections, each field prefixed `ts_`. The dashboard reads three:
+// sections, each field prefixed `ts_`. The dashboard reads two:
 //   ts_index             the label index, which belongs to no key, so no per-key MEMORY USAGE or
 //                        TS.INFO memoryUsage can show it
 //   ts_string_interning  the label string pool every series shares
-//   ts_promql            the TS.QUERY / TS.QUERYRANGE worker pool and its parsed-query cache
 // Command throughput comes from the standard `commandstats` section (cmdstat_ts.*).
 // Every figure is per node: the server asks each primary and the totals are summed here.
 
@@ -18,7 +17,7 @@ export const TS_DASHBOARD = {
 } as const
 
 // Module sections are emitted only when named, never for a bare INFO.
-export const TS_DASHBOARD_INFO_ARGS = ["INFO", "ts_index", "ts_string_interning", "ts_promql", "commandstats"]
+export const TS_DASHBOARD_INFO_ARGS = ["INFO", "ts_index", "ts_string_interning", "commandstats"]
 // Whether the module is loaded at all. Every build fills this section, and unlike ts_index it
 // costs no walk of the index.
 export const TS_MODULE_PROBE_ARGS = ["INFO", "ts_string_interning"]
@@ -26,12 +25,6 @@ export const TS_MODULE_PROBE_ARGS = ["INFO", "ts_string_interning"]
 export const TS_CONFIG_ARGS = ["CONFIG", "GET", "ts.*"]
 export const TS_CONFIG = {
   DEBUG_MODE: "ts.debug-mode",
-  PROMQL_MAX_CONCURRENT: "ts.ts-promql-max-concurrent-queries",
-  PROMQL_MAX_QUEUED: "ts.ts-promql-max-queued-queries",
-  // 0 means unlimited.
-  PROMQL_MAX_SAMPLES_IN_FLIGHT: "ts.ts-promql-max-samples-in-flight",
-  // 0 disables the cache.
-  PROMQL_QUERY_CACHE_MAX_ENTRIES: "ts.ts-promql-query-cache-max-entries",
 } as const
 
 export const clampStringPoolTopK = (topK: number): number =>
@@ -74,33 +67,6 @@ export interface TsIndexMemory {
   databases: number
 }
 
-export interface TsPromqlQueryCache {
-  entries: number
-  // Estimated memory charged for the cached parses: module heap outside any key.
-  bytes: number
-  // Since startup, counted only while the cache is enabled.
-  hits: number
-  misses: number
-  // Since startup: entries dropped to keep the cache within its limits.
-  evictions: number
-}
-
-export interface TsPromqlPool {
-  // False when INFO ts_promql is empty: a build of the module without TS.QUERY / TS.QUERYRANGE.
-  // The counts are then zeros that describe nothing.
-  available: boolean
-  running: number
-  queued: number
-  // Since startup: queries refused on arrival because the backlog was full.
-  rejected: number
-  // Since startup: queries abandoned, queued or running, because their client disconnected.
-  cancelled: number
-  // Charged by running queries and the shard reads served for them against
-  // ts-promql-max-samples-in-flight: running totals, not samples resident now.
-  samplesInFlight: number
-  cache: TsPromqlQueryCache
-}
-
 export type TsCommandKind = "ingest" | "write" | "read"
 
 export interface TsCommandStat {
@@ -119,7 +85,6 @@ export interface TsModuleStats {
   // The whole interner. Each series' memoryUsage already carries its share of it, so adding
   // this to the sum of every key's MEMORY USAGE counts it twice.
   internedStringsBytes: number
-  promql: TsPromqlPool
   commands: TsCommandStat[]
 }
 
@@ -215,21 +180,6 @@ export function parseTsModuleStats(fields: Record<string, string>): TsModuleStat
     },
     internedStrings: n("string_interning_strings"),
     internedStringsBytes: n("string_interning_bytes"),
-    promql: {
-      available: Object.keys(fields).some((key) => key.startsWith("ts_promql_")),
-      running: n("promql_queries_running"),
-      queued: n("promql_queries_queued"),
-      rejected: n("promql_queries_rejected_total"),
-      cancelled: n("promql_queries_cancelled_total"),
-      samplesInFlight: n("promql_samples_in_flight"),
-      cache: {
-        entries: n("promql_query_cache_entries"),
-        bytes: n("promql_query_cache_bytes"),
-        hits: n("promql_query_cache_hits_total"),
-        misses: n("promql_query_cache_misses_total"),
-        evictions: n("promql_query_cache_evictions_total"),
-      },
-    },
     commands: parseCommandStats(fields),
   }
 }
@@ -264,8 +214,6 @@ function mergeCommandStats(perNode: TsCommandStat[][]): TsCommandStat[] {
 // sums; `index.databases` takes the max because the same database number spans nodes.
 export function aggregateTsModuleStats(nodes: TsModuleStats[]): TsModuleStats {
   const sumIndex = (pick: (index: TsIndexMemory) => number) => sumBy(nodes, (node) => pick(node.index))
-  const sumPromql = (pick: (pool: TsPromqlPool) => number) => sumBy(nodes, (node) => pick(node.promql))
-  const sumCache = (pick: (cache: TsPromqlQueryCache) => number) => sumPromql((pool) => pick(pool.cache))
   return {
     index: {
       totalBytes: sumIndex((i) => i.totalBytes),
@@ -279,21 +227,6 @@ export function aggregateTsModuleStats(nodes: TsModuleStats[]): TsModuleStats {
     },
     internedStrings: sumBy(nodes, (node) => node.internedStrings),
     internedStringsBytes: sumBy(nodes, (node) => node.internedStringsBytes),
-    promql: {
-      available: nodes.some((node) => node.promql.available),
-      running: sumPromql((p) => p.running),
-      queued: sumPromql((p) => p.queued),
-      rejected: sumPromql((p) => p.rejected),
-      cancelled: sumPromql((p) => p.cancelled),
-      samplesInFlight: sumPromql((p) => p.samplesInFlight),
-      cache: {
-        entries: sumCache((c) => c.entries),
-        bytes: sumCache((c) => c.bytes),
-        hits: sumCache((c) => c.hits),
-        misses: sumCache((c) => c.misses),
-        evictions: sumCache((c) => c.evictions),
-      },
-    },
     commands: mergeCommandStats(nodes.map((node) => node.commands)),
   }
 }
@@ -490,7 +423,7 @@ interface InfoMetricField {
 
 // One node's raw INFO reply. Each field lands under its `# ts_<section>` header and is named as
 // METRICS names it, without the `ts_` prefix; the `_human` renderings are display strings. Other
-// sections (ts_index, ts_promql) are not metrics sections and are skipped.
+// sections (ts_index) are not metrics sections and are skipped.
 function infoMetricFields(text: string): InfoMetricField[] {
   const fields: InfoMetricField[] = []
   let section: string | null = null

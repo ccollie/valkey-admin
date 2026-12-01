@@ -1,4 +1,4 @@
-import { formatPrometheusDuration } from "@common/src/timeseries-promql"
+import { formatPrometheusDuration } from "@common/src/timeseries-duration"
 
 // What the date range picker selects. A relative range ends now; "all" is every sample, where a page offers it.
 export type DateRange =

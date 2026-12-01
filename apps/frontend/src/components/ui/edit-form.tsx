@@ -177,7 +177,6 @@ function EditForm({ onClose, connectionId }: EditFormProps) {
           isEdit: true,
           isPasswordEncrypted,
           preservedHistory: connectionHistory,
-          previousConnectionId: connectionId,
         }),
       )
     } else {

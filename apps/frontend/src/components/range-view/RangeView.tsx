@@ -17,7 +17,7 @@ import { buildRangeChart } from "./range-chart-data"
 import { useRangeRun } from "./use-range-run"
 import type { MrangeRange } from "@common/src/timeseries-mrange"
 import type { TimeWindow } from "../timeseries-chart/zoom"
-import type { PromqlNameLookup } from "@common/src/timeseries-promql"
+import type { SeriesNameLookup } from "@common/src/timeseries-names"
 import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
 import type { KeyPickerSource } from "./key-picker-dialog"
 import { useAppDispatch } from "@/hooks/hooks"
@@ -31,7 +31,7 @@ import {
   selectRangeEntry
 } from "@/state/valkey-features/range/rangeSlice"
 import { requestRangeKeys, requestRangeSeries } from "@/state/valkey-features/range/rangeRequests"
-import { requestPromqlNames } from "@/state/valkey-features/promql/promqlRequests"
+import { requestSeriesNames } from "@/state/valkey-features/series-names/seriesNames"
 import { requestLabelStats } from "@/state/valkey-features/cardinality/cardinalityRequests"
 
 // Charts single time-series keys with TS.RANGE: one key per query, every query on one chart.
@@ -60,7 +60,7 @@ export const RangeView = () => {
     [dispatch, connectionId],
   )
   const lookupNames = useCallback(
-    (lookup: PromqlNameLookup) => requestPromqlNames(dispatch, connectionId, lookup),
+    (lookup: SeriesNameLookup) => requestSeriesNames(dispatch, connectionId, lookup),
     [dispatch, connectionId],
   )
   const labelStats = useCallback<LabelStatsFetcher>(

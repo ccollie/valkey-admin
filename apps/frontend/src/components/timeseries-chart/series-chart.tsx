@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import uPlot from "uplot"
-import { formatPrometheusDuration } from "@common/src/timeseries-promql"
+import { formatPrometheusDuration } from "@common/src/timeseries-duration"
 import { Typography } from "../ui/typography"
 import { axisTimeFormatter, formatAxisValue } from "../key-browser/key-details/timeseries/format"
 import { isDarkTheme, readPalette, resolveCssColor, subscribeToTheme, type ChartPalette } from "./chart-colors"

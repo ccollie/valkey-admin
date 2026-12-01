@@ -35,7 +35,7 @@ export function TsKpis({ totals, nodeCount }: TsKpisProps) {
         tooltip={
           <TooltipIcon
             description={
-              "Label index, string pool and PromQL query cache: memory the module holds outside any key, which MEMORY USAGE " +
+              "Label index and string pool: memory the module holds outside any key, which MEMORY USAGE " +
               `and TS.INFO cannot show. A floor, since some node overhead is not counted.${acrossNodes}`
             }
             size={14}

@@ -1,4 +1,4 @@
-// Series as the shared chart draws them, for the PromQL page and the MRANGE view alike.
+// Series as the shared chart draws them, for the MRANGE and RANGE views alike.
 
 // Over the series' finite values; null when it has none.
 export interface SeriesStats {

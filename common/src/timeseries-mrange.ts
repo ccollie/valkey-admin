@@ -1,5 +1,5 @@
 import { toReplyEntries } from "./timeseries"
-import { parsePrometheusDuration, parsePromqlValue } from "./timeseries-promql"
+import { parsePrometheusDuration } from "./timeseries-duration"
 
 // TS.MRANGE: one query of the MRANGE view. Commands are built here from the view's fields and
 // replies normalized here, so the server action and the UI share one definition of both.
@@ -257,11 +257,20 @@ export interface MrangeSeries {
   samples: MrangeSample[]
 }
 
+// RESP3 doubles arrive as numbers (Infinity and NaN included); RESP2 sends them as strings
+// such as "inf" or "-nan".
+export function parseSampleValue(value: string): number {
+  const v = value.trim().toLowerCase()
+  if (v === "+inf" || v === "inf" || v === "infinity" || v === "+infinity") return Infinity
+  if (v === "-inf" || v === "-infinity") return -Infinity
+  return v === "" ? NaN : Number(v)
+}
+
 export function toSample(row: unknown): MrangeSample | null {
   if (!Array.isArray(row) || row.length < 2) return null
   const t = Number(row[0])
   if (!Number.isFinite(t)) return null
-  const value = typeof row[1] === "number" ? row[1] : parsePromqlValue(String(row[1]))
+  const value = typeof row[1] === "number" ? row[1] : parseSampleValue(String(row[1]))
   return [t, Number.isFinite(value) ? value : null]
 }
 

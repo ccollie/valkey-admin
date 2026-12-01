@@ -14,15 +14,6 @@ const columns: TsColumn<NodeRow>[] = [
   { id: "share", header: "Share of series", className: "w-[22%]", cell: (row) => <ShareBar share={row.seriesShare} /> },
   { id: "index", header: "Index", align: "right", className: "w-24", cell: (row) => formatBytes(row.index.totalBytes) },
   { id: "pool", header: "String pool", align: "right", className: "w-28", cell: (row) => formatBytes(row.internedStringsBytes) },
-  {
-    id: "promql",
-    header: "PromQL running / queued",
-    align: "right",
-    className: "w-44",
-    cell: (row) => row.promql.available
-      ? `${formatCount(row.promql.running)} / ${formatCount(row.promql.queued)}`
-      : "—",
-  },
 ]
 
 // Cluster only: uneven series counts point at hot slots or skewed key naming.

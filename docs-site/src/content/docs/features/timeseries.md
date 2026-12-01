@@ -3,11 +3,11 @@ title: TimeSeries
 description: Series count, module memory, ingestion, and query load for the valkey-timeseries module
 ---
 
-The TimeSeries page is a dashboard for the valkey-timeseries module as a whole: how many series it holds, how much memory it uses outside your keys, how fast data is arriving, and whether the PromQL query pool is keeping up. To see which metrics and labels create the series, open the [Cardinality Explorer](/features/cardinality-explorer/) with the button at the top of the page; to chart particular keys, open [RANGE](/features/range/); to compare several sets of series on one chart, open [MRANGE](/features/mrange/); to run PromQL expressions against the series, open [PromQL](/features/promql-query/).
+The TimeSeries page is a dashboard for the valkey-timeseries module as a whole: how many series it holds, how much memory it uses outside your keys, and how fast data is arriving. To see which metrics and labels create the series, open the [Cardinality Explorer](/features/cardinality-explorer/) with the button at the top of the page; to chart particular keys, open [RANGE](/features/range/); to compare several sets of series on one chart, open [MRANGE](/features/mrange/).
 
 ## Requirements
 
-- The [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) module must be loaded. Figures come from the module's `INFO ts_index`, `INFO ts_string_interning`, and `INFO ts_promql` sections, plus the `ts.*` entries of `INFO commandstats`.
+- The [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) module must be loaded. Figures come from the module's `INFO ts_index` and `INFO ts_string_interning` sections, plus the `ts.*` entries of `INFO commandstats`.
 - In a cluster, every primary is queried and the figures are summed. A **Primaries** table shows each node's share.
 - The **Configuration** section uses `CONFIG GET ts.*`. If `CONFIG` is disabled or not permitted, the rest of the page still works.
 - **Module metrics**, **In-flight fan-outs**, **String interning**, and the descriptions in **Configuration** use `TS._DEBUG`, which is in the `admin` ACL category and is disabled until `ts.debug-mode` is enabled. See [Enabling TS._DEBUG](#enabling-ts_debug). Without it, those sections explain what is missing and the rest of the page works as before. **Module metrics** still lists most metrics, read from `INFO` instead (see [Without TS._DEBUG](#without-ts_debug)).
@@ -16,7 +16,7 @@ If the module is not loaded, the page explains that instead of showing an error.
 
 ## Refreshing
 
-The page refreshes every 10 seconds while it is open, and the refresh button reads immediately. Rates (calls per second, rejections per second) are computed between consecutive refreshes, so they appear from the second refresh onwards. In a cluster each primary's rate is computed on its own and the rates are added up. When a node's counters went backwards (it restarted, or `CONFIG RESETSTAT` ran on it), that node's counts start again from zero for the interval and the other nodes are unaffected. A rate is left blank only for an interval in which the set of primaries changed, such as after a failover.
+The page refreshes every 10 seconds while it is open, and the refresh button reads immediately. Rates (calls and failures per second) are computed between consecutive refreshes, so they appear from the second refresh onwards. In a cluster each primary's rate is computed on its own and the rates are added up. When a node's counters went backwards (it restarted, or `CONFIG RESETSTAT` ran on it), that node's counts start again from zero for the interval and the other nodes are unaffected. A rate is left blank only for an interval in which the set of primaries changed, such as after a failover.
 
 The trend charts keep the last 60 refreshes (10 minutes), including after you navigate away and back. If a refresh fails, the last figures stay on screen with the error above them.
 
@@ -36,7 +36,7 @@ or at startup with the module load argument `debug-mode yes`. When `CONFIG GET` 
 | --- | --- |
 | Series | Series in the label index |
 | Label terms | Distinct label names and label=value pairs in the index |
-| Module heap | Label index, string pool, and PromQL query cache: memory the module holds outside any key |
+| Module heap | Label index and string pool: memory the module holds outside any key |
 
 Trend charts show series, module heap, ingest calls per second, and read calls per second over the retained history. The ingest chart counts `TS.ADD`, `TS.MADD`, `TS.INCRBY`, `TS.DECRBY`, and `TS.ADDBULK` calls, not samples: one `TS.MADD` can carry many samples.
 
@@ -51,25 +51,10 @@ Trend charts show series, module heap, ingest calls per second, and read calls p
 | Series ID → key | The map from internal series IDs back to key names |
 | Index bookkeeping | The every-series posting list and tombstones for deleted series |
 | String pool | Interned label names and values |
-| PromQL query cache | Parsed `TS.QUERY` / `TS.QUERYRANGE` expressions kept for reuse (only on a build with PromQL) |
 
 The term dictionary and series ID map exclude their internal node overhead, so the totals are a lower bound. Every row except the string pool is *in addition to* your keys' `MEMORY USAGE`. Each series' `MEMORY USAGE` already includes its share of the string pool, so adding the pool to summed key memory counts it twice.
 
 **Unique terms per series** close to 1 means nearly every series adds a new label value, usually an unbounded label such as an ID or path.
-
-## PromQL Query Pool
-
-- **Running** compared with `ts.ts-promql-max-concurrent-queries`.
-- **Queued** compared with `ts.ts-promql-max-queued-queries`.
-- **Rejected**: queries refused because the queue was full, per second and since startup.
-- **Samples in flight** compared with `ts.ts-promql-max-samples-in-flight`: what running queries, and the shard reads served for them, have charged against the limit. These are running totals, not samples held in memory now. With the limit at `0` (unlimited) there is no meter.
-- **Cancelled by disconnect**: queries abandoned, queued or running, because their client disconnected, per second and since startup.
-
-**Query Cache** shows the cache of parsed expressions: entries compared with `ts.ts-promql-query-cache-max-entries`, the hit ratio and number of lookups since startup, evictions that kept the cache within its limits, and its estimated memory. When `ts.ts-promql-query-cache-max-entries` is `0`, the cache is disabled and the section says so.
-
-A build of the module without PromQL leaves `INFO ts_promql` empty. The section then says the build has no query pool.
-
-In a cluster, the limits shown are the per-node configuration multiplied by the number of primaries, and the counts are summed. A growing queue with rejections climbing means the pool is overrun: the queries are too slow, or there are too few workers for the load.
 
 ## Commands
 
@@ -140,6 +125,6 @@ Each choice keeps its last result, so you can switch between them without analyz
 
 ## Configuration
 
-The module's `ts.*` configuration from one node, grouped into general series defaults, PromQL, cluster fan-out, and index settings. The section is collapsed by default. Change values with `CONFIG SET` from Send Command.
+The module's `ts.*` configuration from one node, grouped into general series defaults, cluster fan-out, and index settings. The section is collapsed by default. Change values with `CONFIG SET` from Send Command.
 
 With debug mode on, `TS._DEBUG LIST_CONFIGS VERBOSE` adds detail to each parameter: a help icon with its description, type, default, and allowed range; values that differ from the default in bold, with the default beside them; and a lock on parameters that `CONFIG SET` cannot change at runtime. If `CONFIG GET` is unavailable, the values come from this listing instead.

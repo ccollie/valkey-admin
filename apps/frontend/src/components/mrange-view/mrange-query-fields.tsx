@@ -15,7 +15,7 @@ import {
   FilterByValueField,
   LatestSwitch
 } from "../timeseries-query/advanced-fields"
-import type { PromqlNameLookup } from "@common/src/timeseries-promql"
+import type { SeriesNameLookup } from "@common/src/timeseries-names"
 import type { MrangeQuery, MrangeQueryChanges } from "@/state/valkey-features/mrange/mrangeSlice"
 
 interface MrangeQueryFieldsProps {
@@ -23,7 +23,7 @@ interface MrangeQueryFieldsProps {
   errors: MrangeErrors
   cluster: boolean
   onChange: (changes: MrangeQueryChanges) => void
-  lookupNames: (lookup: PromqlNameLookup) => Promise<string[]>
+  lookupNames: (lookup: SeriesNameLookup) => Promise<string[]>
 }
 
 export function MrangeQueryFields({ query, errors, cluster, onChange, lookupNames }: MrangeQueryFieldsProps) {

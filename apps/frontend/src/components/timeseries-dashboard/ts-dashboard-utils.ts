@@ -37,10 +37,9 @@ export const formatMicros = (usec: number | null | undefined) => {
   return `${usec.toFixed(usec < 10 ? 1 : 0)} µs`
 }
 
-// Memory the module holds outside any key: the label index, the string pool, and the PromQL query
-// cache (zero on a build without PromQL).
+// Memory the module holds outside any key: the label index and the string pool.
 export const moduleHeapBytes = (totals: TsModuleStats) =>
-  totals.index.totalBytes + totals.internedStringsBytes + totals.promql.cache.bytes
+  totals.index.totalBytes + totals.internedStringsBytes
 
 export interface MemoryRow {
   id: string
@@ -90,14 +89,6 @@ export function buildMemoryRows(totals: TsModuleStats): MemoryRow[] {
         "its share, so do not add this to summed key memory.",
       bytes: totals.internedStringsBytes,
     },
-    ...(totals.promql.available
-      ? [{
-        id: "queryCache",
-        label: "PromQL query cache",
-        description: "Parsed TS.QUERY and TS.QUERYRANGE expressions kept for reuse. An estimate of what the entries hold.",
-        bytes: totals.promql.cache.bytes,
-      }]
-      : []),
   ]
   return rows.map((row) => ({ ...row, share: heap > 0 ? (row.bytes / heap) * 100 : 0 }))
 }
@@ -119,7 +110,6 @@ export interface ConfigGroup {
 const bareName = (name: string) => name.replace(/^ts\./, "")
 
 const CONFIG_GROUPS: { title: string; match: (name: string) => boolean }[] = [
-  { title: "PromQL", match: (name) => name.startsWith("ts-promql-") },
   { title: "Cluster fan-out", match: (name) => name.startsWith("ts-fanout-") || name.startsWith("ts-cluster-") },
   { title: "Index", match: (name) => name.startsWith("ts-index-") },
   { title: "General", match: () => true },
@@ -140,15 +130,7 @@ export function groupTsConfig(config: Record<string, string>, params: TsConfigPa
     groups[CONFIG_GROUPS.findIndex(({ match }) => match(bareName(entry.name)))].entries.push(entry)
   }
   // Series defaults first: they shape every new series.
-  return [groups[3], groups[0], groups[1], groups[2]].filter((group) => group.entries.length > 0)
-}
-
-// Pool limits from config; null when CONFIG was unavailable or the value is not a number.
-export function configNumber(config: Record<string, string>, name: string): number | null {
-  const raw = config[name]
-  if (raw == null || raw === "") return null
-  const n = Number(raw)
-  return Number.isFinite(n) ? n : null
+  return [groups[2], groups[0], groups[1]].filter((group) => group.entries.length > 0)
 }
 
 const DURATION_MS: Record<string, number> = { ms: 1, s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }

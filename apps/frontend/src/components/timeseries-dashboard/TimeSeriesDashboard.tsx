@@ -1,7 +1,7 @@
 import { useEffect } from "react"
 import { useSelector } from "react-redux"
 import { Link, useParams } from "react-router"
-import { ChartBarDecreasing, ChartLine, ChartNoAxesCombined, ChartSpline, RefreshCcw, SquareFunction } from "lucide-react"
+import { ChartBarDecreasing, ChartLine, ChartNoAxesCombined, ChartSpline, RefreshCcw } from "lucide-react"
 import { formatBytes } from "@common/src/bytes-conversion"
 import { PENDING } from "@common/src/constants"
 import { TS_CONFIG, TS_DASHBOARD } from "@common/src/timeseries-dashboard"
@@ -15,14 +15,13 @@ import { Typography } from "../ui/typography"
 import { TsKpis } from "./ts-kpis"
 import { TsTrendChart } from "./ts-trend-chart"
 import { TsMemoryBreakdown } from "./ts-memory-breakdown"
-import { TsPromqlPool } from "./ts-promql-pool"
 import { TsCommandTable } from "./ts-command-table"
 import { TsStringPool } from "./ts-string-pool"
 import { TsNodeTable } from "./ts-node-table"
 import { TsConfigTable } from "./ts-config-table"
 import { TsMetrics } from "./ts-metrics"
 import { TsInflight } from "./ts-inflight"
-import { useCardinalityPath, useMrangePath, usePromqlPath, useRangePath } from "./use-cardinality-path"
+import { useCardinalityPath, useMrangePath, useRangePath } from "./use-cardinality-path"
 import { formatBytesShort, formatCompact, formatCount, formatRate, moduleHeapBytes } from "./ts-dashboard-utils"
 import { useAppDispatch } from "@/hooks/hooks"
 import {
@@ -59,7 +58,6 @@ export const TimeSeriesDashboard = () => {
   const lastUpdatedAt = useSelector(selectTsDashboardLastUpdatedAt(connectionId))
   const pending = status === PENDING
   const cardinalityPath = useCardinalityPath()
-  const promqlPath = usePromqlPath()
   const mrangePath = useMrangePath()
   const rangePath = useRangePath()
 
@@ -136,16 +134,7 @@ export const TimeSeriesDashboard = () => {
             title="Read calls/s"
           />
         </div>
-        <div className="grid gap-4 xl:grid-cols-2">
-          <TsMemoryBreakdown totals={totals} />
-          <TsPromqlPool
-            cancelledPerSec={rates?.promqlCancelledPerSec ?? null}
-            config={snapshot.config}
-            nodeCount={nodeCount}
-            pool={totals.promql}
-            rejectedPerSec={rates?.promqlRejectedPerSec ?? null}
-          />
-        </div>
+        <TsMemoryBreakdown totals={totals} />
         <TsCommandTable commands={totals.commands} rates={rates} />
         <TsMetrics
           cluster={snapshot.cluster}
@@ -199,12 +188,6 @@ export const TimeSeriesDashboard = () => {
             <Link title="Query several sets of series with TS.MRANGE and compare them on one chart" to={mrangePath}>
               <ChartNoAxesCombined size={15} />
               MRANGE
-            </Link>
-          </Button>
-          <Button asChild size="sm" variant="outline">
-            <Link title="Evaluate PromQL expressions against this server's time series" to={promqlPath}>
-              <SquareFunction size={15} />
-              PromQL
             </Link>
           </Button>
           <Button

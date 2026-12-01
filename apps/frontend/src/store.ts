@@ -12,7 +12,6 @@ import keyBrowserReducer from "@/state/valkey-features/keys/keyBrowserSlice.ts"
 import hotKeysReducer from "@/state/valkey-features/hotkeys/hotKeysSlice.ts"
 import bigKeysReducer from "@/state/valkey-features/bigkeys/bigKeysSlice.ts"
 import cardinalityReducer from "@/state/valkey-features/cardinality/cardinalitySlice.ts"
-import promqlReducer from "@/state/valkey-features/promql/promqlSlice.ts"
 import mrangeReducer from "@/state/valkey-features/mrange/mrangeSlice.ts"
 import rangeReducer from "@/state/valkey-features/range/rangeSlice.ts"
 import timeSeriesDashboardReducer from "@/state/valkey-features/timeseries-dashboard/timeSeriesDashboardSlice.ts"
@@ -34,7 +33,6 @@ export const store = configureStore({
     [VALKEY.HOTKEYS.name]: hotKeysReducer,
     [VALKEY.BIGKEYS.name]: bigKeysReducer,
     [VALKEY.CARDINALITY.name]: cardinalityReducer,
-    [VALKEY.PROMQL.name]: promqlReducer,
     [VALKEY.MRANGE.name]: mrangeReducer,
     [VALKEY.RANGE.name]: rangeReducer,
     [VALKEY.TIMESERIES_DASHBOARD.name]: timeSeriesDashboardReducer,

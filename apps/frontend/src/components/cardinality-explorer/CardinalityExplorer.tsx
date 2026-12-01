@@ -20,7 +20,7 @@ import { CardinalityQueryForm } from "./cardinality-query-form"
 import { CardinalityTotals } from "./cardinality-totals"
 import { CardinalityTips } from "./cardinality-tips"
 import { CardinalitySection } from "./cardinality-section"
-import type { PromqlNameLookup } from "@common/src/timeseries-promql"
+import type { SeriesNameLookup } from "@common/src/timeseries-names"
 import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
 import { useAppDispatch } from "@/hooks/hooks"
 import {
@@ -33,7 +33,7 @@ import {
   selectCardinalityTotals
 } from "@/state/valkey-features/cardinality/cardinalitySlice"
 import { requestLabelStats } from "@/state/valkey-features/cardinality/cardinalityRequests"
-import { requestPromqlNames } from "@/state/valkey-features/promql/promqlRequests"
+import { requestSeriesNames } from "@/state/valkey-features/series-names/seriesNames"
 import { cn } from "@/lib/utils"
 
 export const CardinalityExplorer = () => {
@@ -53,7 +53,7 @@ export const CardinalityExplorer = () => {
 
   // Completion for the selector editor, answered by TS.METRICNAMES / TS.LABELNAMES / TS.LABELVALUES.
   const lookupNames = useCallback(
-    (lookup: PromqlNameLookup) => requestPromqlNames(dispatch, connectionId, lookup),
+    (lookup: SeriesNameLookup) => requestSeriesNames(dispatch, connectionId, lookup),
     [dispatch, connectionId],
   )
 

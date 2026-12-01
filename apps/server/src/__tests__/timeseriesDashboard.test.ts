@@ -42,8 +42,6 @@ const info = (series: number) => [
   "# ts_string_interning",
   "ts_string_interning_bytes:256",
   "ts_string_interning_strings:12",
-  "# ts_promql",
-  "ts_promql_queries_rejected_total:0",
   "# Commandstats",
   "cmdstat_ts.add:calls=3,usec=30,usec_per_call=10.00,rejected_calls=0,failed_calls=0",
   "",
@@ -57,7 +55,7 @@ describe("getTimeSeriesDashboardStats", () => {
     await getTimeSeriesDashboardStats(client as any, mockWs as any, { connectionId: "c1" })
 
     const commands = client.customCommand.mock.calls.map((c: any) => c.arguments[0])
-    assert.deepStrictEqual(commands[0], ["INFO", "ts_index", "ts_string_interning", "ts_promql", "commandstats"])
+    assert.deepStrictEqual(commands[0], ["INFO", "ts_index", "ts_string_interning", "commandstats"])
     assert.deepStrictEqual(commands[1], ["CONFIG", "GET", "ts.*"])
     const [msg] = parse(messages)
     assert.strictEqual(msg.type, VALKEY.TIMESERIES_DASHBOARD.statsFulfilled)
