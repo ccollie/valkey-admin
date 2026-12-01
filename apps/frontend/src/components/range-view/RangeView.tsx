@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useSelector } from "react-redux"
 import { Link, useParams } from "react-router"
 import { ChartLine, ChartSpline, Play, Plus, ZoomOut } from "lucide-react"
-import { CARDINALITY } from "@common/src/timeseries-cardinality"
 import { AppHeader } from "../ui/app-header"
 import RouteContainer from "../ui/route-container"
 import { Button } from "../ui/button"
@@ -12,15 +11,12 @@ import { Typography } from "../ui/typography"
 import { createColorAssigner } from "../timeseries-chart/chart-data"
 import { DisplayModeToggle } from "../timeseries-chart/display-mode-toggle"
 import { QueryChartPanel } from "../timeseries-chart/query-chart-panel"
+import { useZoomableRange } from "../timeseries-chart/use-zoomable-range"
 import { useTimeSeriesPath } from "../timeseries-dashboard/use-cardinality-path"
 import { RangeQueryRow } from "./range-query-row"
 import { buildRangeChart } from "./range-chart-data"
 import { useRangeRun } from "./use-range-run"
-import type { MrangeRange } from "@common/src/timeseries-mrange"
-import type { TimeWindow } from "../timeseries-chart/zoom"
-import type { PromqlNameLookup } from "@common/src/timeseries-promql"
-import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
-import type { KeyPickerSource } from "./key-picker-dialog"
+import { useKeyPickerSource } from "./use-key-picker-source"
 import { useAppDispatch } from "@/hooks/hooks"
 import {
   displayModeChanged,
@@ -32,9 +28,6 @@ import {
   rangeChanged,
   selectRangeEntry
 } from "@/state/valkey-features/range/rangeSlice"
-import { requestRangeKeys, requestRangeSeries } from "@/state/valkey-features/range/rangeRequests"
-import { requestPromqlNames } from "@/state/valkey-features/promql/promqlRequests"
-import { requestLabelStats } from "@/state/valkey-features/cardinality/cardinalityRequests"
 
 // Charts single time-series keys with TS.RANGE: one key per query, every query on one chart.
 export const RangeView = () => {
@@ -48,31 +41,8 @@ export const RangeView = () => {
   // One per mounted page, so a line keeps its color across runs while it stays in them.
   const [colorFor] = useState(createColorAssigner)
 
-  // Suggestions for the key fields, answered by SCAN … TYPE TSDB-TYPE.
-  const suggestKeys = useCallback(
-    (prefix: string) => requestRangeKeys(dispatch, connectionId, prefix),
-    [dispatch, connectionId],
-  )
-
-  // The key picker: TS.MGET WITHLABELS for its selector, with the selector's completion and metrics
-  // explorer built as the MRANGE view builds them. The last selector is shared by every query's picker.
-  const [pickerSelector, setPickerSelector] = useState("")
-  const findSeries = useCallback(
-    (selector: string) => requestRangeSeries(dispatch, connectionId, selector),
-    [dispatch, connectionId],
-  )
-  const lookupNames = useCallback(
-    (lookup: PromqlNameLookup) => requestPromqlNames(dispatch, connectionId, lookup),
-    [dispatch, connectionId],
-  )
-  const labelStats = useCallback<LabelStatsFetcher>(
-    ({ filter, label }) => requestLabelStats(dispatch, connectionId, { match: filter, focusLabel: label ?? "", topN: CARDINALITY.MAX_TOP_N }),
-    [dispatch, connectionId],
-  )
-  const keyPicker = useMemo<KeyPickerSource>(
-    () => ({ findSeries, lookupNames, labelStats, selector: pickerSelector, onSelectorChange: setPickerSelector }),
-    [findSeries, lookupNames, labelStats, pickerSelector],
-  )
+  // Suggestions for the key fields and the key picker. The last selector is shared by every query's picker.
+  const { suggestKeys, keyPicker } = useKeyPickerSource(connectionId)
 
   useEffect(() => {
     dispatch(pageOpened({ connectionId }))
@@ -82,27 +52,10 @@ export const RangeView = () => {
   const runs = entry?.runs
   const chart = useMemo(() => buildRangeChart(queries ?? [], runs ?? {}, colorFor), [queries, runs, colorFor])
 
-  // A zoom passes the range from before the first zoom as `zoomOrigin`; anything else leaves it out,
-  // which clears it.
-  const changeRange = (range: MrangeRange, zoomOrigin?: MrangeRange | null) => {
+  const { changeRange, zoom, resetZoom } = useZoomableRange(entry, (range, zoomOrigin) => {
     dispatch(rangeChanged(zoomOrigin === undefined ? { connectionId, range } : { connectionId, range, zoomOrigin }))
     rerun(range)
-  }
-  // The chart commits a gesture that a rebuild cuts short with the onZoom it was given on an earlier
-  // render, so the zoom and reset handlers read the latest entry, and rerun the latest queries, from here.
-  const latestRef = useRef({ entry, changeRange })
-  useLayoutEffect(() => {
-    latestRef.current = { entry, changeRange }
   })
-
-  const zoom = ([start, end]: TimeWindow) => {
-    const { entry, changeRange } = latestRef.current
-    if (entry) changeRange({ kind: "absolute", start: Math.round(start), end: Math.round(end) }, entry.zoomOrigin ?? entry.range)
-  }
-  const resetZoom = () => {
-    const { entry, changeRange } = latestRef.current
-    if (entry?.zoomOrigin) changeRange(entry.zoomOrigin)
-  }
 
   if (!entry) return null
 
@@ -131,7 +84,7 @@ export const RangeView = () => {
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <DateRangePicker allowAll onChange={(range) => changeRange(range)} value={entry.range} />
+          <DateRangePicker allowAll onChange={changeRange} value={entry.range} />
           {/* Here rather than in the chart, so it is still reachable when an empty result replaces the chart. */}
           {entry.zoomOrigin && (
             <Button onClick={resetZoom} size="sm" variant="outline">
