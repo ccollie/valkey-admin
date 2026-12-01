@@ -42,6 +42,7 @@ export default defineConfig({
 						{ label: 'Cardinality Explorer', slug: 'features/cardinality-explorer' },
 						{ label: 'MRANGE', slug: 'features/mrange' },
 						{ label: 'RANGE', slug: 'features/range' },
+						{ label: 'Anomalies', slug: 'features/anomalies' },
 					],
 				},
 				{
