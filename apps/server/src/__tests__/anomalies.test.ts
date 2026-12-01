@@ -62,6 +62,18 @@ describe("runOutliersQuery", () => {
     assert.strictEqual(Number.isInteger(msg.payload.elapsedMs), true)
   })
 
+  it("sends MAD with the Harrell-Davis estimator through to Valkey", async () => {
+    const { mockWs, messages } = createMockWs()
+    const client = createMockClient({ "TS.OUTLIERS": reply })
+    const mad: OutliersCommand = { ...command, method: "mad", params: { ...DEFAULT_OUTLIER_PARAMS, estimator: "harrell-davis" } }
+
+    await runOutliersQuery(client as any, mockWs as any, { ...payload, command: mad })
+
+    assert.deepStrictEqual(client.customCommand.mock.calls[0].arguments[0],
+      ["TS.OUTLIERS", "cpu:1", "-", "+", "METHOD", "MAD", "ESTIMATOR", "HARRELL-DAVIS", "DIRECTION", "BOTH", "OUTPUT", "FULL"])
+    assert.strictEqual(parse(messages)[0].type, VALKEY.ANOMALIES.queryFulfilled)
+  })
+
   it("reports a missing key as missingKey", async () => {
     const { mockWs, messages } = createMockWs()
     const client = createMockClient({ "TS.OUTLIERS": new Error("TSDB: the key does not exist") })
@@ -164,6 +176,7 @@ describe("runOutliersQuery", () => {
       ["method", { ...command, method: "rcf" as any }],
       ["direction", { ...command, direction: "sideways" as any }],
       ["esd variant", { ...command, method: "esd", params: { ...DEFAULT_OUTLIER_PARAMS, esdVariant: "fast" as any } }],
+      ["estimator not in the list", { ...command, method: "mad", params: { ...DEFAULT_OUTLIER_PARAMS, estimator: "foo" as any } }],
       ["empty key", { ...command, key: "  " }],
       ["threshold", { ...command, params: { ...DEFAULT_OUTLIER_PARAMS, threshold: "-1" } }],
       ["alpha", { ...command, method: "esd", params: { ...DEFAULT_OUTLIER_PARAMS, alpha: "2" } }],

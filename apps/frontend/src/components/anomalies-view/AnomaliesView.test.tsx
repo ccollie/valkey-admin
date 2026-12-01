@@ -75,6 +75,7 @@ const payload = (changes: Partial<OutliersPayload> = {}): OutliersPayload => ({
   direction: "both",
   parameters: {},
   fences: FENCES,
+  controlLimits: null,
   points: Array.from({ length: 1440 }, (_, i): [number, number] => [T + i * 1000, i % 7]),
   anomalies: [{ t: T + 5000, value: 9, score: 4.2, signal: 1 }, { t: T + 9000, value: -4, score: 3.14159, signal: -1 }],
   sampleCount: 1440,
@@ -239,6 +240,24 @@ describe("AnomaliesView", () => {
   it("leaves the fences out of an ESD summary, and the time out while pending", () => {
     renderView(ranWith({ status: "pending", elapsedMs: null, result: payload({ method: "esd", fences: null, anomalies: [], anomalyCount: 1 }) }))
     expect(screen.getByText("1 anomaly in 1,440 samples · esd")).toBeInTheDocument()
+  })
+
+  it("gives EWMA's control limits in place of fences", () => {
+    const controlLimits = { lower: 202_860_000, upper: 339_470_000, center: 271_000_000 }
+    const result = payload({ method: "ewma", fences: null, controlLimits, anomalies: [], anomalyCount: 0, sampleCount: 240 })
+    renderView(ranWith({ elapsedMs: 5, result }))
+    expect(screen.getByText("0 anomalies in 240 samples · ewma · control limits 202.86M to 339.47M · 5 ms")).toBeInTheDocument()
+  })
+
+  it("leaves a missing control limit open", () => {
+    const controlLimits = { lower: null, upper: 8.4, center: null }
+    renderView(ranWith({ result: payload({ method: "ewma", fences: null, controlLimits }) }))
+    expect(screen.getByText("2 anomalies in 1,440 samples · ewma · control limits -∞ to 8.4 · 12 ms")).toBeInTheDocument()
+  })
+
+  it("gives the fences of a Double MAD run", () => {
+    renderView(ranWith({ result: payload({ method: "double-mad", fences: { lower: 8, upper: 95.5, center: 50 } }) }))
+    expect(screen.getByText("2 anomalies in 1,440 samples · double-mad · fences 8 to 95.5 · 12 ms")).toBeInTheDocument()
   })
 
   it("notes a decimated line and a capped anomaly list", () => {

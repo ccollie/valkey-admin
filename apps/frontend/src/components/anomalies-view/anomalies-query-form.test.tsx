@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { formatCommandLine } from "@common/src/command-restrictions"
 import { resolveRange } from "@common/src/timeseries-mrange"
@@ -28,6 +28,7 @@ const result: OutliersPayload = {
   direction: "both",
   parameters: {},
   fences: null,
+  controlLimits: null,
   points: [],
   anomalies: [],
   sampleCount: 0,
@@ -81,9 +82,70 @@ describe("AnomaliesQueryForm", () => {
     expect(onChange).toHaveBeenCalledWith({ method: "iqr" })
   })
 
-  it.each([["modified-zscore", "3.5"], ["iqr", "1.5"]] as const)("uses %s's default threshold %s", (method, placeholder) => {
-    renderForm(query({ method }))
-    expect(screen.getByRole("textbox", { name: "Threshold" })).toHaveAttribute("placeholder", placeholder)
+  it.each([["modified-zscore", "3.5"], ["iqr", "1.5"], ["mad", "3"], ["double-mad", "3"]] as const)(
+    "uses %s's default threshold %s", (method, placeholder) => {
+      renderForm(query({ method }))
+      expect(screen.getByRole("textbox", { name: "Threshold" })).toHaveAttribute("placeholder", placeholder)
+    })
+
+  it("lists the methods in order", () => {
+    renderForm(query())
+    const options = within(screen.getByRole("combobox", { name: "Method" })).getAllByRole("option")
+    expect(options.map((o) => [o.getAttribute("value"), o.textContent])).toEqual([
+      ["zscore", "Z-score"],
+      ["modified-zscore", "Modified Z-score"],
+      ["iqr", "IQR"],
+      ["mad", "MAD"],
+      ["double-mad", "Double MAD"],
+      ["esd", "ESD"],
+      ["ewma", "EWMA"],
+    ])
+  })
+
+  it.each(["mad", "double-mad"] as const)("shows Threshold and Estimator for %s", (method) => {
+    const { onChange } = renderForm(query({ method }))
+    expect(screen.getByRole("textbox", { name: "Threshold" })).toBeInTheDocument()
+    expect(screen.queryByRole("textbox", { name: "Alpha" })).toBeNull()
+    const estimator = screen.getByRole("combobox", { name: "Estimator" })
+    expect(estimator).toHaveValue("invariant")
+    expect(within(estimator).getAllByRole("option").map((o) => [o.getAttribute("value"), o.textContent])).toEqual([
+      ["invariant", "Invariant"],
+      ["simple", "Simple"],
+      ["harrell-davis", "Harrell-Davis"],
+    ])
+
+    fireEvent.change(estimator, { target: { value: "harrell-davis" } })
+    expect(onChange).toHaveBeenCalledWith({ params: { ...DEFAULT_OUTLIER_PARAMS, estimator: "harrell-davis" } })
+  })
+
+  it("shows no Estimator for the methods that do not take one", () => {
+    renderForm(query({ method: "iqr" }))
+    expect(screen.queryByRole("combobox", { name: "Estimator" })).toBeNull()
+  })
+
+  it("shows only Alpha for EWMA, with its default as placeholder", () => {
+    const { onChange } = renderForm(query({ method: "ewma" }))
+    expect(screen.queryByRole("textbox", { name: "Threshold" })).toBeNull()
+    expect(screen.queryByRole("textbox", { name: "Max outliers" })).toBeNull()
+    expect(screen.queryByRole("combobox", { name: "ESD variant" })).toBeNull()
+    expect(screen.queryByRole("combobox", { name: "Estimator" })).toBeNull()
+    const alpha = screen.getByRole("textbox", { name: "Alpha" })
+    expect(alpha).toHaveAttribute("placeholder", "0.3")
+
+    fireEvent.change(alpha, { target: { value: "1" } })
+    expect(onChange).toHaveBeenCalledWith({ params: { ...DEFAULT_OUTLIER_PARAMS, alpha: "1" } })
+  })
+
+  it("marks an EWMA alpha outside (0, 1] and accepts 1", () => {
+    renderForm(query({ method: "ewma", params: { ...DEFAULT_OUTLIER_PARAMS, alpha: "0" } }))
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a value above 0, up to 1")
+    expect(screen.getByRole("textbox", { name: "Alpha" })).toHaveAttribute("aria-invalid", "true")
+    expect(screen.getByRole("button", { name: "Run" })).toBeDisabled()
+
+    cleanup()
+    renderForm(query({ method: "ewma", params: { ...DEFAULT_OUTLIER_PARAMS, alpha: "1" } }))
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(screen.getByRole("button", { name: "Run" })).toBeEnabled()
   })
 
   it("shows ALPHA, MAX_OUTLIERS and Hybrid/Classic for ESD instead of threshold", () => {
@@ -133,6 +195,15 @@ describe("AnomaliesQueryForm", () => {
     await user.click(screen.getByRole("button", { name: "Copy as a TS.OUTLIERS command" }))
     const expected = formatCommandLine(buildOutliersArgs(toOutliersCommand(q), resolveRange({ kind: "all" }, Date.now())))
     expect(expected).toBe("TS.OUTLIERS \"my key\" - + METHOD ESD ALPHA 0.1 HYBRID DIRECTION POSITIVE OUTPUT FULL")
+    await expect(navigator.clipboard.readText()).resolves.toBe(expected)
+  })
+
+  it("copies a MAD command with its estimator and threshold", async () => {
+    const q = query({ method: "mad", params: { ...DEFAULT_OUTLIER_PARAMS, threshold: "2.5", estimator: "simple" } })
+    const { user } = renderForm(q)
+    await user.click(screen.getByRole("button", { name: "Copy as a TS.OUTLIERS command" }))
+    const expected = formatCommandLine(buildOutliersArgs(toOutliersCommand(q), resolveRange({ kind: "all" }, Date.now())))
+    expect(expected).toBe("TS.OUTLIERS cpu:1 - + METHOD MAD ESTIMATOR SIMPLE THRESHOLD 2.5 DIRECTION BOTH OUTPUT FULL")
     await expect(navigator.clipboard.readText()).resolves.toBe(expected)
   })
 
