@@ -67,6 +67,12 @@ describe("QueryChartPanel", () => {
     expect(mocked.chartProps.at(-1)?.onZoom).toBe(onZoom)
   })
 
+  it("passes the overlay to the chart", () => {
+    const overlay = { markers: [{ t: T, v: 1, direction: 1 as const }], band: { lower: 0, upper: 2, center: 1 } }
+    renderPanel({ overlay })
+    expect(mocked.chartProps.at(-1)?.overlay).toBe(overlay)
+  })
+
   it("the no-samples state offers Show all data and Reset zoom", async () => {
     const { onShowAllData, onResetZoom, user } = renderPanel({ chart: chartWith([]) })
     expect(screen.getByText(/^No samples between/)).toBeInTheDocument()

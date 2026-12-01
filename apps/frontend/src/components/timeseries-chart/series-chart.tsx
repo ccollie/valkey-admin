@@ -7,6 +7,7 @@ import { isDarkTheme, readPalette, resolveCssColor, subscribeToTheme, type Chart
 import { seriesExtent, typicalStep, type GraphSeries } from "./chart-data"
 import { attachGestures, selectedWindow, selectUnlessPanning, type GestureOptions } from "./chart-gestures"
 import { ChartHover } from "./chart-hover"
+import { drawBand, drawMarkers, overlayYExtent, type ChartOverlay, type OverlayColors } from "./chart-overlay"
 import { GraphLegend } from "./graph-legend"
 import { SimpleLegend } from "./simple-legend"
 import { createChartHover, type ChartHoverController } from "./hover-controller"
@@ -46,6 +47,7 @@ const X_TICK_SPACE = 120
 const SINGLE_TIME_PAD = 30_000
 
 const areaFill = (stroke: string) => `color-mix(in srgb, ${stroke} 25%, transparent)`
+const OVERLAY_BAND_FILL = "color-mix(in srgb, var(--chart-2) 12%, transparent)"
 
 const NO_SELECTION = { left: 0, top: 0, width: 0, height: 0 }
 
@@ -59,6 +61,14 @@ function timeRange(domain: [number, number] | null, drawn: GraphSeries[]): [numb
 // A stack's y axis always shows 0, where the bottom series fills down to.
 const stackedRange: uPlot.Range.Function = (_u, min, max) =>
   min == null || max == null ? [min, max] : uPlot.rangeNum(Math.min(0, min), max, 0.1, true)
+
+// The y axis reaches the overlay's fences as well as the samples, padded as uPlot pads the samples alone.
+const overlayRange = (overlay: () => ChartOverlay | null): uPlot.Range.Function => (_u, min, max) => {
+  const extent = overlayYExtent(overlay())
+  const from = extent ? Math.min(min ?? extent[0], extent[0]) : min
+  const to = extent ? Math.max(max ?? extent[1], extent[1]) : max
+  return from == null || to == null ? [from, to] : uPlot.rangeNum(from, to, 0.1, true)
+}
 
 // What uPlot passes the setSeries hook: setSeries' options, which its types give as a Series.
 type SetSeriesOptions = Parameters<uPlot["setSeries"]>[1]
@@ -93,6 +103,8 @@ interface ChartOptionsInput {
   hover: ChartHoverController
   // Called with a released drag selection; null leaves dragging off.
   onSelect: ((u: uPlot) => void) | null
+  // Read whenever the chart draws, so a new overlay needs only a redraw; null draws no overlay.
+  overlay: (() => ChartOverlay | null) | null
 }
 
 interface ChartOptionsResult {
@@ -101,7 +113,9 @@ interface ChartOptionsResult {
   strokes: string[]
 }
 
-function chartOptions({ width, table, displayMode, hidden, palette, host, xRange, hover, onSelect }: ChartOptionsInput): ChartOptionsResult {
+function chartOptions({
+  width, table, displayMode, hidden, palette, host, xRange, hover, onSelect, overlay,
+}: ChartOptionsInput): ChartOptionsResult {
   // Most series share the theme's few chart colors, so each distinct color is resolved once.
   const resolved = new Map<string, string>()
   const resolve = (color: string) => {
@@ -120,6 +134,23 @@ function chartOptions({ width, table, displayMode, hidden, palette, host, xRange
   const ticks = { ...frame, size: 6 }
   // Dashed lines across the plot at each labeled tick, on both axes.
   const grid = { ...frame, dash: [3, 3] }
+  // The band lies under the series and the markers over them.
+  let overlayHooks: Partial<uPlot.Hooks.Arrays> = {}
+  if (overlay) {
+    const colors: OverlayColors = {
+      marker: resolve("var(--destructive)"),
+      band: resolve(OVERLAY_BAND_FILL),
+      fence: resolve("var(--muted-foreground)"),
+      ring: palette.background,
+    }
+    overlayHooks = {
+      drawClear: [(u) => {
+        const band = overlay()?.band
+        if (band) drawBand(u, band, colors)
+      }],
+      draw: [(u) => drawMarkers(u, overlay()?.markers ?? [], colors), ...(hover.hooks.draw ?? [])],
+    }
+  }
 
   const options: uPlot.Options = {
     width,
@@ -127,7 +158,7 @@ function chartOptions({ width, table, displayMode, hidden, palette, host, xRange
     // x values are milliseconds, as the series' times are.
     ms: 1,
     legend: { show: false },
-    hooks: { ...hover.hooks, setSeries: [emphasizeFocused], ...(onSelect && { setSelect: [onSelect] }) },
+    hooks: { ...hover.hooks, setSeries: [emphasizeFocused], ...(onSelect && { setSelect: [onSelect] }), ...overlayHooks },
     // A focused series is drawn thicker, and the others stay as they are rather than fading.
     focus: { alpha: 1 },
     // Only the time line follows the pointer: no per-series hover points. The line nearest the pointer is
@@ -141,8 +172,8 @@ function chartOptions({ width, table, displayMode, hidden, palette, host, xRange
     },
     scales: {
       x: { time: true, range: (_u, min, max) => xRange() ?? [min, max] },
-      // The y axis fits the series shown inside the visible time window.
-      y: stacked ? { range: stackedRange } : {},
+      // The y axis fits the series shown inside the visible time window, and an overlay's fences.
+      y: stacked ? { range: stackedRange } : overlay ? { range: overlayRange(overlay) } : {},
     },
     axes: [
       {
@@ -204,6 +235,8 @@ interface SeriesChartProps {
   onZoom?: (window: TimeWindow) => void
   // Widest window a gesture may reach; defaults to MAX_ZOOM_SPAN.
   maxZoomSpan?: number
+  // Markers and a band drawn with the series, in lines and area modes.
+  overlay?: ChartOverlay | null
 }
 
 export function SeriesChart({
@@ -216,8 +249,11 @@ export function SeriesChart({
   onHiddenChange,
   onZoom,
   maxZoomSpan,
+  overlay = null,
 }: SeriesChartProps) {
   const zoomable = onZoom !== undefined
+  // The chart's hooks and y range come with its options, so gaining or losing an overlay rebuilds it.
+  const hasOverlay = overlay !== null
   const stacked = displayMode === "stacked"
   const visible = useMemo(() => series.filter((s) => !hidden.has(s.key)), [series, hidden])
   // Lines draw every series and hide some with setSeries; a stack is of the visible series only.
@@ -243,7 +279,12 @@ export function SeriesChart({
   const rootRef = useRef<HTMLDivElement>(null)
   const plotRef = useRef<uPlot | null>(null)
   // What the live chart was last given, so an update sends only what changed.
-  const drawnRef = useRef<{ data: uPlot.AlignedData; hidden: ReadonlySet<string>; xRange: [number, number] | null } | null>(null)
+  const drawnRef = useRef<{
+    data: uPlot.AlignedData
+    hidden: ReadonlySet<string>
+    xRange: [number, number] | null
+    overlay: ChartOverlay | null
+  } | null>(null)
   // What the time axis shows: the x scale's range function answers it for every setScale.
   const xRangeRef = useRef(xRange)
   // A gesture's window that is on the axis and not yet committed. While there is one, the axis keeps
@@ -256,6 +297,8 @@ export function SeriesChart({
   const latestRef = useRef({ table, data, hidden })
   const onZoomRef = useRef(onZoom)
   const maxZoomSpanRef = useRef(maxZoomSpan)
+  // Read by the chart's draw hooks and y range, so a new overlay needs only a redraw.
+  const overlayRef = useRef(overlay)
 
   // Declared first, so the effects below see this render's values.
   useLayoutEffect(() => {
@@ -263,6 +306,7 @@ export function SeriesChart({
     if (uncommittedRef.current === null) xRangeRef.current = xRange
     onZoomRef.current = onZoom
     maxZoomSpanRef.current = maxZoomSpan
+    overlayRef.current = overlay
   })
 
   // Declared before the chart's effect, so on unmount this cleanup runs before the chart's.
@@ -311,12 +355,13 @@ export function SeriesChart({
       xRange: () => xRangeRef.current,
       hover,
       onSelect: zoomable ? onSelect : null,
+      overlay: hasOverlay ? () => overlayRef.current : null,
     })
     const plot = new uPlot(options, data, root)
     const colors = new Map(table.series.map((s, i) => [s.key, strokes[i]]))
     const stopHover = hover.attach(plot, { figure, colors, ring: palette.background })
     plotRef.current = plot
-    drawnRef.current = { data, hidden, xRange: xRangeRef.current }
+    drawnRef.current = { data, hidden, xRange: xRangeRef.current, overlay: overlayRef.current }
     const gestures: GestureOptions = {
       getWindow: () => {
         const { min, max } = plot.scales.x
@@ -350,7 +395,7 @@ export function SeriesChart({
       const uncommitted = uncommittedRef.current
       if (uncommitted && mountedRef.current) onZoomRef.current?.(uncommitted)
     }
-  }, [seriesKeys, displayMode, palette, hasVisible, hover, zoomable])
+  }, [seriesKeys, displayMode, palette, hasVisible, hover, zoomable, hasOverlay])
 
   useLayoutEffect(() => {
     const plot = plotRef.current
@@ -383,6 +428,19 @@ export function SeriesChart({
     plot.setScale("x", { min: xMin, max: xMax })
     drawn.xRange = [xMin, xMax]
   }, [xMin, xMax])
+
+  useLayoutEffect(() => {
+    const plot = plotRef.current
+    const drawn = drawnRef.current
+    if (!plot || !drawn || drawn.overlay === overlay) return
+    const extent = overlayYExtent(overlay)
+    const drawnExtent = overlayYExtent(drawn.overlay)
+    drawn.overlay = overlay
+    // New fences move the y axis, which only setting the scales again re-ranges; new markers alone
+    // keep the paths and scales.
+    if (extent?.[0] !== drawnExtent?.[0] || extent?.[1] !== drawnExtent?.[1]) plot.redraw()
+    else plot.redraw(false)
+  }, [overlay])
 
   useEffect(() => {
     const figure = figureRef.current
