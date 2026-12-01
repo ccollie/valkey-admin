@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import CodeMirror from "@uiw/react-codemirror"
 import { BookOpen, Filter } from "lucide-react"
-import { ValkeyPrometheusClient } from "../promql-query/promql-codemirror"
 import { MetricsExplorerDialog } from "../metrics-explorer/metrics-explorer-dialog"
 import { Button } from "../ui/button"
 import { filterEditorExtensions } from "./series-filter-extensions"
+import { SeriesNameClient } from "./series-name-client"
 import { applyExplorerResult, explorerTarget, type ExplorerTarget } from "./explorer-target"
 import type { EditorView } from "@codemirror/view"
-import type { PromqlNameLookup } from "@common/src/timeseries-promql"
+import type { SeriesNameLookup } from "@common/src/timeseries-names"
 import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
 import { cn } from "@/lib/utils"
 
@@ -17,7 +17,7 @@ interface SeriesFilterInputProps {
   // Runs on Enter, or Mod-Enter when multiline.
   onSubmit: () => void
   // Fetches names for completion; leave it out to only highlight and lint.
-  lookupNames?: (lookup: PromqlNameLookup) => Promise<string[]>
+  lookupNames?: (lookup: SeriesNameLookup) => Promise<string[]>
   // Fetches TS.LABELSTATS for a selector; passing it shows the metrics explorer icon.
   labelStats?: LabelStatsFetcher
   // One selector per line, each its own FILTER argument (split them with filterArgs).
@@ -66,8 +66,8 @@ export function SeriesFilterInput({
         ariaLabel,
         multiline,
         placeholder,
-        // Caches lookups for the editor's life, as the PromQL editor does.
-        names: completes ? new ValkeyPrometheusClient((lookup) => lookupRef.current!(lookup), () => []) : undefined,
+        // Caches lookups for the editor's life.
+        names: completes ? new SeriesNameClient((lookup) => lookupRef.current!(lookup)) : undefined,
         submit: () => submitRef.current(),
       }),
     [ariaLabel, multiline, placeholder, completes],

@@ -16,8 +16,8 @@ export interface SeriesFilterConfig {
 
 const treeOf = (state: EditorState) => ensureSyntaxTree(state, state.doc.length, 50) ?? syntaxTree(state)
 
-// Syntax highlighting, completion and linting for FILTER series selectors, the counterpart of
-// codemirror-promql's PromQLExtension. Highlight colors come from the editor's HighlightStyle.
+// Syntax highlighting, completion and linting for FILTER series selectors. Highlight colors come
+// from the editor's HighlightStyle.
 export function seriesFilter({ multiline = false, names, lint = true }: SeriesFilterConfig = {}): Extension {
   // The configured language shares the base language's data facet, so completion registers on either.
   const language = multiline ? seriesFilterLanguage.configure({ dialect: "lines" }) : seriesFilterLanguage

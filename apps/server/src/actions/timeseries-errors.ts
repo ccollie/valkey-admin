@@ -10,11 +10,11 @@ import { VALKEY, TS_MODULE_PROBE_ARGS, hasTsModuleInfo } from "valkey-common"
 import { parseInfo } from "../utils"
 import { runIndexCommand, safeSend } from "./utils"
 
-// Error handling shared by the valkey-timeseries query actions (PromQL, MRANGE).
+// Error handling shared by the valkey-timeseries query actions (series names, MRANGE, RANGE).
 
 export const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
-// "ERR unknown command 'TS.QUERY', with args beginning with: 'up'" → "TS.QUERY"
+// "ERR unknown command 'TS.LABELNAMES', with args beginning with: 'LIMIT'" → "TS.LABELNAMES"
 export const unknownCommand = (error: string): string | null => {
   if (!/unknown command/i.test(error)) return null
   return /unknown command '([^']+)'/i.exec(error)?.[1].toUpperCase() ?? ""

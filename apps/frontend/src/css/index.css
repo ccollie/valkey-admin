@@ -94,12 +94,12 @@
   --tw-dark-border: oklch(55.1% 0.027 264.364);
   --tw-accent: rgba(86, 118, 248, 0.5);
   --tw-accent2: rgba(255, 136, 138, 0.4);
-  /* PromQL syntax highlighting */
-  --promql-number: #09885a;
-  --promql-string: #a31515;
-  --promql-keyword: #008080;
-  --promql-label: #800000;
-  --promql-comment: #888;
+  /* Series filter syntax highlighting */
+  --syntax-number: #09885a;
+  --syntax-string: #a31515;
+  --syntax-keyword: #008080;
+  --syntax-label: #800000;
+  --syntax-comment: #888;
 }
 
 .dark {
@@ -129,11 +129,11 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
-  --promql-number: #22c55e;
-  --promql-string: #fca5a5;
-  --promql-keyword: #14bfad;
-  --promql-label: #ff8585;
-  --promql-comment: #9ca3af;
+  --syntax-number: #22c55e;
+  --syntax-string: #fca5a5;
+  --syntax-keyword: #14bfad;
+  --syntax-label: #ff8585;
+  --syntax-comment: #9ca3af;
 }
 
 @layer base {

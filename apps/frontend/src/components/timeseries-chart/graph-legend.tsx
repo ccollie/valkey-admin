@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent, type MouseEvent } from "react"
 import { ChevronRight } from "lucide-react"
-import { escapePromqlString, maybeQuoteLabelName } from "@common/src/timeseries-promql"
+import { escapeLabelValue, maybeQuoteLabelName } from "@common/src/timeseries-names"
 import { Typography } from "../ui/typography"
 import { Button } from "../ui/button"
 import { Input } from "../ui/input"
@@ -26,7 +26,7 @@ type OnClickSeries = (key: string, toggleOnly: boolean) => void
 // Called with the series whose entry the pointer or keyboard is on, and null once it leaves.
 type OnFocusSeries = (key: string | null) => void
 
-const matcher = (name: string, value: string) => `${maybeQuoteLabelName(name)}="${escapePromqlString(value)}"`
+const matcher = (name: string, value: string) => `${maybeQuoteLabelName(name)}="${escapeLabelValue(value)}"`
 
 // Copies a label matcher without also toggling the series or group it sits in.
 const copyOnClick = (text: string) => (e: MouseEvent) => {

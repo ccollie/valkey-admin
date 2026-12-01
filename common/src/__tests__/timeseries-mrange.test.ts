@@ -5,6 +5,7 @@ import {
   MRANGE,
   MRANGE_REDUCERS,
   buildMrangeArgs,
+  parseSampleValue,
   toSample,
   validateAlign,
   validateBucket,
@@ -281,5 +282,12 @@ describe("field validators", () => {
   it("parses a sample row", () => {
     assert.deepStrictEqual(toSample([1, "nan"]), [1, null])
     assert.strictEqual(toSample(["x", 1]), null)
+  })
+
+  it("parses RESP2 value strings", () => {
+    assert.strictEqual(parseSampleValue("+Inf"), Infinity)
+    assert.strictEqual(parseSampleValue("-inf"), -Infinity)
+    assert.ok(Number.isNaN(parseSampleValue("NaN")))
+    assert.strictEqual(parseSampleValue("42"), 42)
   })
 })

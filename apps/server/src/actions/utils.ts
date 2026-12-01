@@ -82,7 +82,7 @@ export const safeSend = (ws: WebSocket, message: string): void => {
   }
 }
 
-// valkey-timeseries index commands (TS.LABELSTATS, TS.QUERY, TS.METRICNAMES, ...) read the
+// valkey-timeseries index commands (TS.LABELSTATS, TS.METRICNAMES, TS.LABELVALUES, ...) read the
 // module's series index rather than a key, so in cluster mode any node can answer; the module
 // fans the query out across shards.
 export const runIndexCommand = (client: GlideClient | GlideClusterClient, args: string[]) =>

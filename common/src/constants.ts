@@ -93,10 +93,7 @@ export const VALKEY = {
     labelStatsFulfilled: "labelStatsFulfilled",
     labelStatsFailed: "labelStatsFailed",
   }),
-  PROMQL: makeNamespace("promql", {
-    queryRequested: "queryRequested",
-    queryFulfilled: "queryFulfilled",
-    queryFailed: "queryFailed",
+  SERIES_NAMES: makeNamespace("seriesNames", {
     namesRequested: "namesRequested",
     namesFulfilled: "namesFulfilled",
     namesFailed: "namesFailed",
@@ -197,7 +194,6 @@ export const LOCAL_STORAGE = {
 
 export const SESSION_STORAGE = {
   VALKEY_COMMANDS: "VALKEY_COMMANDS",
-  PROMQL_HISTORY: "PROMQL_HISTORY",
 }
 
 // limit the number of commands persisted in session storage to avoid exceeding storage limits

@@ -38,17 +38,7 @@ import { connectFulfilled as wsConnectFulfilled } from "../wsconnection/wsConnec
 import { hotKeysRequested } from "../valkey-features/hotkeys/hotKeysSlice.ts"
 import { bigKeysRequested } from "../valkey-features/bigkeys/bigKeysSlice.ts"
 import { cardinalityRequested, labelStatsRequested } from "../valkey-features/cardinality/cardinalitySlice.ts"
-import {
-  favoriteToggled as promqlFavoriteToggled,
-  namesRequested as promqlNamesRequested,
-  queryExecuted as promqlQueryExecuted,
-  queryListCleared as promqlQueryListCleared,
-  queryListEntryRemoved as promqlQueryListEntryRemoved,
-  queryRequested as promqlQueryRequested,
-  selectPersistedPromqlQueries,
-  selectPromqlSessionHistory,
-  subexpressionQueryRequested as promqlSubexpressionQueryRequested
-} from "../valkey-features/promql/promqlSlice.ts"
+import { namesRequested as seriesNamesRequested } from "../valkey-features/series-names/seriesNames.ts"
 import { queryRequested as mrangeQueryRequested } from "../valkey-features/mrange/mrangeSlice.ts"
 import {
   keysRequested as rangeKeysRequested,
@@ -128,8 +118,6 @@ export const connectionEpic = (store: Store) =>
             connectionHistory: connection?.connectionHistory ?? [],
             searchableText: connection?.searchableText ?? "",
             isPasswordEncrypted: connection?.isPasswordEncrypted,
-            // Read from the store rather than the old record, which an edit has already removed.
-            promqlQueries: selectPersistedPromqlQueries(payload.connectionId)(state),
           }
 
           currentConnections[payload.connectionId] = connectionToSave
@@ -630,31 +618,19 @@ export const getCardinalityEpic = () =>
     ),
   ).pipe(ignoreElements())
 
-// Only what the server needs is sent; the panel a query belongs to stays in the store.
-export const getPromqlEpic = () =>
-  merge(
-    // Tree view subexpressions are ordinary queries to the server.
-    action$.pipe(
-      selectMany(promqlQueryRequested, promqlSubexpressionQueryRequested),
-      tap(({ payload: { connectionId, requestId, query } }) => {
-        try {
-          getSocket().next({ type: promqlQueryRequested.type, payload: { connectionId, requestId, query } })
-        } catch (error) {
-          console.error("[getPromqlEpic] Error sending action:", error)
-        }
-      }),
-    ),
-    action$.pipe(
-      select(promqlNamesRequested),
-      tap(({ type, payload: { connectionId, requestId, lookup } }) => {
-        try {
-          getSocket().next({ type, payload: { connectionId, requestId, lookup } })
-        } catch (error) {
-          console.error("[getPromqlEpic] Error sending action:", error)
-        }
-      }),
-    ),
-  ).pipe(ignoreElements())
+// Completion lookups for the series filter editor go straight to the server.
+export const getSeriesNamesEpic = () =>
+  action$.pipe(
+    select(seriesNamesRequested),
+    tap(({ type, payload: { connectionId, requestId, lookup } }) => {
+      try {
+        getSocket().next({ type, payload: { connectionId, requestId, lookup } })
+      } catch (error) {
+        console.error("[getSeriesNamesEpic] Error sending action:", error)
+      }
+    }),
+    ignoreElements(),
+  )
 
 // Sends what the server needs to run one MRANGE query; the chart's window stays in the store.
 export const getMrangeEpic = () =>
@@ -690,34 +666,6 @@ export const getRangeEpic = () =>
           getSocket().next({ type, payload })
         } catch (error) {
           console.error("[getRangeEpic] Error sending action:", error)
-        }
-      }),
-    ),
-  ).pipe(ignoreElements())
-
-export const persistPromqlQueriesEpic = (store: Store) =>
-  merge(
-    action$.pipe(
-      selectMany(promqlQueryExecuted, promqlQueryListCleared, promqlQueryListEntryRemoved, connectPending, deleteConnection),
-      tap(() => {
-        try {
-          sessionStorage.setItem(SESSION_STORAGE.PROMQL_HISTORY, JSON.stringify(selectPromqlSessionHistory(store.getState())))
-        } catch (e) {
-          console.error("Could not persist PromQL session history:", e)
-        }
-      }),
-    ),
-    // The saved history and favorites live in the connection's record, so deleting it deletes them.
-    action$.pipe(
-      selectMany(promqlQueryExecuted, promqlFavoriteToggled, promqlQueryListCleared, promqlQueryListEntryRemoved),
-      tap(({ payload: { connectionId } }) => {
-        try {
-          const currentConnections = getCurrentConnections()
-          if (!currentConnections[connectionId]) return
-          currentConnections[connectionId].promqlQueries = selectPersistedPromqlQueries(connectionId)(store.getState())
-          persistConnections(currentConnections)
-        } catch (e) {
-          console.error("Could not persist PromQL query history:", e)
         }
       }),
     ),

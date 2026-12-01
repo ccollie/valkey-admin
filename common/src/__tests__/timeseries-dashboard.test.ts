@@ -30,17 +30,6 @@ const infoFields = (overrides: Record<string, string> = {}): Record<string, stri
   ts_string_interning_bytes: "2048",
   ts_string_interning_bytes_human: "2.00K",
   ts_string_interning_strings: "30",
-  ts_promql_queries_running: "1",
-  ts_promql_queries_queued: "2",
-  ts_promql_queries_rejected_total: "3",
-  ts_promql_queries_cancelled_total: "4",
-  ts_promql_samples_in_flight: "500",
-  ts_promql_query_cache_entries: "6",
-  ts_promql_query_cache_bytes: "4096",
-  ts_promql_query_cache_bytes_human: "4.00K",
-  ts_promql_query_cache_hits_total: "70",
-  ts_promql_query_cache_misses_total: "30",
-  ts_promql_query_cache_evictions_total: "2",
   "cmdstat_ts.madd": "calls=4,usec=40,usec_per_call=10.00,rejected_calls=0,failed_calls=1",
   "cmdstat_ts.add": "calls=10,usec=100,usec_per_call=10.00,rejected_calls=2,failed_calls=0",
   "cmdstat_ts._debug": "calls=1,usec=5,usec_per_call=5.00,rejected_calls=0,failed_calls=1",
@@ -50,7 +39,7 @@ const infoFields = (overrides: Record<string, string> = {}): Record<string, stri
 })
 
 describe("parseTsModuleStats", () => {
-  it("reads the ts_index, ts_string_interning and ts_promql fields", () => {
+  it("reads the ts_index and ts_string_interning fields", () => {
     const stats = parseTsModuleStats(infoFields())
     assert.deepStrictEqual(stats.index, {
       totalBytes: 1000,
@@ -64,20 +53,6 @@ describe("parseTsModuleStats", () => {
     })
     assert.strictEqual(stats.internedStrings, 30)
     assert.strictEqual(stats.internedStringsBytes, 2048)
-    assert.deepStrictEqual(stats.promql, {
-      available: true,
-      running: 1,
-      queued: 2,
-      rejected: 3,
-      cancelled: 4,
-      samplesInFlight: 500,
-      cache: { entries: 6, bytes: 4096, hits: 70, misses: 30, evictions: 2 },
-    })
-  })
-
-  it("marks the PromQL pool unavailable for a build without ts_promql", () => {
-    const fields = Object.fromEntries(Object.entries(infoFields()).filter(([key]) => !key.startsWith("ts_promql_")))
-    assert.strictEqual(parseTsModuleStats(fields).promql.available, false)
   })
 
   it("keeps only ts.* workload commandstats, sorted and classified", () => {
@@ -125,15 +100,6 @@ describe("aggregateTsModuleStats", () => {
     assert.strictEqual(total.index.series, 12)
     assert.strictEqual(total.index.databases, 3)
     assert.strictEqual(total.internedStringsBytes, 4096)
-    assert.deepStrictEqual(total.promql, {
-      available: true,
-      running: 2,
-      queued: 4,
-      rejected: 6,
-      cancelled: 8,
-      samplesInFlight: 1000,
-      cache: { entries: 12, bytes: 8192, hits: 140, misses: 60, evictions: 4 },
-    })
     assert.deepStrictEqual(
       total.commands.map(({ command, calls, usec }) => [command, calls, usec]),
       [["ts.add", 11, 105], ["ts.madd", 4, 40], ["ts.range", 2, 8]],
@@ -290,7 +256,7 @@ describe("parseTsInfoMetrics", () => {
   })
 
   it("ignores sections that do not mirror METRICS", () => {
-    const other = "# Server\r\nredis_version:8.0.0\r\n# ts_index\r\nts_index_series:5\r\n# ts_promql\r\nts_promql_queries_running:1\r\n"
+    const other = "# Server\r\nredis_version:8.0.0\r\n# ts_index\r\nts_index_series:5\r\n"
     assert.deepStrictEqual(parseTsInfoMetrics([["c1", other]], false), [])
   })
 })

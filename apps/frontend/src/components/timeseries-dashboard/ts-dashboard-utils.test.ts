@@ -3,7 +3,6 @@ import { parseTsModuleStats, type StringPoolBucket, type TsConfigParam } from "@
 import {
   bucketPowersOfTwo,
   buildMemoryRows,
-  configNumber,
   describeDebugError,
   describePoolError,
   formatBytesShort,
@@ -45,18 +44,6 @@ describe("buildMemoryRows", () => {
     ])
   })
 
-  it("adds the PromQL query cache on a build with PromQL", () => {
-    const withCache = parseTsModuleStats({
-      ts_index_bytes: "600",
-      ts_index_postings_bytes: "600",
-      ts_string_interning_bytes: "200",
-      ts_promql_queries_running: "0",
-      ts_promql_query_cache_bytes: "200",
-    })
-    expect(moduleHeapBytes(withCache)).toBe(1000)
-    expect(buildMemoryRows(withCache).at(-1)).toMatchObject({ id: "queryCache", bytes: 200, share: 20 })
-  })
-
   it("has zero shares for an empty heap", () => {
     expect(buildMemoryRows(parseTsModuleStats({})).every((r) => r.share === 0)).toBe(true)
   })
@@ -65,12 +52,12 @@ describe("buildMemoryRows", () => {
 describe("groupTsConfig", () => {
   it("groups by prefix with series defaults first and drops empty groups", () => {
     const groups = groupTsConfig({
-      "ts.ts-promql-max-concurrent-queries": "4",
+      "ts.ts-index-optimize-interval": "60",
       "ts.ts-encoding": "compressed",
       "ts.debug-mode": "no",
       "ts.ts-fanout-command-timeout": "5000",
     })
-    expect(groups.map((g) => g.title)).toEqual(["General", "PromQL", "Cluster fan-out"])
+    expect(groups.map((g) => g.title)).toEqual(["General", "Cluster fan-out", "Index"])
     expect(groups[0].entries.map((e) => [e.name, e.value])).toEqual([["ts.debug-mode", "no"], ["ts.ts-encoding", "compressed"]])
   })
 
@@ -109,15 +96,6 @@ describe("groupTsConfig", () => {
     expect(isConfigDefault(duration("0", "0ms"))).toBe(true)
     expect(isConfigDefault(duration("60000", "1m"))).toBe(true)
     expect(isConfigDefault(duration("1000", "5s"))).toBe(false)
-  })
-})
-
-describe("configNumber", () => {
-  it("reads numbers and rejects missing or non-numeric values", () => {
-    expect(configNumber({ a: "8" }, "a")).toBe(8)
-    expect(configNumber({ a: "" }, "a")).toBeNull()
-    expect(configNumber({ a: "auto" }, "a")).toBeNull()
-    expect(configNumber({}, "a")).toBeNull()
   })
 })
 

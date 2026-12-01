@@ -35,8 +35,6 @@ export interface TsDashboardRates {
   ingestCallsPerSec: number
   writeCallsPerSec: number
   readCallsPerSec: number
-  promqlRejectedPerSec: number
-  promqlCancelledPerSec: number
   commands: TsCommandRate[]
 }
 
@@ -53,13 +51,10 @@ export interface TsDashboardPoint {
   series: number
   indexBytes: number
   internedBytes: number
-  // Index, string pool, and PromQL query cache: what the module holds outside any key.
+  // Index and string pool: what the module holds outside any key.
   heapBytes: number
-  promqlRunning: number
-  promqlQueued: number
   ingestCallsPerSec: number | null
   readCallsPerSec: number | null
-  promqlRejectedPerSec: number | null
 }
 
 interface StringPoolState {
@@ -113,24 +108,18 @@ const emptyEntry = (): TsDashboardEntry => ({
 const sameNodes = (a: TsDashboardSnapshot, b: TsDashboardSnapshot) =>
   R.equals(a.nodes.map((n) => n.nodeId).sort(), b.nodes.map((n) => n.nodeId).sort())
 
-// One node's counter increases over an interval. A counter that went backwards means its family
-// restarted from zero: commandstats after a restart or CONFIG RESETSTAT, the PromQL pool's counters
-// after a restart. That family then counts from zero, as Prometheus' rate() does, so the node still
-// contributes what it did since the reset and no other node loses its rate.
-interface NodeDeltas {
-  commands: TsCommandStat[]
-  rejected: number
-  cancelled: number
-}
-
-function nodeDeltas(prev: TsNodeStats, next: TsNodeStats): NodeDeltas {
+// One node's commandstats increases over an interval. A counter that went backwards means
+// commandstats restarted from zero, after a restart or CONFIG RESETSTAT. The node then counts from
+// zero, as Prometheus' rate() does, so it still contributes what it did since the reset and no
+// other node loses its rate.
+function nodeDeltas(prev: TsNodeStats, next: TsNodeStats): TsCommandStat[] {
   // commandstats lists a command only once it has been called, so a missing entry is zero.
   const before = new Map(prev.commands.map((c) => [c.command, c]))
   const commandsReset = next.commands.some((stat) => {
     const was = before.get(stat.command)
     return was !== undefined && (stat.calls < was.calls || stat.usec < was.usec || stat.failedCalls < was.failedCalls)
   }) || prev.commands.some((was) => was.calls > 0 && !next.commands.some((stat) => stat.command === was.command))
-  const commands = next.commands.map((stat) => {
+  return next.commands.map((stat) => {
     const was = commandsReset ? undefined : before.get(stat.command)
     return {
       ...stat,
@@ -140,13 +129,6 @@ function nodeDeltas(prev: TsNodeStats, next: TsNodeStats): NodeDeltas {
       rejectedCalls: stat.rejectedCalls - (was?.rejectedCalls ?? 0),
     }
   })
-  const promqlReset = next.promql.rejected < prev.promql.rejected || next.promql.cancelled < prev.promql.cancelled
-  const since = promqlReset ? { rejected: 0, cancelled: 0 } : prev.promql
-  return {
-    commands,
-    rejected: next.promql.rejected - since.rejected,
-    cancelled: next.promql.cancelled - since.cancelled,
-  }
 }
 
 // Per-second rates between two snapshots, computed on each node and then summed, so a node that
@@ -160,7 +142,7 @@ export function computeTsDashboardRates(prev: TsDashboardSnapshot, next: TsDashb
   const deltas = next.nodes.map((node) => nodeDeltas(prevNodes.get(node.nodeId)!, node))
 
   const byCommand = new Map<string, TsCommandStat>()
-  for (const stat of deltas.flatMap((d) => d.commands)) {
+  for (const stat of deltas.flat()) {
     const sum = byCommand.get(stat.command)
     if (sum) {
       sum.calls += stat.calls
@@ -177,7 +159,6 @@ export function computeTsDashboardRates(prev: TsDashboardSnapshot, next: TsDashb
     usecPerCall: stat.calls > 0 ? stat.usec / stat.calls : null,
     failedPerSec: stat.failedCalls / seconds,
   }))
-  const sum = (pick: (d: NodeDeltas) => number) => deltas.reduce((total, d) => total + pick(d), 0)
 
   const rateOf = (kind: TsCommandKind) =>
     commands.filter((c) => c.kind === kind).reduce((total, c) => total + c.callsPerSec, 0)
@@ -185,8 +166,6 @@ export function computeTsDashboardRates(prev: TsDashboardSnapshot, next: TsDashb
     ingestCallsPerSec: rateOf("ingest"),
     writeCallsPerSec: rateOf("write"),
     readCallsPerSec: rateOf("read"),
-    promqlRejectedPerSec: sum((d) => d.rejected) / seconds,
-    promqlCancelledPerSec: sum((d) => d.cancelled) / seconds,
     commands: commands.sort((a, b) => b.callsPerSec - a.callsPerSec || a.command.localeCompare(b.command)),
   }
 }
@@ -233,12 +212,9 @@ const toPoint = (takenAt: number, totals: TsModuleStats, rates: TsDashboardRates
   series: totals.index.series,
   indexBytes: totals.index.totalBytes,
   internedBytes: totals.internedStringsBytes,
-  heapBytes: totals.index.totalBytes + totals.internedStringsBytes + totals.promql.cache.bytes,
-  promqlRunning: totals.promql.running,
-  promqlQueued: totals.promql.queued,
+  heapBytes: totals.index.totalBytes + totals.internedStringsBytes,
   ingestCallsPerSec: rates?.ingestCallsPerSec ?? null,
   readCallsPerSec: rates?.readCallsPerSec ?? null,
-  promqlRejectedPerSec: rates?.promqlRejectedPerSec ?? null,
 })
 
 const NO_HISTORY: TsDashboardPoint[] = []

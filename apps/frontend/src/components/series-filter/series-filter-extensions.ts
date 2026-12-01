@@ -4,7 +4,7 @@ import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } 
 import { defaultKeymap, history, historyKeymap, insertNewlineAndIndent } from "@codemirror/commands"
 import { bracketMatching, syntaxHighlighting } from "@codemirror/language"
 import { lintKeymap } from "@codemirror/lint"
-import { promqlEditorTheme, promqlHighlightStyle } from "../promql-query/promql-codemirror"
+import { filterEditorTheme, filterHighlightStyle } from "./series-filter-theme"
 import { seriesFilter, type FilterNameSource } from "@/lib/ts-filter"
 
 export interface FilterEditorOptions {
@@ -24,7 +24,7 @@ export function filterEditorExtensions({ ariaLabel, multiline, placeholder, name
     return true
   }
   return [
-    promqlEditorTheme,
+    filterEditorTheme,
     history(),
     bracketMatching(),
     closeBrackets(),
@@ -34,7 +34,7 @@ export function filterEditorExtensions({ ariaLabel, multiline, placeholder, name
     EditorView.contentAttributes.of({ "aria-label": ariaLabel }),
     keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...completionKeymap, ...lintKeymap]),
     placeholder ? placeholderText(placeholder) : [],
-    syntaxHighlighting(promqlHighlightStyle),
+    syntaxHighlighting(filterHighlightStyle),
     seriesFilter({ multiline, names }),
     Prec.highest(
       keymap.of(

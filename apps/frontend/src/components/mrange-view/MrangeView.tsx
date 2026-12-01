@@ -18,7 +18,7 @@ import { buildMrangeChart } from "./mrange-chart-data"
 import { useMrangeRun } from "./use-mrange-run"
 import type { MrangeRange } from "@common/src/timeseries-mrange"
 import type { TimeWindow } from "../timeseries-chart/zoom"
-import type { PromqlNameLookup } from "@common/src/timeseries-promql"
+import type { SeriesNameLookup } from "@common/src/timeseries-names"
 import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
 import { useAppDispatch } from "@/hooks/hooks"
 import {
@@ -31,7 +31,7 @@ import {
   rangeChanged,
   selectMrangeEntry
 } from "@/state/valkey-features/mrange/mrangeSlice"
-import { requestPromqlNames } from "@/state/valkey-features/promql/promqlRequests"
+import { requestSeriesNames } from "@/state/valkey-features/series-names/seriesNames"
 import { requestLabelStats } from "@/state/valkey-features/cardinality/cardinalityRequests"
 
 export const MrangeView = () => {
@@ -47,7 +47,7 @@ export const MrangeView = () => {
 
   // Completion for the filter editors, answered by TS.METRICNAMES / TS.LABELNAMES / TS.LABELVALUES.
   const lookupNames = useCallback(
-    (lookup: PromqlNameLookup) => requestPromqlNames(dispatch, connectionId, lookup),
+    (lookup: SeriesNameLookup) => requestSeriesNames(dispatch, connectionId, lookup),
     [dispatch, connectionId],
   )
 

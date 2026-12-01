@@ -22,15 +22,8 @@ import { TimeSeriesDashboard } from "@/components/timeseries-dashboard/TimeSerie
 import { Connection } from "@/components/connection/Connection.tsx"
 import "./css/index.css"
 
-// The PromQL editor (CodeMirror) is large and only this page uses it, so it loads on first visit.
-const PromqlQuery = lazy(() => import("@/components/promql-query/PromqlQuery.tsx").then((m) => ({ default: m.PromqlQuery })))
-const promqlQuery = (
-  <Suspense fallback={<LoadingState message="Loading PromQL editor..." />}>
-    <PromqlQuery />
-  </Suspense>
-)
-
-// The MRANGE view uses the same editor and charting, so it also loads on first visit.
+// The MRANGE view's series filter editor (CodeMirror) and charting are large and only the
+// time series views use them, so it loads on first visit.
 const MrangeView = lazy(() => import("@/components/mrange-view/MrangeView.tsx").then((m) => ({ default: m.MrangeView })))
 const mrangeView = (
   <Suspense fallback={<LoadingState message="Loading MRANGE view..." />}>
@@ -78,7 +71,6 @@ const AppWithHistory = () => {
           <Route element={<ActivityView />} path="/:clusterId/:id/activity" />
           <Route element={<TimeSeriesDashboard />} path="/:clusterId/:id/timeseries" />
           <Route element={<CardinalityExplorer />} path="/:clusterId/:id/cardinality" />
-          <Route element={promqlQuery} path="/:clusterId/:id/promql" />
           <Route element={mrangeView} path="/:clusterId/:id/mrange" />
           <Route element={rangeView} path="/:clusterId/:id/range" />
           <Route element={<Settings />} path="/:clusterId/:id/settings" />
@@ -94,7 +86,6 @@ const AppWithHistory = () => {
           <Route element={<ActivityView />} path="/:id/activity" />
           <Route element={<TimeSeriesDashboard />} path="/:id/timeseries" />
           <Route element={<CardinalityExplorer />} path="/:id/cardinality" />
-          <Route element={promqlQuery} path="/:id/promql" />
           <Route element={mrangeView} path="/:id/mrange" />
           <Route element={rangeView} path="/:id/range" />
           <Route element={<Settings />} path="/:id/settings" />

@@ -115,7 +115,7 @@ export function analyzeCompletion(tree: Tree, doc: string, pos: number): FilterC
   return null
 }
 
-// What completion asks the server for. The PromQL editor's ValkeyPrometheusClient fits.
+// What completion asks the server for; SeriesNameClient answers it over the WebSocket.
 export interface FilterNameSource {
   metricNames(): Promise<string[]>
   labelNames(metric?: string): Promise<string[]>
