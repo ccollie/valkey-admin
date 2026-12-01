@@ -42,16 +42,18 @@ const fulfilled = (q: AnomaliesQuery, changes: Partial<AnomaliesRun> = {}): Anom
   status: "fulfilled",
   commandKey: anomaliesCommandKey(q),
   result,
+  resultCommand: toOutliersCommand(q),
   elapsedMs: 12,
   error: null,
   reason: null,
   ...changes,
 })
 
-const renderForm = (q: AnomaliesQuery, run: AnomaliesRun | null = null) => {
+const renderForm = (q: AnomaliesQuery, run: AnomaliesRun | null = null, missingCommand: string | null = null) => {
   const props = {
     query: q,
     run,
+    missingCommand,
     range: { kind: "all" as const },
     onChange: vi.fn(),
     onRun: vi.fn(),
@@ -140,6 +142,13 @@ describe("AnomaliesQueryForm", () => {
     expect(screen.getByText("Edited since the last run")).toBeInTheDocument()
   })
 
+  it("is not stale after an edit that leaves the command as it was", () => {
+    const q = query()
+    // ALPHA is not sent under Z-score.
+    renderForm({ ...q, params: { ...q.params, alpha: "0.1" } }, fulfilled(q))
+    expect(screen.queryByText("Edited since the last run")).toBeNull()
+  })
+
   it("says when it has not run", () => {
     renderForm(query())
     expect(screen.getByText("Not run yet")).toBeInTheDocument()
@@ -155,5 +164,11 @@ describe("AnomaliesQueryForm", () => {
     const q = query()
     renderForm(q, fulfilled(q, { status: "failed", result: null, error: "ERR something broke" }))
     expect(screen.getByText("ERR something broke")).toBeInTheDocument()
+  })
+
+  it("leaves out the raw error when the page explains the missing command", () => {
+    const q = query()
+    renderForm(q, fulfilled(q, { status: "failed", result: null, resultCommand: null, error: "ERR unknown command" }), "TS.OUTLIERS")
+    expect(screen.queryByText("ERR unknown command")).toBeNull()
   })
 })

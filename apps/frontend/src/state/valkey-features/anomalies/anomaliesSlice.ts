@@ -2,6 +2,7 @@ import { createSlice, nanoid, type PayloadAction } from "@reduxjs/toolkit"
 import { VALKEY } from "@common/src/constants.ts"
 import {
   DEFAULT_OUTLIER_PARAMS,
+  buildOutliersArgs,
   type OutlierDirection,
   type OutlierMethod,
   type OutlierParams,
@@ -29,14 +30,17 @@ export type AnomaliesRunStatus = "pending" | "fulfilled" | "failed"
 export type AnomaliesFailureReason = "missingKey" | "tooFewSamples"
 
 export interface AnomaliesRun {
-  // The command the run was made with: the chart names its line by this key, so editing the query
-  // before running it again does not relabel the result already drawn.
+  // The command this run sends, or sent.
   command: OutliersCommand
   requestId: string
   status: AnomaliesRunStatus
-  // The command fields the run was made with, to tell when the query has been edited since.
+  // The command the run was made with, to tell when the query has been edited since.
   commandKey: string
   result: OutliersPayload | null
+  // The command that produced `result`. It is kept with the result, so the chart labels the line it
+  // draws by the key it was scored under: while a re-run is pending `command` is already the new
+  // one but `result` is still the old. Null whenever `result` is.
+  resultCommand: OutliersCommand | null
   elapsedMs: number | null
   error: string | null
   reason: AnomaliesFailureReason | null
@@ -65,15 +69,18 @@ interface AnomaliesState {
   connections: Record<string, AnomaliesEntry>
 }
 
-// The fields that go into the command; a change to any of them makes the last run stale.
-export const anomaliesCommandKey = (q: AnomaliesQuery): string => JSON.stringify([q.key, q.method, q.params, q.direction])
-
 export const toOutliersCommand = (q: AnomaliesQuery): OutliersCommand => ({
   key: q.key,
   method: q.method,
   params: q.params,
   direction: q.direction,
 })
+
+// The command the query sends, minus the window: a change to anything it sends makes the last run
+// stale, and a field it does not send (ALPHA under Z-score, say) does not. buildOutliersArgs only
+// formats strings, so it is safe on a query that has not been validated.
+export const anomaliesCommandKey = (q: AnomaliesQuery): string =>
+  JSON.stringify(buildOutliersArgs(toOutliersCommand(q), { from: "", to: "" }))
 
 const newEntry = (): AnomaliesEntry => ({
   query: { key: "", method: "zscore", params: DEFAULT_OUTLIER_PARAMS, direction: "both" },
@@ -139,13 +146,15 @@ const anomaliesSlice = createSlice({
         const { connectionId, requestId, command, window, commandKey, requestedAt } = action.payload
         const entry = state.connections[connectionId]
         if (!entry) return
-        // Keeps the previous result on the chart until the new one arrives.
+        // Keeps the previous result, and the command it came from, on the chart until the new one arrives.
+        const previous = entry.run?.result ? entry.run : null
         entry.run = {
           command,
           requestId,
           status: "pending",
           commandKey,
-          result: entry.run?.result ?? null,
+          result: previous?.result ?? null,
+          resultCommand: previous?.resultCommand ?? null,
           elapsedMs: null,
           error: null,
           reason: null,
@@ -165,7 +174,7 @@ const anomaliesSlice = createSlice({
       const run = entry?.run
       // A reply to a run that has since been replaced is dropped.
       if (!entry || !run || run.requestId !== requestId) return
-      Object.assign(run, { status: "fulfilled", result, elapsedMs, error: null, reason: null })
+      Object.assign(run, { status: "fulfilled", result, resultCommand: run.command, elapsedMs, error: null, reason: null })
       // The command ran, so the module and the command are there now, e.g. after a module upgrade.
       entry.unsupported = false
       entry.missingCommand = null
@@ -184,7 +193,7 @@ const anomaliesSlice = createSlice({
       const entry = state.connections[connectionId]
       const run = entry?.run
       if (!entry || !run || run.requestId !== requestId) return
-      Object.assign(run, { status: "failed", result: null, elapsedMs: null, error, reason })
+      Object.assign(run, { status: "failed", result: null, resultCommand: null, elapsedMs: null, error, reason })
       if (missingCommand) entry.missingCommand = missingCommand
       else if (unsupported) entry.unsupported = true
     },

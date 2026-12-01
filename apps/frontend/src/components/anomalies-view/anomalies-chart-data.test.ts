@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { DEFAULT_OUTLIER_PARAMS, type OutliersPayload } from "@common/src/timeseries-outliers"
+import { DEFAULT_OUTLIER_PARAMS, type OutliersCommand, type OutliersPayload } from "@common/src/timeseries-outliers"
 import { buildAnomaliesChart } from "./anomalies-chart-data"
 import type { AnomaliesRun } from "@/state/valkey-features/anomalies/anomaliesSlice"
 
@@ -19,12 +19,15 @@ const payload = (changes: Partial<OutliersPayload> = {}): OutliersPayload => ({
   ...changes,
 })
 
+const command: OutliersCommand = { key: "cpu:1", method: "zscore", params: DEFAULT_OUTLIER_PARAMS, direction: "both" }
+
 const run = (changes: Partial<AnomaliesRun> = {}): AnomaliesRun => ({
-  command: { key: "cpu:1", method: "zscore", params: DEFAULT_OUTLIER_PARAMS, direction: "both" },
+  command,
   requestId: "r1",
   status: "fulfilled",
   commandKey: "k",
   result: payload(),
+  resultCommand: command,
   elapsedMs: 12,
   error: null,
   reason: null,
@@ -59,8 +62,25 @@ describe("buildAnomaliesChart", () => {
     expect(overlay?.markers).toHaveLength(2)
   })
 
+  it("labels the old result with its own key while a re-run with a new key is pending", () => {
+    const pending = run({
+      status: "pending",
+      elapsedMs: null,
+      command: { ...command, key: "cpu:2", method: "iqr" },
+      resultCommand: command,
+    })
+    const { chart } = buildAnomaliesChart(pending, true, "red")
+    expect(chart.series[0]).toMatchObject({
+      key: "cpu:1", name: "cpu:1", legendName: "cpu:1", labels: { key: "cpu:1" }, group: "cpu:1 · zscore",
+    })
+  })
+
+  it("draws nothing without a result command", () => {
+    expect(buildAnomaliesChart(run({ resultCommand: null }), true, "red").chart.series).toEqual([])
+  })
+
   it("draws nothing for a missing key", () => {
-    const missing = run({ status: "failed", result: null, error: "No time series named cpu:9", reason: "missingKey" })
+    const missing = run({ status: "failed", result: null, resultCommand: null, error: "No time series named cpu:9", reason: "missingKey" })
     expect(buildAnomaliesChart(missing, true, "red")).toEqual({ chart: { series: [], totalSeries: 0 }, overlay: null })
     expect(buildAnomaliesChart(null, true, "red")).toEqual({ chart: { series: [], totalSeries: 0 }, overlay: null })
   })
