@@ -55,6 +55,7 @@ import {
   queryRequested as rangeQueryRequested,
   seriesRequested as rangeSeriesRequested
 } from "../valkey-features/range/rangeSlice.ts"
+import { queryRequested as anomaliesQueryRequested } from "../valkey-features/anomalies/anomaliesSlice.ts"
 import {
   pollingStarted as tsDashboardPollingStarted,
   pollingStopped as tsDashboardPollingStopped,
@@ -722,6 +723,20 @@ export const persistPromqlQueriesEpic = (store: Store) =>
       }),
     ),
   ).pipe(ignoreElements())
+
+// Sends what the server needs to run the one TS.OUTLIERS query of the ANOMALIES view.
+export const getAnomaliesEpic = () =>
+  action$.pipe(
+    select(anomaliesQueryRequested),
+    tap(({ type, payload: { connectionId, requestId, command, window } }) => {
+      try {
+        getSocket().next({ type, payload: { connectionId, requestId, command, window: { from: window.from, to: window.to } } })
+      } catch (error) {
+        console.error("[getAnomaliesEpic] Error sending action:", error)
+      }
+    }),
+    ignoreElements(),
+  )
 
 // Manual refreshes and string pool requests go straight to the server.
 export const getTimeSeriesDashboardEpic = () =>
