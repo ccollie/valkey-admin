@@ -43,6 +43,7 @@ export default defineConfig({
 						{ label: 'PromQL', slug: 'features/promql-query' },
 						{ label: 'MRANGE', slug: 'features/mrange' },
 						{ label: 'Range', slug: 'features/range' },
+						{ label: 'Anomalies', slug: 'features/anomalies' },
 					],
 				},
 				{
