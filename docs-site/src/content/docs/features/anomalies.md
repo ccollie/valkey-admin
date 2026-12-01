@@ -57,7 +57,7 @@ Under the form, a status line says **Not run yet**, **Running…**, or, once you
 
 Z-score, Modified Z-score, IQR, MAD, and Double MAD have a lower and an upper fence, which the [chart](#chart) can draw. Modified Z-score, IQR, and Double MAD also report a center line; Z-score and MAD do not. ESD has none of these.
 
-EWMA reports control limits and a center line instead of fences. They bound the smoothed value, not the samples themselves, so a raw sample can sit outside them without being an anomaly. The [summary](#results) lists them, but the chart draws no band for them. EWMA fits its baseline on the first `min(n/2, 100)` samples of the range, where `n` is the number of samples, and tests the rest against it.
+EWMA reports control limits and a center line instead of fences. They bound the smoothed value, not the samples themselves, so a raw sample can sit outside them without being an anomaly. The [summary](#results) lists them, but the chart draws no band for them. The listed limits are the steady-state values: the first samples after the baseline are tested against narrower limits that widen toward them. EWMA fits its baseline on the first `min(n/2, 100)` samples of the range, where `n` is the number of samples, and tests the rest against it.
 
 For every method, a sample is an anomaly when the module flags it in the chosen **Direction**: `POSITIVE` for samples above normal, `NEGATIVE` for samples below, `BOTH` for either. A score above 0.5 is past the method's boundary, but a sample on the other side of normal from the chosen direction is not flagged, whatever its score, so it is neither marked nor counted.
 
