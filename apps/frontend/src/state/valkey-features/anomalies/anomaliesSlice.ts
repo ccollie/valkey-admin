@@ -161,10 +161,14 @@ const anomaliesSlice = createSlice({
       action: ConnectionPayload<{ requestId: string; result: OutliersPayload; elapsedMs: number }>,
     ) => {
       const { connectionId, requestId, result, elapsedMs } = action.payload
-      const run = state.connections[connectionId]?.run
+      const entry = state.connections[connectionId]
+      const run = entry?.run
       // A reply to a run that has since been replaced is dropped.
-      if (!run || run.requestId !== requestId) return
+      if (!entry || !run || run.requestId !== requestId) return
       Object.assign(run, { status: "fulfilled", result, elapsedMs, error: null, reason: null })
+      // The command ran, so the module and the command are there now, e.g. after a module upgrade.
+      entry.unsupported = false
+      entry.missingCommand = null
     },
     queryFailed: (
       state,
