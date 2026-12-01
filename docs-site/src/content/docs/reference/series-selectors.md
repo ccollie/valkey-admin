@@ -3,7 +3,7 @@ title: Series Selectors
 description: The FILTER syntax valkey-timeseries accepts, and how the selector editor helps write it.
 ---
 
-Commands such as `TS.MRANGE`, `TS.QUERYINDEX` and `TS.LABELSTATS` pick series with a `FILTER` list of series selectors. Valkey Admin's selector editor (used by the [Cardinality Explorer](/features/cardinality-explorer/), the [MRANGE view](/features/mrange/), and the [RANGE view's key picker](/features/range/#pick-a-key-by-labels), which runs `TS.MGET`) understands the same syntax as the valkey-timeseries parser.
+Commands such as `TS.MRANGE`, `TS.QUERYINDEX` and `TS.LABELSTATS` pick series with a `FILTER` list of series selectors. Valkey Admin's selector editor (used by the [Cardinality Explorer](/features/cardinality-explorer/), the [MRANGE view](/features/mrange/), and the key picker of the [RANGE](/features/range/#pick-a-key-by-labels) and [ANOMALIES](/features/anomalies/) views, which runs `TS.MGET`) understands the same syntax as the valkey-timeseries parser.
 
 ## Forms
 

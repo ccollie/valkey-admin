@@ -3,7 +3,7 @@ title: TimeSeries
 description: Series count, module memory, ingestion, and query load for the valkey-timeseries module
 ---
 
-The TimeSeries page is a dashboard for the valkey-timeseries module as a whole: how many series it holds, how much memory it uses outside your keys, and how fast data is arriving. To see which metrics and labels create the series, open the [Cardinality Explorer](/features/cardinality-explorer/) with the button at the top of the page; to chart particular keys, open [Range](/features/range/); to compare several sets of series on one chart, open [MRANGE](/features/mrange/).
+The TimeSeries page is a dashboard for the valkey-timeseries module as a whole: how many series it holds, how much memory it uses outside your keys, and how fast data is arriving. To see which metrics and labels create the series, open the [Cardinality Explorer](/features/cardinality-explorer/) with the button at the top of the page; to chart particular keys, open [Range](/features/range/); to find anomalies in one key, open [Anomalies](/features/anomalies/); to compare several sets of series on one chart, open [MRANGE](/features/mrange/).
 
 ## Requirements
 
