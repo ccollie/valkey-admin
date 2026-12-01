@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useSelector } from "react-redux"
 import { Link, useParams } from "react-router"
 import { ChartSpline, TriangleAlert, ZoomOut } from "lucide-react"
-import { CARDINALITY } from "@common/src/timeseries-cardinality"
 import { AppHeader } from "../ui/app-header"
 import RouteContainer from "../ui/route-container"
 import { Button } from "../ui/button"
@@ -14,19 +13,16 @@ import { Typography } from "../ui/typography"
 import { seriesColor } from "../timeseries-chart/chart-data"
 import { DisplayModeToggle } from "../timeseries-chart/display-mode-toggle"
 import { QueryChartPanel } from "../timeseries-chart/query-chart-panel"
+import { useZoomableRange } from "../timeseries-chart/use-zoomable-range"
 import { formatAxisValue } from "../key-browser/key-details/timeseries/format"
 import { useTimeSeriesPath } from "../timeseries-dashboard/use-cardinality-path"
+import { useKeyPickerSource } from "../range-view/use-key-picker-source"
 import { AnomaliesQueryForm } from "./anomalies-query-form"
 import { AnomaliesTable } from "./anomalies-table"
 import { buildAnomaliesChart } from "./anomalies-chart-data"
 import { useAnomaliesRun } from "./use-anomalies-run"
 import type { ReactNode } from "react"
-import type { MrangeRange } from "@common/src/timeseries-mrange"
 import type { OutliersPayload } from "@common/src/timeseries-outliers"
-import type { TimeWindow } from "../timeseries-chart/zoom"
-import type { SeriesNameLookup } from "@common/src/timeseries-names"
-import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
-import type { KeyPickerSource } from "../range-view/key-picker-dialog"
 import { useAppDispatch } from "@/hooks/hooks"
 import {
   displayModeChanged,
@@ -37,9 +33,6 @@ import {
   showFencesChanged,
   type AnomaliesRun
 } from "@/state/valkey-features/anomalies/anomaliesSlice"
-import { requestRangeKeys, requestRangeSeries } from "@/state/valkey-features/range/rangeRequests"
-import { requestSeriesNames } from "@/state/valkey-features/series-names/seriesNames"
-import { requestLabelStats } from "@/state/valkey-features/cardinality/cardinalityRequests"
 
 // TS.OUTLIERS refuses a range with fewer samples than this.
 const MIN_SAMPLES = 3
@@ -85,31 +78,8 @@ export const AnomaliesView = () => {
   const { run: runQuery, rerun } = useAnomaliesRun(connectionId)
   const [hidden, setHidden] = useState<Set<string>>(new Set())
 
-  // Suggestions for the key field, answered by SCAN … TYPE TSDB-TYPE.
-  const suggestKeys = useCallback(
-    (prefix: string) => requestRangeKeys(dispatch, connectionId, prefix),
-    [dispatch, connectionId],
-  )
-
-  // The key picker: TS.MGET WITHLABELS for its selector, with the selector's completion and metrics
-  // explorer built as the RANGE view builds them.
-  const [pickerSelector, setPickerSelector] = useState("")
-  const findSeries = useCallback(
-    (selector: string) => requestRangeSeries(dispatch, connectionId, selector),
-    [dispatch, connectionId],
-  )
-  const lookupNames = useCallback(
-    (lookup: SeriesNameLookup) => requestSeriesNames(dispatch, connectionId, lookup),
-    [dispatch, connectionId],
-  )
-  const labelStats = useCallback<LabelStatsFetcher>(
-    ({ filter, label }) => requestLabelStats(dispatch, connectionId, { match: filter, focusLabel: label ?? "", topN: CARDINALITY.MAX_TOP_N }),
-    [dispatch, connectionId],
-  )
-  const keyPicker = useMemo<KeyPickerSource>(
-    () => ({ findSeries, lookupNames, labelStats, selector: pickerSelector, onSelectorChange: setPickerSelector }),
-    [findSeries, lookupNames, labelStats, pickerSelector],
-  )
+  // Suggestions for the key field and the key picker, as on RANGE.
+  const { suggestKeys, keyPicker } = useKeyPickerSource(connectionId)
 
   useEffect(() => {
     dispatch(pageOpened({ connectionId }))
@@ -127,27 +97,10 @@ export const AnomaliesView = () => {
     [built, lineHidden],
   )
 
-  // A zoom passes the range from before the first zoom as `zoomOrigin`; anything else leaves it out,
-  // which clears it.
-  const changeRange = (range: MrangeRange, zoomOrigin?: MrangeRange | null) => {
+  const { changeRange, zoom, resetZoom } = useZoomableRange(entry, (range, zoomOrigin) => {
     dispatch(rangeChanged(zoomOrigin === undefined ? { connectionId, range } : { connectionId, range, zoomOrigin }))
     rerun(range)
-  }
-  // The chart commits a gesture that a rebuild cuts short with the onZoom it was given on an earlier
-  // render, so the zoom and reset handlers read the latest entry, and rerun the latest query, from here.
-  const latestRef = useRef({ entry, changeRange })
-  useLayoutEffect(() => {
-    latestRef.current = { entry, changeRange }
   })
-
-  const zoom = ([start, end]: TimeWindow) => {
-    const { entry, changeRange } = latestRef.current
-    if (entry) changeRange({ kind: "absolute", start: Math.round(start), end: Math.round(end) }, entry.zoomOrigin ?? entry.range)
-  }
-  const resetZoom = () => {
-    const { entry, changeRange } = latestRef.current
-    if (entry?.zoomOrigin) changeRange(entry.zoomOrigin)
-  }
 
   if (!entry) return null
 
@@ -218,7 +171,7 @@ export const AnomaliesView = () => {
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <DateRangePicker allowAll onChange={(range) => changeRange(range)} value={entry.range} />
+          <DateRangePicker allowAll onChange={changeRange} value={entry.range} />
           {/* Here rather than in the chart, so it is still reachable when a message replaces the chart. */}
           {entry.zoomOrigin && (
             <Button onClick={resetZoom} size="sm" variant="outline">
