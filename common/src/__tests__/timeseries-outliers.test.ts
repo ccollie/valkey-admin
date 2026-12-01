@@ -18,6 +18,17 @@ const cmd = (over: Partial<OutliersCommand> = {}): OutliersCommand =>
   ({ key: "cpu:1", method: "zscore", params: DEFAULT_OUTLIER_PARAMS, direction: "both", ...over })
 const W = { from: "1000", to: "2000" }
 
+describe("OUTLIERS", () => {
+  it("lists the methods in the Method select's order, with their defaults", () => {
+    assert.deepStrictEqual(OUTLIERS.METHODS, ["zscore", "modified-zscore", "iqr", "mad", "double-mad", "esd", "ewma"])
+    assert.deepStrictEqual(OUTLIERS.DEFAULT_THRESHOLD, { zscore: 3, "modified-zscore": 3.5, iqr: 1.5, mad: 3, "double-mad": 3 })
+    assert.strictEqual(OUTLIERS.DEFAULT_ESD_ALPHA, 0.05)
+    assert.strictEqual(OUTLIERS.DEFAULT_EWMA_ALPHA, 0.3)
+    assert.deepStrictEqual(OUTLIERS.ESTIMATORS, ["invariant", "simple", "harrell-davis"])
+    assert.strictEqual(DEFAULT_OUTLIER_PARAMS.estimator, "invariant")
+  })
+})
+
 describe("buildOutliersArgs", () => {
   it("builds the default ZSCORE command with FULL output", () =>
     assert.deepStrictEqual(buildOutliersArgs(cmd(), W),
@@ -37,7 +48,7 @@ describe("buildOutliersArgs", () => {
 
   it("builds ESD with ALPHA, MAX_OUTLIERS and the variant", () => {
     // The threshold is ignored for ESD.
-    const params = { threshold: "9", alpha: "0.01", maxOutliers: "5", esdVariant: "classic" } as const
+    const params = { ...DEFAULT_OUTLIER_PARAMS, threshold: "9", alpha: "0.01", maxOutliers: "5", esdVariant: "classic" } as const
     assert.deepStrictEqual(buildOutliersArgs(cmd({ method: "esd", params }), W).slice(4, 11),
       ["METHOD", "ESD", "ALPHA", "0.01", "MAX_OUTLIERS", "5", "CLASSIC"])
   })
@@ -48,8 +59,36 @@ describe("buildOutliersArgs", () => {
 
   it("ignores ESD fields for the other methods", () =>
     assert.deepStrictEqual(
-      buildOutliersArgs(cmd({ params: { threshold: "", alpha: "0.01", maxOutliers: "5", esdVariant: "classic" } }), W),
+      buildOutliersArgs(cmd({ params: { ...DEFAULT_OUTLIER_PARAMS, alpha: "0.01", maxOutliers: "5", esdVariant: "classic" } }), W),
       ["TS.OUTLIERS", "cpu:1", "1000", "2000", "METHOD", "ZSCORE", "DIRECTION", "BOTH", "OUTPUT", "FULL"]))
+
+  for (const [method, token] of [["mad", "MAD"], ["double-mad", "DOUBLE-MAD"]] as const) {
+    it(`builds ${token} with ESTIMATOR, then THRESHOLD when typed`, () => {
+      const params = { ...DEFAULT_OUTLIER_PARAMS, threshold: " 2.5 ", estimator: "harrell-davis" } as const
+      assert.deepStrictEqual(buildOutliersArgs(cmd({ method, params }), W),
+        ["TS.OUTLIERS", "cpu:1", "1000", "2000", "METHOD", token, "ESTIMATOR", "HARRELL-DAVIS", "THRESHOLD", "2.5",
+          "DIRECTION", "BOTH", "OUTPUT", "FULL"])
+    })
+
+    it(`always sends the estimator for ${token}, and no THRESHOLD when blank`, () =>
+      assert.deepStrictEqual(buildOutliersArgs(cmd({ method }), W),
+        ["TS.OUTLIERS", "cpu:1", "1000", "2000", "METHOD", token, "ESTIMATOR", "INVARIANT", "DIRECTION", "BOTH", "OUTPUT", "FULL"]))
+  }
+
+  it("builds EWMA with ALPHA when typed, and ignores the other methods' fields", () => {
+    const params = { threshold: "9", alpha: " 0.5 ", maxOutliers: "5", esdVariant: "classic", estimator: "simple" } as const
+    assert.deepStrictEqual(buildOutliersArgs(cmd({ method: "ewma", params }), W),
+      ["TS.OUTLIERS", "cpu:1", "1000", "2000", "METHOD", "EWMA", "ALPHA", "0.5", "DIRECTION", "BOTH", "OUTPUT", "FULL"])
+    assert.deepStrictEqual(buildOutliersArgs(cmd({ method: "ewma" }), W),
+      ["TS.OUTLIERS", "cpu:1", "1000", "2000", "METHOD", "EWMA", "DIRECTION", "BOTH", "OUTPUT", "FULL"])
+  })
+
+  it("sends no ESTIMATOR for the methods that do not take one", () => {
+    const params = { ...DEFAULT_OUTLIER_PARAMS, estimator: "simple" } as const
+    for (const method of ["zscore", "modified-zscore", "iqr", "esd", "ewma"] as const) {
+      assert.ok(!buildOutliersArgs(cmd({ method, params }), W).includes("ESTIMATOR"), method)
+    }
+  })
 
   it("sends the direction in uppercase", () =>
     assert.deepStrictEqual(buildOutliersArgs(cmd({ direction: "negative" }), W).slice(6, 8), ["DIRECTION", "NEGATIVE"]))
@@ -76,6 +115,31 @@ describe("validateOutliersCommand", () => {
     for (const threshold of ["", "2.5", " 3 "]) {
       assert.strictEqual(validateOutliersCommand(withParams("iqr", { threshold })).threshold, undefined, threshold)
     }
+  })
+
+  it("checks the threshold of MAD and Double MAD the same way", () => {
+    for (const method of ["mad", "double-mad"] as const) {
+      for (const threshold of ["0", "-1", "abc"]) {
+        assert.strictEqual(validateOutliersCommand(withParams(method, { threshold })).threshold, "Enter a number greater than 0", threshold)
+      }
+      for (const threshold of ["", "2.5", " 3 "]) {
+        assert.strictEqual(validateOutliersCommand(withParams(method, { threshold })).threshold, undefined, threshold)
+      }
+    }
+  })
+
+  it("rejects an EWMA alpha outside (0, 1], and accepts 1", () => {
+    for (const alpha of ["0", "1.5", "-0.1", "abc"]) {
+      assert.strictEqual(validateOutliersCommand(withParams("ewma", { alpha })).alpha, "Enter a value above 0, up to 1", alpha)
+    }
+    for (const alpha of ["", "0.3", "1", " 1 "]) {
+      assert.strictEqual(validateOutliersCommand(withParams("ewma", { alpha })).alpha, undefined, alpha)
+    }
+  })
+
+  it("ignores the threshold and ESD fields for EWMA, and the EWMA alpha for the others", () => {
+    assert.deepStrictEqual(validateOutliersCommand(withParams("ewma", { threshold: "-1", maxOutliers: "0" })), {})
+    assert.deepStrictEqual(validateOutliersCommand(withParams("mad", { alpha: "5" })), {})
   })
 
   it("rejects alpha outside (0, 1)", () => {
@@ -183,6 +247,59 @@ describe("parseOutliersFullReply", () => {
   it("has no fences for ESD", () => {
     const result = parseOutliersFullReply(["method", "esd", "direction", "both", "samples", [], "parameters", ["alpha", "0.05"]])
     assert.strictEqual(result.fences, null)
+    assert.strictEqual(result.controlLimits, null)
+  })
+
+  it("has fences and no center line for MAD, and no control limits", () => {
+    const result = parseOutliersFullReply([
+      "method", "mad", "direction", "both", "samples", [],
+      "parameters", ["threshold", "3", "estimator", "Invariant"],
+      "method_info", ["lower_fence", "10.5", "upper_fence", "90.25"],
+    ])
+    assert.deepStrictEqual(result.fences, { lower: 10.5, upper: 90.25, center: null })
+    assert.strictEqual(result.controlLimits, null)
+    assert.deepStrictEqual(result.parameters, { threshold: "3", estimator: "Invariant" })
+  })
+
+  it("has fences and a center line for Double MAD", () => {
+    const result = parseOutliersFullReply({
+      method: "double-mad", direction: "both", samples: [],
+      method_info: { lower_fence: 8, upper_fence: 95.5, center_line: 50 },
+    })
+    assert.deepStrictEqual(result.fences, { lower: 8, upper: 95.5, center: 50 })
+    assert.strictEqual(result.controlLimits, null)
+  })
+
+  it("reads EWMA's control limits and center line, with no fences, from RESP2", () => {
+    const result = parseOutliersFullReply([
+      "method", "ewma", "direction", "both", "samples", [],
+      "parameters", ["alpha", "0.3"],
+      "method_info", ["control_limits", ["202.5", "339.25"], "center_line", "270.75"],
+    ])
+    assert.strictEqual(result.method, "ewma")
+    assert.strictEqual(result.fences, null)
+    assert.deepStrictEqual(result.controlLimits, { lower: 202.5, upper: 339.25, center: 270.75 })
+    assert.deepStrictEqual(result.parameters, { alpha: "0.3" })
+  })
+
+  it("reads EWMA's control limits from RESP3", () => {
+    const asObject = { method: "ewma", direction: "both", samples: [], method_info: { control_limits: [202.5, 339.25], center_line: 270.75 } }
+    const asMap = new Map<string, unknown>([
+      ["method", "ewma"],
+      ["direction", "both"],
+      ["samples", []],
+      ["method_info", new Map<string, unknown>([["control_limits", [202.5, 339.25]], ["center_line", 270.75]])],
+    ])
+    for (const reply of [asObject, asMap]) {
+      const result = parseOutliersFullReply(reply)
+      assert.strictEqual(result.fences, null)
+      assert.deepStrictEqual(result.controlLimits, { lower: 202.5, upper: 339.25, center: 270.75 })
+    }
+  })
+
+  it("reads a non-finite or missing control limit as null", () => {
+    const result = parseOutliersFullReply({ method: "ewma", direction: "both", samples: [], method_info: { control_limits: ["-inf"] } })
+    assert.deepStrictEqual(result.controlLimits, { lower: null, upper: null, center: null })
   })
 
   it("stringifies parameters, flags included", () => {
@@ -193,7 +310,7 @@ describe("parseOutliersFullReply", () => {
 
   it("returns an empty result for an unrecognised reply", () => {
     assert.deepStrictEqual(parseOutliersFullReply(null),
-      { method: "", direction: "", samples: [], parameters: {}, fences: null })
+      { method: "", direction: "", samples: [], parameters: {}, fences: null, controlLimits: null })
   })
 })
 
@@ -258,7 +375,7 @@ describe("decimateMinMax", () => {
 
 describe("toOutliersPayload", () => {
   const result = (samples: OutlierSample[]): OutliersResult => ({
-    method: "zscore", direction: "both", parameters: { threshold: "3" }, fences: null, samples,
+    method: "zscore", direction: "both", parameters: { threshold: "3" }, fences: null, controlLimits: null, samples,
   })
   const plain = (n: number): OutlierSample[] =>
     Array.from({ length: n }, (_, i) => ({ t: i, value: i % 5, score: 0.1, signal: 0 }))
@@ -276,6 +393,7 @@ describe("toOutliersPayload", () => {
       direction: "both",
       parameters: { threshold: "3" },
       fences: null,
+      controlLimits: null,
       points: [[1, 10], [2, 99], [3, null], [4, -80]],
       anomalies: [{ t: 2, value: 99, score: 0.9, signal: 1 }, { t: 4, value: -80, score: 0.8, signal: -1 }],
       sampleCount: 4,
@@ -283,6 +401,13 @@ describe("toOutliersPayload", () => {
       decimated: false,
       anomaliesTruncated: false,
     })
+  })
+
+  it("carries EWMA's control limits", () => {
+    const controlLimits = { lower: 202.5, upper: 339.25, center: 270.75 }
+    const payload = toOutliersPayload({ ...result(plain(3)), method: "ewma", controlLimits })
+    assert.deepStrictEqual(payload.controlLimits, controlLimits)
+    assert.strictEqual(payload.fences, null)
   })
 
   it("leaves out a high-scoring sample the module did not signal under DIRECTION POSITIVE", () => {

@@ -7,11 +7,14 @@ import { parsePromqlValue } from "./timeseries-promql"
 // UI share one definition of both.
 
 export const OUTLIERS = {
-  METHODS: ["zscore", "modified-zscore", "iqr", "esd"] as const,
+  METHODS: ["zscore", "modified-zscore", "iqr", "mad", "double-mad", "esd", "ewma"] as const,
   DIRECTIONS: ["both", "positive", "negative"] as const,
-  // What the module applies when THRESHOLD is left out; shown as the field's placeholder.
-  DEFAULT_THRESHOLD: { zscore: 3, "modified-zscore": 3.5, iqr: 1.5 } as const,
-  DEFAULT_ALPHA: 0.05,
+  // What the module applies when THRESHOLD or ALPHA is left out; shown as the field's placeholder.
+  DEFAULT_THRESHOLD: { zscore: 3, "modified-zscore": 3.5, iqr: 1.5, mad: 3, "double-mad": 3 } as const,
+  DEFAULT_ESD_ALPHA: 0.05,
+  DEFAULT_EWMA_ALPHA: 0.3,
+  // The quantile estimators MAD and DOUBLE-MAD accept (ESTIMATOR); the module defaults to invariant.
+  ESTIMATORS: ["invariant", "simple", "harrell-davis"] as const,
   MAX_ESD_OUTLIERS: 1000,
   // The payload carries at most this many points of the line; a longer series is decimated. The cap
   // keeps the websocket payload bounded.
@@ -22,16 +25,20 @@ export const OUTLIERS = {
 
 export type OutlierMethod = typeof OUTLIERS.METHODS[number]
 export type OutlierDirection = typeof OUTLIERS.DIRECTIONS[number]
+export type OutlierEstimator = typeof OUTLIERS.ESTIMATORS[number]
 
 // Fields are kept as typed, so a half-entered value survives until it is valid. A blank field is
 // not sent, so the module's default applies.
 export interface OutlierParams {
-  // zscore, modified-zscore and iqr.
+  // zscore, modified-zscore, iqr, mad and double-mad.
   threshold: string
-  // esd only.
+  // esd and ewma, with a different default and range for each.
   alpha: string
+  // esd only.
   maxOutliers: string
   esdVariant: "hybrid" | "classic"
+  // mad and double-mad only. Always sent, like esdVariant, since a select always has a value.
+  estimator: OutlierEstimator
 }
 
 export const DEFAULT_OUTLIER_PARAMS: OutlierParams = {
@@ -39,6 +46,7 @@ export const DEFAULT_OUTLIER_PARAMS: OutlierParams = {
   alpha: "",
   maxOutliers: "",
   esdVariant: "hybrid",
+  estimator: "invariant",
 }
 
 export interface OutliersCommand {
@@ -62,7 +70,7 @@ export function validateOutliersCommand(command: OutliersCommand): OutliersError
 
   if (!command.key.trim()) errors.key = "Enter a key"
 
-  // THRESHOLD belongs to the other methods; ALPHA and MAX_OUTLIERS to ESD.
+  // ALPHA and MAX_OUTLIERS belong to ESD, ALPHA alone to EWMA, and THRESHOLD to the other methods.
   if (method === "esd") {
     const alpha = params.alpha.trim()
     if (alpha && !(isNumber(alpha) && Number(alpha) > 0 && Number(alpha) < 1)) errors.alpha = "Enter a value between 0 and 1"
@@ -70,6 +78,10 @@ export function validateOutliersCommand(command: OutliersCommand): OutliersError
     if (max && !(/^\d+$/.test(max) && Number(max) >= 1 && Number(max) <= OUTLIERS.MAX_ESD_OUTLIERS)) {
       errors.maxOutliers = `Enter a whole number from 1 to ${OUTLIERS.MAX_ESD_OUTLIERS}`
     }
+  } else if (method === "ewma") {
+    // Unlike ESD's, EWMA's alpha may be 1.
+    const alpha = params.alpha.trim()
+    if (alpha && !(isNumber(alpha) && Number(alpha) > 0 && Number(alpha) <= 1)) errors.alpha = "Enter a value above 0, up to 1"
   } else {
     const threshold = params.threshold.trim()
     if (threshold && !(isNumber(threshold) && Number(threshold) > 0)) errors.threshold = "Enter a number greater than 0"
@@ -81,7 +93,8 @@ export function validateOutliersCommand(command: OutliersCommand): OutliersError
 // ---------- Command ----------
 
 // TS.OUTLIERS key from to METHOD <method> [options] DIRECTION <direction> OUTPUT FULL. FULL returns
-// every sample with its score and signal, plus the method's fences. Expects a command that passed validation.
+// every sample with its score and signal, plus the method's fences or control limits. Expects a command
+// that passed validation.
 export function buildOutliersArgs(command: OutliersCommand, window: MrangeWindow): string[] {
   const { method, params } = command
   const args = ["TS.OUTLIERS", command.key, window.from, window.to, "METHOD", method.toUpperCase()]
@@ -90,8 +103,12 @@ export function buildOutliersArgs(command: OutliersCommand, window: MrangeWindow
     if (params.alpha.trim()) args.push("ALPHA", params.alpha.trim())
     if (params.maxOutliers.trim()) args.push("MAX_OUTLIERS", params.maxOutliers.trim())
     args.push(params.esdVariant.toUpperCase())
-  } else if (params.threshold.trim()) {
-    args.push("THRESHOLD", params.threshold.trim())
+  } else if (method === "ewma") {
+    if (params.alpha.trim()) args.push("ALPHA", params.alpha.trim())
+  } else {
+    // The module's order: ESTIMATOR, then THRESHOLD.
+    if (method === "mad" || method === "double-mad") args.push("ESTIMATOR", params.estimator.toUpperCase())
+    if (params.threshold.trim()) args.push("THRESHOLD", params.threshold.trim())
   }
 
   args.push("DIRECTION", command.direction.toUpperCase(), "OUTPUT", "FULL")
@@ -111,8 +128,18 @@ export interface OutlierSample {
   signal: -1 | 0 | 1
 }
 
-// The normal band of a fence method: the lower and upper fence around the center line. ESD has none.
+// The normal band of a fence method: the lower and upper fence around the center line. ESD and EWMA
+// have none.
 export interface OutlierFences {
+  lower: number | null
+  upper: number | null
+  center: number | null
+}
+
+// EWMA's control limits around its center line. They bound the smoothed EWMA statistic, not the raw
+// samples, which routinely sit outside them without being flagged, so they are not a band to draw
+// around the line.
+export interface OutlierControlLimits {
   lower: number | null
   upper: number | null
   center: number | null
@@ -125,6 +152,8 @@ export interface OutliersResult {
   // What the module applied, as strings. Flags such as hybrid appear as "1".
   parameters: Record<string, string>
   fences: OutlierFences | null
+  // EWMA only.
+  controlLimits: OutlierControlLimits | null
 }
 
 // Map keys are lowercased so a lookup does not depend on the module's casing.
@@ -153,6 +182,15 @@ function toFences(methodInfo: unknown): OutlierFences | null {
   return { lower: read("lower_fence"), upper: read("upper_fence"), center: read("center_line") }
 }
 
+// control_limits is a two-element [lower, upper] array, of strings in RESP2 and numbers in RESP3.
+function toControlLimits(methodInfo: unknown): OutlierControlLimits | null {
+  const info = toLowerEntries(methodInfo)
+  if (!info.has("control_limits")) return null
+  const limits = info.get("control_limits")
+  const at = (i: number): number | null => (Array.isArray(limits) && i < limits.length ? toFinite(limits[i]) : null)
+  return { lower: at(0), upper: at(1), center: info.has("center_line") ? toFinite(info.get("center_line")) : null }
+}
+
 // RESP2 is a flat [key, value, …] array; RESP3 a map, which Glide may surface as an object, a Map,
 // or { key, value }[] records.
 export function parseOutliersFullReply(reply: unknown): OutliersResult {
@@ -164,6 +202,7 @@ export function parseOutliersFullReply(reply: unknown): OutliersResult {
     samples: Array.isArray(rawSamples) ? rawSamples.map(toOutlierSample).filter((s): s is OutlierSample => s !== null) : [],
     parameters: Object.fromEntries([...toLowerEntries(fields.get("parameters"))].map(([k, v]) => [k, v == null ? "" : String(v)])),
     fences: toFences(fields.get("method_info")),
+    controlLimits: toControlLimits(fields.get("method_info")),
   }
 }
 
@@ -215,6 +254,7 @@ export interface OutliersPayload {
   direction: string
   parameters: Record<string, string>
   fences: OutlierFences | null
+  controlLimits: OutlierControlLimits | null
   // The line, possibly decimated.
   points: [t: number, v: number | null][]
   // In time order, at most MAX_ANOMALIES.
@@ -242,6 +282,7 @@ export function toOutliersPayload(result: OutliersResult): OutliersPayload {
     direction: result.direction,
     parameters: result.parameters,
     fences: result.fences,
+    controlLimits: result.controlLimits,
     points: decimateMinMax(samples, OUTLIERS.MAX_LINE_POINTS).map((s) => [s.t, s.value]),
     anomalies,
     sampleCount: samples.length,

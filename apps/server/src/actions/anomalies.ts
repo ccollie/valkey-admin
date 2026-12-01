@@ -55,6 +55,7 @@ function isValidQuery(command: OutliersCommand): boolean {
     return OUTLIERS.METHODS.includes(method)
       && OUTLIERS.DIRECTIONS.includes(direction)
       && (params.esdVariant === "hybrid" || params.esdVariant === "classic")
+      && OUTLIERS.ESTIMATORS.includes(params.estimator)
       && Object.keys(validateOutliersCommand(command)).length === 0
   } catch {
     return false
