@@ -45,7 +45,7 @@ Under the form, a status line says **Not run yet**, **Running…**, or, once you
 | IQR | `IQR` | How far the sample lies outside the middle half of the data: the fences sit **Threshold** interquartile ranges beyond the first and third quartiles. |
 | ESD | `ESD` | The generalized extreme studentized deviate test, which finds up to **Max outliers** anomalies at the significance level **Alpha**. |
 
-Z-score, Modified Z-score, and IQR have a lower and an upper fence with a center line between them, which the [chart](#chart) can draw. ESD has none.
+Z-score, Modified Z-score, and IQR have a lower and an upper fence, which the [chart](#chart) can draw. Modified Z-score and IQR also report a center line; Z-score does not. ESD has none of these.
 
 For every method, a sample is an anomaly when its score is above 0.5, the module's boundary. **Direction** picks which side counts: `POSITIVE` for samples above normal, `NEGATIVE` for samples below, `BOTH` for either.
 
@@ -57,7 +57,7 @@ The query runs over one range, set with the same time range picker as the [MRANG
 
 The key is drawn as one line, with a marker on each anomaly: ▲ for a sample above normal and ▼ for one below. By default the line is plain, not filled; the **Line** and **Area** buttons at the top right of the page switch between plain lines and a filled area, and the choice is kept while the app is open. A simple legend under the chart names the line by its key. Ctrl or Cmd click it to hide the line together with its markers.
 
-The **Fences** switch (on by default) shades the normal band for **Z-score**, **Modified Z-score**, and **IQR**: the area between the lower and upper fence, with a dashed line at each fence and a dotted line at the center. A fence the module does not report leaves that side of the band open. **ESD** draws no band, so the switch has no effect on it. While the band is shown, the y axis widens to include the fences, even when they lie beyond every sample; switch **Fences** off to fit the axis to the samples alone.
+The **Fences** switch (on by default) shades the normal band for **Z-score**, **Modified Z-score**, and **IQR**: the area between the lower and upper fence, with a dashed line at each fence, and a dotted line at the center for **Modified Z-score** and **IQR**, the methods that report one. A fence the module does not report leaves that side of the band open. **ESD** draws no band, so the switch has no effect on it. While the band is shown, the y axis widens to include the fences, even when they lie beyond every sample; switch **Fences** off to fit the axis to the samples alone.
 
 [Zoom and pan](/features/mrange/#zoom-and-pan) work as on RANGE, with **Reset zoom** next to the range picker. A zoom or pan sets the range to a custom range and, once the query has a result, runs it again.
 
@@ -98,7 +98,7 @@ With no anomalies, the table is replaced by **No anomalies found.**
 - At most 10,000 anomalies are sent to the page, and only those are marked and listed. When there are more, the summary still counts them all and adds **First 10,000 of 12,345 anomalies listed.**, and the sentence about the thinned line no longer claims that every anomaly is marked.
 - The table shows the first 500 anomalies, in time order, and says **Showing the first 500 of 600 anomalies.** when there are more. The chart still marks every anomaly that was sent.
 - A sample whose value is NaN or infinite is not marked, listed, or counted as an anomaly.
-- A run needs at least 3 samples in the range. The module also limits how many samples one run may score, with its `ts-outliers-max-samples` setting (1,000,000 by default). If a range is over it, shorten the range.
+- A run needs at least 3 samples in the range. The module also limits how many samples one run may score, with its `ts.ts-outliers-max-samples` setting (1,000,000 by default). If a range is over it, shorten the range.
 - A run over a very long range can time out. The status line then reads **The detection timed out: shorten the range**.
 - Key completion and the key picker have the [limits they have on RANGE](/features/range/#limits).
 - The query, its last result, and the range are kept while the app is open and reset when it reloads.
