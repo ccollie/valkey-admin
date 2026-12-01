@@ -8,7 +8,7 @@ import {
 } from "@common/src/timeseries-range"
 import type { MrangeAggregation, MrangeRange, MrangeSample, ResolvedRange } from "@common/src/timeseries-mrange"
 import type { RootState } from "@/store.ts"
-import type { GraphDisplayMode } from "@/components/timeseries-chart/legend-settings"
+import type { LineAreaMode } from "@/components/timeseries-chart/legend-settings"
 import { DEFAULT_MRANGE_RANGE, refFor } from "@/state/valkey-features/mrange/mrangeSlice"
 
 // The RANGE view: queries on single keys, kept for the session, each with its latest run.
@@ -46,9 +46,6 @@ export interface RangeRun {
   error: string | null
 }
 
-// How the chart draws each key: filled down to zero, or as a plain line.
-export type RangeDisplayMode = Extract<GraphDisplayMode, "area" | "lines">
-
 export interface RangeEntry {
   queries: RangeQuery[]
   // How many refs have been handed out, so removed letters are not reused.
@@ -56,7 +53,8 @@ export interface RangeEntry {
   range: MrangeRange
   // The range before the chart's first zoom, kept for Reset zoom; null when not zoomed.
   zoomOrigin: MrangeRange | null
-  displayMode: RangeDisplayMode
+  // How the chart draws each key: filled down to zero, or as a plain line.
+  displayMode: LineAreaMode
   runs: Record<string, RangeRun>
   // The window of the latest run, which sets the chart's time axis.
   window: ResolvedRange | null
@@ -163,7 +161,7 @@ const rangeSlice = createSlice({
       entry.range = range
       entry.zoomOrigin = zoomOrigin ?? null
     },
-    displayModeChanged: (state, action: ConnectionPayload<{ displayMode: RangeDisplayMode }>) => {
+    displayModeChanged: (state, action: ConnectionPayload<{ displayMode: LineAreaMode }>) => {
       const { connectionId, displayMode } = action.payload
       const entry = (state.connections[connectionId] ??= newEntry())
       entry.displayMode = displayMode
