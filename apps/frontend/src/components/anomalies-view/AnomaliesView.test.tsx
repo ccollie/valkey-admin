@@ -90,6 +90,7 @@ const run = (q: AnomaliesQuery, changes: Partial<AnomaliesRun> = {}): AnomaliesR
   status: "fulfilled",
   commandKey: anomaliesCommandKey(q),
   result: payload(),
+  resultCommand: toOutliersCommand(q),
   elapsedMs: 12,
   error: null,
   reason: null,
@@ -218,6 +219,8 @@ describe("AnomaliesView", () => {
       screen.getByText("This server's valkey-timeseries module has no TS.OUTLIERS. Outlier detection needs a build that includes it."),
     ).toBeInTheDocument()
     expect(screen.queryByText("TimeSeries module not available")).toBeNull()
+    // The raw error would only repeat what the page already says.
+    expect(screen.queryByText("ERR unknown command")).toBeNull()
     // The form stays, so the query can run again once the module has the command.
     expect(screen.getByRole("button", { name: "Run" })).toBeEnabled()
   })
@@ -242,12 +245,12 @@ describe("AnomaliesView", () => {
     const points = Array.from({ length: 100_000 }, (_, i): [number, number] => [T + i, 1])
     renderView(ranWith({ result: payload({ points, sampleCount: 250_000, decimated: true }) }))
     expect(screen.getByText("Showing 100,000 of 250,000 samples on the chart; every anomaly is marked.")).toBeInTheDocument()
-    expect(screen.queryByText(/anomalies listed/)).toBeNull()
+    expect(screen.queryByText(/anomalies marked/)).toBeNull()
 
     cleanup()
     const anomalies = Array.from({ length: OUTLIERS.MAX_ANOMALIES }, (_, i): Anomaly => ({ t: T + i, value: 9, score: 2, signal: 1 }))
     renderView(ranWith({ result: payload({ anomalies, anomalyCount: 12_345, anomaliesTruncated: true }) }))
-    expect(screen.getByText("First 10,000 of 12,345 anomalies listed.")).toBeInTheDocument()
+    expect(screen.getByText("First 10,000 of 12,345 anomalies marked.")).toBeInTheDocument()
     expect(screen.queryByText(/every anomaly is marked/)).toBeNull()
   })
 

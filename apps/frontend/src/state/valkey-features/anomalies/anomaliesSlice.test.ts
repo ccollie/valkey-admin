@@ -90,10 +90,46 @@ describe("anomaliesSlice", () => {
     expect(toOutliersCommand(query)).toEqual({ key: "a", method: "zscore", params: DEFAULT_OUTLIER_PARAMS, direction: "both" })
   })
 
+  it("keeps a run current when an edit leaves the command as it was", () => {
+    const zscore: AnomaliesQuery = { key: "a", method: "zscore", params: DEFAULT_OUTLIER_PARAMS, direction: "both" }
+    const key = anomaliesCommandKey(zscore)
+
+    // Z-score to ESD with Alpha typed, and back: the command ends up identical.
+    let state = reducer(opened(), queryChanged({ connectionId: C, changes: zscore }))
+    state = reducer(state, queryChanged({ connectionId: C, changes: { method: "esd" } }))
+    const { params } = entryOf(state).query
+    state = reducer(state, queryChanged({ connectionId: C, changes: { params: { ...params, alpha: "0.1" } } }))
+    const esd = anomaliesCommandKey(entryOf(state).query)
+    expect(esd).not.toBe(key)
+    state = reducer(state, queryChanged({ connectionId: C, changes: { method: "zscore" } }))
+    expect(entryOf(state).query.params.alpha).toBe("0.1")
+    expect(anomaliesCommandKey(entryOf(state).query)).toBe(key)
+
+    // Fields the method does not send do not count, a field it does send does.
+    const withAlpha = { ...zscore, params: { ...DEFAULT_OUTLIER_PARAMS, alpha: "0.1", maxOutliers: "5", esdVariant: "classic" as const } }
+    expect(anomaliesCommandKey(withAlpha)).toBe(key)
+    const esdQuery: AnomaliesQuery = { ...zscore, method: "esd" }
+    const esdKey = anomaliesCommandKey(esdQuery)
+    const withParams = (params: Partial<AnomaliesQuery["params"]>) =>
+      anomaliesCommandKey({ ...esdQuery, params: { ...DEFAULT_OUTLIER_PARAMS, ...params } })
+    expect(withParams({ threshold: "2" })).toBe(esdKey)
+    expect(withParams({ alpha: "0.1" })).not.toBe(esdKey)
+    expect(withParams({ maxOutliers: "5" })).not.toBe(esdKey)
+    expect(withParams({ esdVariant: "classic" })).not.toBe(esdKey)
+    // A value is sent trimmed.
+    expect(anomaliesCommandKey({ ...zscore, params: { ...DEFAULT_OUTLIER_PARAMS, threshold: " 2 " } }))
+      .toBe(anomaliesCommandKey({ ...zscore, params: { ...DEFAULT_OUTLIER_PARAMS, threshold: "2" } }))
+  })
+
+  it("builds the key from a query that has not been validated", () => {
+    const query: AnomaliesQuery = { key: "", method: "esd", params: { ...DEFAULT_OUTLIER_PARAMS, alpha: "abc" }, direction: "both" }
+    expect(() => anomaliesCommandKey(query)).not.toThrow()
+  })
+
   it("records the run and its window while pending", () => {
     const { state, requestId } = request(opened())
     expect(entryOf(state).run).toEqual({
-      command, requestId, status: "pending", commandKey: "k", result: null, elapsedMs: null, error: null, reason: null,
+      command, requestId, status: "pending", commandKey: "k", result: null, resultCommand: null, elapsedMs: null, error: null, reason: null,
     })
     expect(entryOf(state).window).toEqual(window)
     expect(entryOf(state).lastRunAt).toEqual(expect.any(Number))
@@ -105,10 +141,37 @@ describe("anomaliesSlice", () => {
     expect(entryOf(state).run).toMatchObject({ status: "pending", result: payload(2), elapsedMs: null })
   })
 
+  it("keeps the command that produced the result while a re-run with another command is pending", () => {
+    const other: OutliersCommand = { ...command, key: "cpu:2" }
+    const first = request(opened())
+    const done = fulfil(first.state, first.requestId)
+    expect(entryOf(done).run).toMatchObject({ command, resultCommand: command })
+
+    const rerun = queryRequested({ connectionId: C, command: other, window, commandKey: "k2" })
+    const pending = reducer(done, rerun)
+    expect(entryOf(pending).run).toMatchObject({ status: "pending", command: other, resultCommand: command, result: payload() })
+
+    // The new result brings its own command along.
+    const next = fulfil(pending, rerun.payload.requestId)
+    expect(entryOf(next).run).toMatchObject({ status: "fulfilled", command: other, resultCommand: other })
+  })
+
+  it("has no result command without a result", () => {
+    const first = request(opened())
+    const failed = fail(first.state, first.requestId)
+    expect(entryOf(failed).run).toMatchObject({ result: null, resultCommand: null })
+    // A re-run after a failure has nothing to keep.
+    expect(entryOf(request(failed).state).run).toMatchObject({ status: "pending", result: null, resultCommand: null })
+    // A failed re-run drops the old result and its command.
+    const done = fulfil(first.state, first.requestId)
+    const again = request(done)
+    expect(entryOf(fail(again.state, again.requestId)).run).toMatchObject({ result: null, resultCommand: null })
+  })
+
   it("stores a fulfilled result", () => {
     const { state, requestId } = request(opened())
     expect(entryOf(fulfil(state, requestId)).run).toMatchObject({
-      status: "fulfilled", result: payload(), elapsedMs: 3, error: null, reason: null, command,
+      status: "fulfilled", result: payload(), resultCommand: command, elapsedMs: 3, error: null, reason: null, command,
     })
   })
 
