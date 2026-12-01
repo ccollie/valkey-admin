@@ -198,12 +198,24 @@ describe("parseOutliersFullReply", () => {
 })
 
 describe("isAnomaly", () => {
-  const sample = (score: number | null): OutlierSample => ({ t: 0, value: 1, score, signal: 0 })
+  const sample = (score: number | null, signal: -1 | 0 | 1): OutlierSample => ({ t: 0, value: 1, score, signal })
 
-  it("flags only scores above 0.5", () => {
-    assert.strictEqual(isAnomaly(sample(0.5)), false)
-    assert.strictEqual(isAnomaly(sample(0.5000001)), true)
-    assert.strictEqual(isAnomaly(sample(null)), false)
+  it("flags a sample the module signalled, whatever its score", () => {
+    assert.strictEqual(isAnomaly(sample(0.9, 1)), true)
+    assert.strictEqual(isAnomaly(sample(0.9, -1)), true)
+    assert.strictEqual(isAnomaly(sample(0.2, 1)), true)
+  })
+
+  it("does not flag a sample scoring above 0.5 with signal 0", () => {
+    // The module zeroes the signal of a sample outside the chosen DIRECTION but keeps its score.
+    assert.strictEqual(isAnomaly(sample(0.9, 0)), false)
+    assert.strictEqual(isAnomaly(sample(0.5000001, 0)), false)
+    assert.strictEqual(isAnomaly(sample(0.1, 0)), false)
+  })
+
+  it("does not flag a signalled sample without a score", () => {
+    assert.strictEqual(isAnomaly(sample(null, 1)), false)
+    assert.strictEqual(isAnomaly(sample(null, 0)), false)
   })
 })
 
@@ -271,6 +283,28 @@ describe("toOutliersPayload", () => {
       decimated: false,
       anomaliesTruncated: false,
     })
+  })
+
+  it("leaves out a high-scoring sample the module did not signal under DIRECTION POSITIVE", () => {
+    const samples: OutlierSample[] = [
+      { t: 1, value: 10, score: 0.1, signal: 0 },
+      { t: 2, value: 99, score: 0.9, signal: 1 },
+      // Below normal: scores past 0.5, but POSITIVE zeroes its signal.
+      { t: 3, value: -80, score: 0.8, signal: 0 },
+      { t: 4, value: -90, score: 1.4, signal: 0 },
+    ]
+    const payload = toOutliersPayload({ ...result(samples), direction: "positive" })
+    assert.strictEqual(payload.direction, "positive")
+    assert.strictEqual(payload.anomalyCount, 1)
+    assert.deepStrictEqual(payload.anomalies, [{ t: 2, value: 99, score: 0.9, signal: 1 }])
+    // The line still carries every sample.
+    assert.deepStrictEqual(payload.points, [[1, 10], [2, 99], [3, -80], [4, -90]])
+  })
+
+  it("keeps the signal of a negative anomaly", () => {
+    const payload = toOutliersPayload({ ...result([{ t: 1, value: -80, score: 0.3, signal: -1 }]), direction: "negative" })
+    assert.deepStrictEqual(payload.anomalies, [{ t: 1, value: -80, score: 0.3, signal: -1 }])
+    assert.strictEqual(payload.anomalyCount, 1)
   })
 
   it("builds the payload from every anomaly even when the line is decimated", () => {

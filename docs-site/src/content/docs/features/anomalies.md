@@ -47,7 +47,7 @@ Under the form, a status line says **Not run yet**, **Running…**, or, once you
 
 Z-score, Modified Z-score, and IQR have a lower and an upper fence, which the [chart](#chart) can draw. Modified Z-score and IQR also report a center line; Z-score does not. ESD has none of these.
 
-For every method, a sample is an anomaly when its score is above 0.5, the module's boundary. **Direction** picks which side counts: `POSITIVE` for samples above normal, `NEGATIVE` for samples below, `BOTH` for either.
+For every method, a sample is an anomaly when the module flags it in the chosen **Direction**: `POSITIVE` for samples above normal, `NEGATIVE` for samples below, `BOTH` for either. A score above 0.5 is past the method's boundary, but a sample on the other side of normal from the chosen direction is not flagged, whatever its score, so it is neither marked nor counted.
 
 ## Time range
 
