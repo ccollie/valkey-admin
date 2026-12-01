@@ -4,6 +4,7 @@ import { formatSampleTime, formatSampleValue } from "../key-browser/key-details/
 import { SeriesChart } from "./series-chart"
 import { attachGestures } from "./chart-gestures"
 import { DEFAULT_LEGEND_SETTINGS } from "./legend-settings"
+import { drawBand, drawMarkers, type ChartOverlay } from "./chart-overlay"
 import type { ChartPoint, GraphSeries } from "./chart-data"
 import type { GraphDisplayMode } from "./legend-settings"
 import type { TimeWindow } from "./zoom"
@@ -12,6 +13,8 @@ import type uPlot from "uplot"
 // jsdom has no canvas, so uPlot is replaced by a recorder of what the chart asks of it.
 const recorder = vi.hoisted(() => {
   class FakePlot {
+    // Pads nothing, so a test sees the range the chart asked for.
+    static rangeNum = vi.fn((min: number, max: number) => [min, max])
     opts: uPlot.Options
     data: uPlot.AlignedData
     root: HTMLElement
@@ -79,6 +82,12 @@ vi.mock("./graph-legend", () => ({
   },
 }))
 
+// The overlay's drawing is covered by its own tests; here the hooks only have to call it.
+vi.mock("./chart-overlay", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./chart-overlay")>()
+  return { ...actual, drawBand: vi.fn(), drawMarkers: vi.fn() }
+})
+
 // Lets a test force snapping with a tiny cell budget.
 vi.mock("./uplot-data", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./uplot-data")>()
@@ -116,9 +125,10 @@ interface Props {
   displayMode?: GraphDisplayMode
   onZoom?: (window: TimeWindow) => void
   maxZoomSpan?: number
+  overlay?: ChartOverlay | null
 }
 
-const chart = ({ series: s = [a, b], hidden = new Set(), domain = null, displayMode = "lines", onZoom, maxZoomSpan }: Props = {}) => (
+const chart = ({ series: s = [a, b], hidden = new Set(), domain = null, displayMode = "lines", onZoom, maxZoomSpan, overlay }: Props = {}) => (
   <SeriesChart
     displayMode={displayMode}
     domain={domain}
@@ -128,6 +138,7 @@ const chart = ({ series: s = [a, b], hidden = new Set(), domain = null, displayM
     onChangeLegend={() => {}}
     onHiddenChange={() => {}}
     onZoom={onZoom}
+    overlay={overlay}
     series={s}
   />
 )
@@ -181,6 +192,9 @@ const fakeContext = (): FakeContext => {
 beforeEach(() => {
   recorder.plots.length = 0
   recorder.maxCells = undefined
+  recorder.FakePlot.rangeNum.mockClear()
+  vi.mocked(drawBand).mockClear()
+  vi.mocked(drawMarkers).mockClear()
   resizeCallbacks.length = 0
   vi.mocked(attachGestures).mockClear()
   vi.stubGlobal("ResizeObserver", FakeResizeObserver)
@@ -1013,5 +1027,98 @@ describe("SeriesChart focused series", () => {
     render(chart({ displayMode: "stacked", hidden: new Set(["a"]) }))
     recorder.legend?.onFocusSeries("b")
     expect(recorder.plots[0].setSeries).toHaveBeenLastCalledWith(1, { focus: true })
+  })
+})
+
+describe("SeriesChart overlay", () => {
+  const band = { lower: -5, upper: 9, center: 2 }
+  const overlay: ChartOverlay = { markers: [{ t: 2000, v: 2, direction: 1 }], band }
+  // Runs the chart's hooks as uPlot does when it draws: drawClear under the series, draw over them.
+  const drawHooks = (plot: FakePlot) => {
+    for (const hook of plot.opts.hooks?.drawClear ?? []) hook?.(plot as unknown as uPlot)
+    for (const hook of plot.opts.hooks?.draw ?? []) hook?.(plot as unknown as uPlot)
+  }
+  const yRange = (plot: FakePlot, min: number | null, max: number | null) =>
+    (plot.opts.scales?.y?.range as uPlot.Range.Function)(plot as unknown as uPlot, min as number, max as number, "y")
+
+  it("adds drawClear and draw hooks only when given an overlay", () => {
+    const { rerender } = render(chart())
+    const plain = recorder.plots[0]
+    expect(plain.opts.hooks?.drawClear).toBeUndefined()
+    // Only the hover's draw hook, which moves its dots with the lines.
+    expect(plain.opts.hooks?.draw).toHaveLength(1)
+    expect(plain.opts.scales?.y).toEqual({})
+    drawHooks(plain)
+    expect(drawBand).not.toHaveBeenCalled()
+    expect(drawMarkers).not.toHaveBeenCalled()
+
+    rerender(chart({ overlay }))
+    expect(recorder.plots).toHaveLength(2)
+    const plot = recorder.plots[1]
+    expect(plot.opts.hooks?.drawClear).toHaveLength(1)
+    expect(plot.opts.hooks?.draw).toHaveLength(2)
+    drawHooks(plot)
+    const colors = {
+      marker: "var(--destructive)",
+      band: "color-mix(in srgb, var(--chart-2) 12%, transparent)",
+      fence: "var(--muted-foreground)",
+      ring: "var(--background)",
+    }
+    expect(drawBand).toHaveBeenCalledWith(plot, band, colors)
+    expect(drawMarkers).toHaveBeenCalledWith(plot, overlay.markers, colors)
+  })
+
+  it("draws no band when the overlay has none", () => {
+    render(chart({ overlay: { markers: overlay.markers, band: null } }))
+    drawHooks(recorder.plots[0])
+    expect(drawBand).not.toHaveBeenCalled()
+    expect(drawMarkers).toHaveBeenCalledTimes(1)
+  })
+
+  it("redraws without rebuilding when only the overlay changes", () => {
+    const { rerender } = render(chart({ overlay }))
+    const [plot] = recorder.plots
+    expect(plot.redraw).not.toHaveBeenCalled()
+
+    // New markers, same fences: the paths and scales are kept.
+    const markers: ChartOverlay["markers"] = [{ t: 3000, v: 4, direction: -1 }]
+    rerender(chart({ overlay: { markers, band } }))
+    expect(recorder.plots).toHaveLength(1)
+    expect(plot.redraw).toHaveBeenCalledTimes(1)
+    expect(plot.redraw).toHaveBeenLastCalledWith(false)
+    drawHooks(plot)
+    expect(drawMarkers).toHaveBeenLastCalledWith(plot, markers, expect.anything())
+
+    // New fences re-range the y axis to fit them.
+    const wider = { lower: -50, upper: 90, center: 20 }
+    const widened: ChartOverlay = { markers, band: wider }
+    rerender(chart({ overlay: widened }))
+    expect(recorder.plots).toHaveLength(1)
+    expect(plot.redraw).toHaveBeenCalledTimes(2)
+    expect(plot.redraw).toHaveBeenLastCalledWith()
+    drawHooks(plot)
+    expect(drawBand).toHaveBeenLastCalledWith(plot, wider, expect.anything())
+
+    // The same overlay again draws nothing new.
+    rerender(chart({ overlay: widened }))
+    expect(plot.redraw).toHaveBeenCalledTimes(2)
+    expect(recorder.plots).toHaveLength(1)
+  })
+
+  it("widens the y range to include the fences", () => {
+    const { rerender } = render(chart({ overlay }))
+    const [plot] = recorder.plots
+    expect(yRange(plot, 1, 4)).toEqual([-5, 9])
+    expect(recorder.FakePlot.rangeNum).toHaveBeenLastCalledWith(-5, 9, 0.1, true)
+    // Samples beyond the fences keep their own reach.
+    expect(yRange(plot, -10, 4)).toEqual([-10, 9])
+    // With no samples in the window, the fences alone set the range.
+    expect(yRange(plot, null, null)).toEqual([-5, 9])
+
+    // Without fences the range is uPlot's own: the samples, padded.
+    rerender(chart({ overlay: { markers: overlay.markers, band: null } }))
+    expect(yRange(plot, 1, 4)).toEqual([1, 4])
+    expect(recorder.FakePlot.rangeNum).toHaveBeenLastCalledWith(1, 4, 0.1, true)
+    expect(yRange(plot, null, null)).toEqual([null, null])
   })
 })

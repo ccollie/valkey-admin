@@ -4,6 +4,7 @@ import { Button } from "../ui/button"
 import { Typography } from "../ui/typography"
 import { formatSampleTime } from "../key-browser/key-details/timeseries/format"
 import { SeriesChart } from "./series-chart"
+import type { ChartOverlay } from "./chart-overlay"
 import type { GraphSeries } from "./chart-data"
 import type { ResolvedRange } from "@common/src/timeseries-mrange"
 import type { GraphDisplayMode, GraphLegendSettings } from "./legend-settings"
@@ -31,6 +32,8 @@ interface QueryChartPanelProps {
   // Empty-state wording: before any run, and when the runs returned no series.
   notRunText?: string
   noSeriesText?: string
+  // Markers and a band drawn with the series.
+  overlay?: ChartOverlay | null
 }
 
 export function QueryChartPanel({
@@ -47,6 +50,7 @@ export function QueryChartPanel({
   onResetZoom,
   notRunText = "Run a query to draw its series here.",
   noSeriesText = "No series matched",
+  overlay,
 }: QueryChartPanelProps) {
   if (!hasRuns) {
     return <Typography className="py-8 text-center text-muted-foreground" variant="bodySm">{notRunText}</Typography>
@@ -89,6 +93,7 @@ export function QueryChartPanel({
         onChangeLegend={onChangeLegend}
         onHiddenChange={onHiddenChange}
         onZoom={onZoom}
+        overlay={overlay}
         series={chart.series}
       />
     </>
