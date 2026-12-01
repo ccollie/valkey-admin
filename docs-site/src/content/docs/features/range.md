@@ -53,7 +53,7 @@ All queries share one range, set with the same time range picker as the [MRANGE 
 
 ## Chart
 
-Every enabled query's line is drawn on the one chart, colored in order. A simple legend under the chart names each line, by the query's **Legend** or else its ref and key, next to the line's color. Click a line in the legend to show only it; Ctrl or Cmd click hides or shows just that line. Hovering a legend entry, or tabbing to it, draws its line thicker. The tooltip, hover, and sample alignment work as in the [MRANGE chart](/features/mrange/#chart), and so do [zoom and pan](/features/mrange/#zoom-and-pan), with **Reset zoom** next to the range picker.
+Every enabled query's line is drawn on the one chart, colored in order. By default each line is filled down to zero as a translucent area; the **Line** and **Area** buttons at the top right of the page switch between plain lines and filled areas, and the choice is kept while the app is open. A simple legend under the chart names each line, by the query's **Legend** or else its ref and key, next to the line's color. Click a line in the legend to show only it; Ctrl or Cmd click hides or shows just that line. Hovering a legend entry, or tabbing to it, draws its line thicker. The tooltip, hover, and sample alignment work as in the [MRANGE chart](/features/mrange/#chart), and so do [zoom and pan](/features/mrange/#zoom-and-pan), with **Reset zoom** next to the range picker.
 
 Each query's footer shows how many samples it returned and how long it took, or the server's error. If no samples fall in the range, the chart says so and offers **Show all data**.
 

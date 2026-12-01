@@ -30,7 +30,7 @@ const X_TICK_SPACE = 120
 // How far a time axis with a single sample time reaches to either side of it.
 const SINGLE_TIME_PAD = 30_000
 
-const stackFill = (stroke: string) => `color-mix(in srgb, ${stroke} 25%, transparent)`
+const areaFill = (stroke: string) => `color-mix(in srgb, ${stroke} 25%, transparent)`
 
 const NO_SELECTION = { left: 0, top: 0, width: 0, height: 0 }
 
@@ -68,7 +68,7 @@ function emphasizeFocused(u: uPlot, seriesIdx: number | null, opts: SetSeriesOpt
 interface ChartOptionsInput {
   width: number
   table: UplotTable
-  stacked: boolean
+  displayMode: GraphDisplayMode
   hidden: ReadonlySet<string>
   palette: ChartPalette
   // Where colors are resolved, so they see the theme's variables.
@@ -86,7 +86,7 @@ interface ChartOptionsResult {
   strokes: string[]
 }
 
-function chartOptions({ width, table, stacked, hidden, palette, host, xRange, hover, onSelect }: ChartOptionsInput): ChartOptionsResult {
+function chartOptions({ width, table, displayMode, hidden, palette, host, xRange, hover, onSelect }: ChartOptionsInput): ChartOptionsResult {
   // Most series share the theme's few chart colors, so each distinct color is resolved once.
   const resolved = new Map<string, string>()
   const resolve = (color: string) => {
@@ -97,8 +97,10 @@ function chartOptions({ width, table, stacked, hidden, palette, host, xRange, ho
     }
     return value
   }
+  const stacked = displayMode === "stacked"
+  const filled = stacked || displayMode === "area"
   const strokes = table.series.map((s) => resolve(s.color))
-  const fills = stacked ? strokes.map((stroke) => resolve(stackFill(stroke))) : []
+  const fills = filled ? strokes.map((stroke) => resolve(areaFill(stroke))) : []
   const frame = { stroke: palette.border, width: 1 }
   const ticks = { ...frame, size: 6 }
 
@@ -158,7 +160,8 @@ function chartOptions({ width, table, stacked, hidden, palette, host, xRange, ho
         spanGaps: false,
         // A stack holds only the visible series; lines hide series with setSeries.
         show: stacked || !hidden.has(s.key),
-        ...(stacked && { fill: fills[i] }),
+        // An area fills down to 0, uPlot's default; a stack's bands below override that.
+        ...(filled && { fill: fills[i] }),
       })),
     ],
     // Each stacked series fills down to the one below it; the bottom one fills down to 0.
@@ -284,7 +287,7 @@ export function SeriesChart({
     const { options, strokes } = chartOptions({
       width: figure.clientWidth,
       table,
-      stacked,
+      displayMode,
       hidden,
       palette,
       host: figure,
@@ -330,7 +333,7 @@ export function SeriesChart({
       const uncommitted = uncommittedRef.current
       if (uncommitted && mountedRef.current) onZoomRef.current?.(uncommitted)
     }
-  }, [seriesKeys, stacked, palette, hasVisible, hover, zoomable])
+  }, [seriesKeys, displayMode, palette, hasVisible, hover, zoomable])
 
   useLayoutEffect(() => {
     const plot = plotRef.current

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useSelector } from "react-redux"
 import { Link, useParams } from "react-router"
-import { ChartLine, ChartSpline, Play, Plus, ZoomOut } from "lucide-react"
+import { ChartArea, ChartLine, ChartSpline, Play, Plus, ZoomOut } from "lucide-react"
 import { CARDINALITY } from "@common/src/timeseries-cardinality"
 import { AppHeader } from "../ui/app-header"
 import RouteContainer from "../ui/route-container"
 import { Button } from "../ui/button"
+import { ButtonGroup } from "../ui/button-group"
 import { DateRangePicker } from "../ui/date-range-picker"
 import { EmptyState } from "../ui/empty-state"
 import { Typography } from "../ui/typography"
@@ -22,17 +23,24 @@ import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
 import type { KeyPickerSource } from "./key-picker-dialog"
 import { useAppDispatch } from "@/hooks/hooks"
 import {
+  displayModeChanged,
   pageOpened,
   queryAdded,
   queryChanged,
   queryDuplicated,
   queryRemoved,
   rangeChanged,
-  selectRangeEntry
+  selectRangeEntry,
+  type RangeDisplayMode
 } from "@/state/valkey-features/range/rangeSlice"
 import { requestRangeKeys, requestRangeSeries } from "@/state/valkey-features/range/rangeRequests"
 import { requestSeriesNames } from "@/state/valkey-features/series-names/seriesNames"
 import { requestLabelStats } from "@/state/valkey-features/cardinality/cardinalityRequests"
+
+const DISPLAY_MODES = [
+  { value: "lines", label: <><ChartLine size={14} />Line</> },
+  { value: "area", label: <><ChartArea size={14} />Area</> },
+]
 
 // Charts single time-series keys with TS.RANGE: one key per query, every query on one chart.
 export const RangeView = () => {
@@ -148,17 +156,27 @@ export const RangeView = () => {
             <Typography variant="bodyXs">Last run at {new Date(entry.lastRunAt).toLocaleTimeString()}</Typography>
           )}
         </div>
-        <Button asChild size="sm" variant="outline">
-          <Link title="Back to the TimeSeries dashboard" to={timeSeriesPath}>
-            <ChartSpline size={15} />
-            TimeSeries
-          </Link>
-        </Button>
+        <div className="flex items-center gap-2">
+          <div aria-label="Chart style" role="group">
+            <ButtonGroup
+              onChange={(value) => dispatch(displayModeChanged({ connectionId, displayMode: value as RangeDisplayMode }))}
+              options={DISPLAY_MODES}
+              value={entry.displayMode}
+            />
+          </div>
+          <Button asChild size="sm" variant="outline">
+            <Link title="Back to the TimeSeries dashboard" to={timeSeriesPath}>
+              <ChartSpline size={15} />
+              TimeSeries
+            </Link>
+          </Button>
+        </div>
       </div>
       {/* The chart stays in view; only the query list below it scrolls. */}
       <div className="flex max-h-[60vh] shrink-0 flex-col gap-2 overflow-y-auto">
         <QueryChartPanel
           chart={chart}
+          displayMode={entry.displayMode}
           hasRuns={Object.keys(entry.runs).length > 0}
           hidden={hidden}
           noSeriesText="No key returned samples"
