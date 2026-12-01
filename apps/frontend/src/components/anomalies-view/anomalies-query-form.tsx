@@ -46,12 +46,14 @@ interface AnomaliesQueryFormProps {
   suggestKeys: (prefix: string) => Promise<string[]>
   // The key picker's searches and the page's last selector.
   keyPicker: KeyPickerSource
+  // The command the module lacks, when the page explains that in place of the chart.
+  missingCommand?: string | null
   autoFocus?: boolean
 }
 
 // Where the run stands. A failure the page explains in place of the chart (a missing key, too few
-// samples) is not repeated here as a raw error.
-function RunStatus({ query, run }: { query: AnomaliesQuery; run: AnomaliesRun | null }) {
+// samples, a module without the command) is not repeated here as a raw error.
+function RunStatus({ query, run, missingCommand }: { query: AnomaliesQuery; run: AnomaliesRun | null; missingCommand: string | null }) {
   if (!run) return <span className="text-muted-foreground">Not run yet</span>
   if (run.status === "pending") {
     return (
@@ -63,7 +65,7 @@ function RunStatus({ query, run }: { query: AnomaliesQuery; run: AnomaliesRun | 
   const stale = anomaliesCommandKey(query) !== run.commandKey
   return (
     <>
-      {run.status === "failed" && !run.reason && <span className="break-all text-destructive">{run.error}</span>}
+      {run.status === "failed" && !run.reason && !missingCommand && <span className="break-all text-destructive">{run.error}</span>}
       {stale && <span className="text-amber-600 dark:text-amber-400">Edited since the last run</span>}
     </>
   )
@@ -78,6 +80,7 @@ export function AnomaliesQueryForm({
   onRun,
   suggestKeys,
   keyPicker,
+  missingCommand = null,
   autoFocus,
 }: AnomaliesQueryFormProps) {
   const errors = validateOutliersCommand(toOutliersCommand(query))
@@ -209,7 +212,7 @@ export function AnomaliesQueryForm({
       </div>
 
       <footer className="flex flex-wrap items-start gap-2 text-xs empty:hidden">
-        <RunStatus query={query} run={run} />
+        <RunStatus missingCommand={missingCommand} query={query} run={run} />
       </footer>
     </section>
   )

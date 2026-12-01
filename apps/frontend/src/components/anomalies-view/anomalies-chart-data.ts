@@ -13,13 +13,15 @@ const NOTHING: AnomaliesChart = { chart: { series: [], totalSeries: 0 }, overlay
 // method with Fences on, the normal band behind it. A pending re-run keeps the previous result
 // until the new one arrives; a failed run (a missing key, too few samples) draws nothing.
 //
-// The series is named and keyed by the key the run was made with, so editing the query does not
-// relabel the line already drawn, and a hidden line stays hidden across runs of the same key.
+// The series is named and keyed by the key that produced the result, not the key of a re-run still
+// pending, so the line is never labelled with a key it was not scored under, and a hidden line
+// stays hidden across runs of the same key.
 export function buildAnomaliesChart(run: AnomaliesRun | null, showFences: boolean, color: string): AnomaliesChart {
   const result = run?.result
-  if (!run || !result) return NOTHING
+  const command = run?.resultCommand
+  if (!result || !command) return NOTHING
 
-  const { key, method } = run.command
+  const { key, method } = command
   const points = result.points.map(([t, v]) => ({ t, v }))
   const series: GraphSeries = {
     key,

@@ -31,10 +31,10 @@ The query sits below the chart. Choose a key, a method, and a direction, then se
 A blank field is not sent, so the module's own default applies. A field the server would reject is marked, and **Run** stays disabled until it is fixed. The clipboard button next to **Run** copies the query as the exact `TS.OUTLIERS` command it runs, on one line, ready to paste into [Send Command](/features/send-command/). For example, with **All data** selected:
 
 ```
-TS.OUTLIERS cpu:host1 - + METHOD ZSCORE THRESHOLD 3 DIRECTION BOTH OUTPUT FULL
+TS.OUTLIERS cpu:host1 - + METHOD ZSCORE DIRECTION BOTH OUTPUT FULL
 ```
 
-Under the form, a status line says **Not run yet**, **Running…**, or, once you change a field after a run, **Edited since the last run**. The chart keeps showing the last result until you run again. When a run fails for a reason the page does not explain in place of the chart, the server's error shows in red in the status line.
+Under the form, a status line says **Not run yet**, **Running…**, or, once you change the command after a run, **Edited since the last run**. A field the command does not send, such as **Alpha** under **Z-score**, does not count. The chart keeps showing the last result until you run again. When a run fails for a reason the page does not explain in place of the chart, the server's error shows in red in the status line.
 
 ### Methods
 
@@ -51,7 +51,7 @@ For every method, a sample is an anomaly when the module flags it in the chosen 
 
 ## Time range
 
-The query runs over one range, set with the same time range picker as the [MRANGE view](/features/mrange/#time-range), including **All data**. The page opens on **Last 1 hour**. Changing the range, or zooming the chart, runs the query again once it has a result.
+The query runs over one range, set with the same time range picker as the [MRANGE view](/features/mrange/#time-range), including **All data**. The page opens on **Last 1 hour**. Changing the range, or zooming the chart, runs the query again once it has run.
 
 ## Chart
 
@@ -59,7 +59,7 @@ The key is drawn as one line, with a marker on each anomaly: ▲ for a sample ab
 
 The **Fences** switch (on by default) shades the normal band for **Z-score**, **Modified Z-score**, and **IQR**: the area between the lower and upper fence, with a dashed line at each fence, and a dotted line at the center for **Modified Z-score** and **IQR**, the methods that report one. A fence the module does not report leaves that side of the band open. **ESD** draws no band, so the switch has no effect on it. While the band is shown, the y axis widens to include the fences, even when they lie beyond every sample; switch **Fences** off to fit the axis to the samples alone.
 
-[Zoom and pan](/features/mrange/#zoom-and-pan) work as on RANGE, with **Reset zoom** next to the range picker. A zoom or pan sets the range to a custom range and, once the query has a result, runs it again.
+[Zoom and pan](/features/mrange/#zoom-and-pan) work as on RANGE, with **Reset zoom** next to the range picker. A zoom or pan sets the range to a custom range and, once the query has run, runs it again.
 
 If the run found nothing to chart, the chart area says why instead:
 
@@ -95,7 +95,7 @@ With no anomalies, the table is replaced by **No anomalies found.**
 ## Limits
 
 - The chart line holds at most 100,000 samples. A longer series is thinned: it is split into equal buckets, and each keeps its first, lowest, highest, and last sample. The summary then says **Showing N of M samples on the chart; every anomaly is marked.** because anomalies are taken from every sample, not from the thinned line. Thinning can bridge a short gap, since it keeps only the lowest and highest finite values of a bucket, so a NaN or infinite sample inside one may no longer show as a gap in the line. Shorten the range to see the line as it is.
-- At most 10,000 anomalies are sent to the page, and only those are marked and listed. When there are more, the summary still counts them all and adds **First 10,000 of 12,345 anomalies listed.**, and the sentence about the thinned line no longer claims that every anomaly is marked.
+- At most 10,000 anomalies are sent to the page, and only those are marked and listed. When there are more, the summary still counts them all and adds **First 10,000 of 12,345 anomalies marked.**, and the sentence about the thinned line no longer claims that every anomaly is marked.
 - The table shows the first 500 anomalies, in time order, and says **Showing the first 500 of 600 anomalies.** when there are more. The chart still marks every anomaly that was sent.
 - A sample whose value is NaN or infinite is not marked, listed, or counted as an anomaly.
 - A run needs at least 3 samples in the range. The module also limits how many samples one run may score, with its `ts.ts-outliers-max-samples` setting (1,000,000 by default). If a range is over it, shorten the range.
