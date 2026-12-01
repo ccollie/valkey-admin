@@ -10,6 +10,7 @@ import { DateRangePicker } from "../ui/date-range-picker"
 import { EmptyState } from "../ui/empty-state"
 import { Typography } from "../ui/typography"
 import { createColorAssigner } from "../timeseries-chart/chart-data"
+import { DisplayModeToggle } from "../timeseries-chart/display-mode-toggle"
 import { QueryChartPanel } from "../timeseries-chart/query-chart-panel"
 import { nextHiddenSeries } from "../timeseries-chart/legend-data"
 import { useTimeSeriesPath } from "../timeseries-dashboard/use-cardinality-path"
@@ -22,6 +23,7 @@ import type { SeriesNameLookup } from "@common/src/timeseries-names"
 import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
 import { useAppDispatch } from "@/hooks/hooks"
 import {
+  displayModeChanged,
   legendChanged,
   pageOpened,
   queryAdded,
@@ -141,17 +143,24 @@ export const MrangeView = () => {
             <Typography variant="bodyXs">Last run at {new Date(entry.lastRunAt).toLocaleTimeString()}</Typography>
           )}
         </div>
-        <Button asChild size="sm" variant="outline">
-          <Link title="Back to the TimeSeries dashboard" to={timeSeriesPath}>
-            <ChartSpline size={15} />
-            TimeSeries
-          </Link>
-        </Button>
+        <div className="flex items-center gap-2">
+          <DisplayModeToggle
+            onChange={(displayMode) => dispatch(displayModeChanged({ connectionId, displayMode }))}
+            value={entry.displayMode}
+          />
+          <Button asChild size="sm" variant="outline">
+            <Link title="Back to the TimeSeries dashboard" to={timeSeriesPath}>
+              <ChartSpline size={15} />
+              TimeSeries
+            </Link>
+          </Button>
+        </div>
       </div>
       {/* The chart stays in view; only the query list below it scrolls. */}
       <div className="flex max-h-[60vh] shrink-0 flex-col gap-2 overflow-y-auto">
         <QueryChartPanel
           chart={chart}
+          displayMode={entry.displayMode}
           hasRuns={Object.keys(entry.runs).length > 0}
           hidden={hidden}
           legend={entry.legend}

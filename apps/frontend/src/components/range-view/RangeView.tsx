@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useSelector } from "react-redux"
 import { Link, useParams } from "react-router"
-import { ChartArea, ChartLine, ChartSpline, Play, Plus, ZoomOut } from "lucide-react"
+import { ChartLine, ChartSpline, Play, Plus, ZoomOut } from "lucide-react"
 import { CARDINALITY } from "@common/src/timeseries-cardinality"
 import { AppHeader } from "../ui/app-header"
 import RouteContainer from "../ui/route-container"
 import { Button } from "../ui/button"
-import { ButtonGroup } from "../ui/button-group"
 import { DateRangePicker } from "../ui/date-range-picker"
 import { EmptyState } from "../ui/empty-state"
 import { Typography } from "../ui/typography"
 import { createColorAssigner } from "../timeseries-chart/chart-data"
+import { DisplayModeToggle } from "../timeseries-chart/display-mode-toggle"
 import { QueryChartPanel } from "../timeseries-chart/query-chart-panel"
 import { useTimeSeriesPath } from "../timeseries-dashboard/use-cardinality-path"
 import { RangeQueryRow } from "./range-query-row"
@@ -30,17 +30,11 @@ import {
   queryDuplicated,
   queryRemoved,
   rangeChanged,
-  selectRangeEntry,
-  type RangeDisplayMode
+  selectRangeEntry
 } from "@/state/valkey-features/range/rangeSlice"
 import { requestRangeKeys, requestRangeSeries } from "@/state/valkey-features/range/rangeRequests"
 import { requestSeriesNames } from "@/state/valkey-features/series-names/seriesNames"
 import { requestLabelStats } from "@/state/valkey-features/cardinality/cardinalityRequests"
-
-const DISPLAY_MODES = [
-  { value: "lines", label: <><ChartLine size={14} />Line</> },
-  { value: "area", label: <><ChartArea size={14} />Area</> },
-]
 
 // Charts single time-series keys with TS.RANGE: one key per query, every query on one chart.
 export const RangeView = () => {
@@ -157,13 +151,10 @@ export const RangeView = () => {
           )}
         </div>
         <div className="flex items-center gap-2">
-          <div aria-label="Chart style" role="group">
-            <ButtonGroup
-              onChange={(value) => dispatch(displayModeChanged({ connectionId, displayMode: value as RangeDisplayMode }))}
-              options={DISPLAY_MODES}
-              value={entry.displayMode}
-            />
-          </div>
+          <DisplayModeToggle
+            onChange={(displayMode) => dispatch(displayModeChanged({ connectionId, displayMode }))}
+            value={entry.displayMode}
+          />
           <Button asChild size="sm" variant="outline">
             <Link title="Back to the TimeSeries dashboard" to={timeSeriesPath}>
               <ChartSpline size={15} />

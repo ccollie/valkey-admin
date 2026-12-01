@@ -11,7 +11,7 @@ import {
   type ResolvedRange
 } from "@common/src/timeseries-mrange"
 import type { RootState } from "@/store.ts"
-import { DEFAULT_LEGEND_SETTINGS, type GraphLegendSettings } from "@/components/timeseries-chart/legend-settings"
+import { DEFAULT_LEGEND_SETTINGS, type GraphLegendSettings, type LineAreaMode } from "@/components/timeseries-chart/legend-settings"
 
 // The MRANGE view: queries kept for the session, each with its latest run. Nothing is persisted.
 
@@ -54,6 +54,8 @@ export interface MrangeEntry {
   // here, not in the chart, because the chart unmounts on an error or an empty result.
   zoomOrigin: MrangeRange | null
   legend: GraphLegendSettings
+  // How the chart draws each series: filled down to zero, or as a plain line.
+  displayMode: LineAreaMode
   runs: Record<string, MrangeRun>
   // The window of the latest run, which sets the chart's time axis.
   window: ResolvedRange | null
@@ -95,6 +97,7 @@ const newEntry = (): MrangeEntry => ({
   range: DEFAULT_MRANGE_RANGE,
   zoomOrigin: null,
   legend: DEFAULT_LEGEND_SETTINGS,
+  displayMode: "area",
   runs: {},
   window: null,
   lastRunAt: null,
@@ -165,6 +168,11 @@ const mrangeSlice = createSlice({
       const entry = state.connections[action.payload.connectionId]
       if (entry) entry.legend = { ...entry.legend, ...action.payload.changes }
     },
+    displayModeChanged: (state, action: ConnectionPayload<{ displayMode: LineAreaMode }>) => {
+      const { connectionId, displayMode } = action.payload
+      const entry = (state.connections[connectionId] ??= newEntry())
+      entry.displayMode = displayMode
+    },
     queryRequested: {
       reducer: (
         state,
@@ -232,6 +240,7 @@ export const {
   queryChanged,
   rangeChanged,
   legendChanged,
+  displayModeChanged,
   queryRequested,
   queryFulfilled,
   queryFailed,
