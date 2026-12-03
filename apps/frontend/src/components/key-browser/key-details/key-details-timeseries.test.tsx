@@ -70,6 +70,10 @@ describe("KeyDetailsTimeSeries chart controls", () => {
     expect(within(chartSection()).queryByRole("button", { name: /^Time range:/ })).toBeNull()
     expect(within(chartSection()).queryByRole("combobox", { name: "Aggregation" })).toBeNull()
     expect(timeRange().compareDocumentPosition(chartSection()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // In a box of their own, which the Chart card's collapse leaves alone.
+    const controls = screen.getByRole("group", { name: "Time range and aggregation" })
+    expect(within(controls).getByRole("button", { name: /^Time range:/ })).toBeInTheDocument()
+    expect(within(controls).getByRole("combobox", { name: "Aggregation" })).toBeInTheDocument()
 
     await user.click(within(chartSection()).getByRole("button", { name: "Collapse section" }))
     expect(timeRange()).toBeInTheDocument()
