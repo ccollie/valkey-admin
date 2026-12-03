@@ -72,13 +72,13 @@ describe("anomaliesSlice", () => {
   it("clears the threshold and alpha when the method changes, and keeps the selects", () => {
     let state = reducer(opened(), queryChanged({
       connectionId: C,
-      changes: { params: { ...DEFAULT_OUTLIER_PARAMS, threshold: "2", alpha: "0.1", esdVariant: "classic", estimator: "simple" } },
+      changes: { params: { ...DEFAULT_OUTLIER_PARAMS, threshold: "2", alpha: "0.1", estimator: "simple" } },
     }))
     state = reducer(state, queryChanged({ connectionId: C, changes: { method: "zscore" } }))
     expect(entryOf(state).query.params).toMatchObject({ threshold: "2", alpha: "0.1" })
     state = reducer(state, queryChanged({ connectionId: C, changes: { method: "iqr" } }))
     expect(entryOf(state).query).toMatchObject({
-      method: "iqr", params: { threshold: "", alpha: "", esdVariant: "classic", estimator: "simple" },
+      method: "iqr", params: { threshold: "", alpha: "", estimator: "simple" },
     })
   })
 
@@ -117,7 +117,7 @@ describe("anomaliesSlice", () => {
     expect(anomaliesCommandKey(entryOf(state).query)).toBe(key)
 
     // Fields the method does not send do not count, a field it does send does.
-    const withAlpha = { ...zscore, params: { ...DEFAULT_OUTLIER_PARAMS, alpha: "0.1", maxOutliers: "5", esdVariant: "classic" as const } }
+    const withAlpha = { ...zscore, params: { ...DEFAULT_OUTLIER_PARAMS, alpha: "0.1", maxOutliers: "5" } }
     expect(anomaliesCommandKey(withAlpha)).toBe(key)
     const esdQuery: AnomaliesQuery = { ...zscore, method: "esd" }
     const esdKey = anomaliesCommandKey(esdQuery)
@@ -126,7 +126,6 @@ describe("anomaliesSlice", () => {
     expect(withParams({ threshold: "2" })).toBe(esdKey)
     expect(withParams({ alpha: "0.1" })).not.toBe(esdKey)
     expect(withParams({ maxOutliers: "5" })).not.toBe(esdKey)
-    expect(withParams({ esdVariant: "classic" })).not.toBe(esdKey)
     // A value is sent trimmed.
     expect(anomaliesCommandKey({ ...zscore, params: { ...DEFAULT_OUTLIER_PARAMS, threshold: " 2 " } }))
       .toBe(anomaliesCommandKey({ ...zscore, params: { ...DEFAULT_OUTLIER_PARAMS, threshold: "2" } }))

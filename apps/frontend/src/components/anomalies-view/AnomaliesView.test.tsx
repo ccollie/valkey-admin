@@ -255,6 +255,13 @@ describe("AnomaliesView", () => {
     expect(screen.getByText("2 anomalies in 1,440 samples · ewma · control limits -∞ to 8.4 · 12 ms")).toBeInTheDocument()
   })
 
+  it("gives CUSUM's control limits as a decision interval", () => {
+    // CUSUM reports ±offsets that bound the cumulative sum, not levels of the series.
+    const controlLimits = { lower: -12.5, upper: 12.5, center: 300 }
+    renderView(ranWith({ result: payload({ method: "cusum", fences: null, controlLimits }) }))
+    expect(screen.getByText("2 anomalies in 1,440 samples · cusum · decision interval ±12.5 · 12 ms")).toBeInTheDocument()
+  })
+
   it("gives the fences of a Double MAD run", () => {
     renderView(ranWith({ result: payload({ method: "double-mad", fences: { lower: 8, upper: 95.5, center: 50 } }) }))
     expect(screen.getByText("2 anomalies in 1,440 samples · double-mad · fences 8 to 95.5 · 12 ms")).toBeInTheDocument()
