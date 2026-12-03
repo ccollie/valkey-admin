@@ -289,9 +289,10 @@ describe("AnomaliesView", () => {
     const table = screen.getByRole("table", { name: "Anomalies" })
     const rows = within(table).getAllByRole("row")
     expect(rows).toHaveLength(501)
-    expect(within(rows[0]).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Time", "Value", "Direction", "Score"])
-    expect(within(rows[1]).getAllByRole("cell").map((c) => c.textContent)).toEqual([formatSampleTime(T), "599", "▼ below", "1.235"])
-    expect(within(rows[2]).getAllByRole("cell").map((c) => c.textContent)).toEqual([formatSampleTime(T + 1000), "598", "▲ above", "1.235"])
+    expect(within(rows[0]).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Time", "Epoch (ms)", "Value", "Direction", "Score"])
+    expect(within(rows[1]).getAllByRole("cell").map((c) => c.textContent)).toEqual([formatSampleTime(T), String(T), "599", "▼ below", "1.235"])
+    expect(within(rows[2]).getAllByRole("cell").map((c) => c.textContent))
+      .toEqual([formatSampleTime(T + 1000), String(T + 1000), "598", "▲ above", "1.235"])
     expect(screen.getByText("Showing the first 500 of 600 anomalies.")).toBeInTheDocument()
   })
 
