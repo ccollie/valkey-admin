@@ -65,7 +65,8 @@ Hash, list, set and sorted set keys load their first 50 elements when opened. Us
 #### TimeSeries
 A TimeSeries key opens with:
 
-- **Series summary**: sample count, first and last sample, retention, duplicate policy, sample encoding (Gorilla, Chimp, or uncompressed), chunk usage, memory, labels, and compaction rules (or the source key, for a compaction target).
+- **Series summary**: sample count, first and last sample, retention, duplicate policy, sample encoding (Gorilla, Chimp, or uncompressed), chunk usage, memory, labels, and, for a compaction target, the source key it is compacted from.
+- **Rules**: a table of the series' compaction rules (`TS.CREATERULE`), one row per destination key, with the aggregator, the bucket duration (and its milliseconds), and the alignment timestamp. A series without rules says so.
 - **Time range and aggregation**: above the chart, and kept in reach when the Chart section is collapsed, since they set the samples table too. The time range uses the same picker as the [MRANGE view](/features/mrange/#time-range), with **All data**, plus **Latest samples**, which the key opens on: the newest 500 samples, whatever time they cover. Relative ranges such as **Last 1 hour** end now, so a series with no recent samples shows none for them. Pick an aggregation (`avg`, `min`, `max`, `sum`, `count`, `first`, `last`, `range`, `std.p`, `std.s`, `var.p`, `var.s`, `twa`) and a bucket size (or Auto, which targets about 500 points). Anything but raw **Latest samples** runs `TS.RANGE` on demand and returns at most 5,000 points.
 - **Chart**: an area chart of the chosen samples; drag the brush under the chart to zoom.
 - **Samples table**: raw samples or aggregated buckets, newest first.
