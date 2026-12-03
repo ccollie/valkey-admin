@@ -43,17 +43,21 @@ const TOO_FEW_SAMPLES = `Not enough samples in this range to detect anomalies (n
 const count = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`
 
 // "2 anomalies in 1,440 samples · zscore · fences -1.2 to 8.4 · 12 ms", or "control limits 202.86M to
-// 339.47M" for EWMA in place of the fences. A missing fence or limit leaves its side open; a pending
+// 339.47M" for EWMA and "decision interval ±12.5" for CUSUM in place of the fences. A missing fence or limit leaves its side open; a pending
 // re-run has no time yet.
 function describeRun(run: AnomaliesRun, result: OutliersPayload): string {
+  const method = run.resultCommand?.method ?? run.command.method
   const parts = [
     `${count(result.anomalyCount, "anomaly", "anomalies")} in ${count(result.sampleCount, "sample", "samples")}`,
-    result.method || run.resultCommand?.method || run.command.method,
+    result.method || method,
   ]
   const bound = (v: number | null, open: string) => (v === null ? open : formatAxisValue(v))
   const { fences, controlLimits } = result
   if (fences && (fences.lower !== null || fences.upper !== null)) {
     parts.push(`fences ${bound(fences.lower, "-∞")} to ${bound(fences.upper, "∞")}`)
+  } else if ((result.method === "cusum" || method === "cusum") && controlLimits?.upper != null) {
+    // CUSUM reports its limits as ±offsets that bound the cumulative sum, not as levels of the series.
+    parts.push(`decision interval ±${formatAxisValue(controlLimits.upper)}`)
   } else if (controlLimits && (controlLimits.lower !== null || controlLimits.upper !== null)) {
     parts.push(`control limits ${bound(controlLimits.lower, "-∞")} to ${bound(controlLimits.upper, "∞")}`)
   }

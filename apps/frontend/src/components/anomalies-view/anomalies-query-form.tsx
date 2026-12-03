@@ -3,11 +3,14 @@ import { resolveRange, type MrangeRange } from "@common/src/timeseries-mrange"
 import {
   OUTLIERS,
   buildOutliersArgs,
+  hasThreshold,
   validateOutliersCommand,
   type OutlierDirection,
   type OutlierEstimator,
   type OutlierMethod,
-  type OutlierParams
+  type OutlierParams,
+  type OutliersErrors,
+  type RcfCutoff
 } from "@common/src/timeseries-outliers"
 import { formatCommandLine } from "@common/src/command-restrictions"
 import { Button } from "../ui/button"
@@ -27,11 +30,14 @@ import {
 const METHOD_LABELS: Record<OutlierMethod, string> = {
   zscore: "Z-score",
   "modified-zscore": "Modified Z-score",
+  "smoothed-zscore": "Smoothed Z-score",
   iqr: "IQR",
   mad: "MAD",
   "double-mad": "Double MAD",
   esd: "ESD",
   ewma: "EWMA",
+  cusum: "CUSUM",
+  rcf: "Random Cut Forest",
 }
 
 const ESTIMATOR_LABELS: Record<OutlierEstimator, string> = {
@@ -44,6 +50,218 @@ const DIRECTION_LABELS: Record<OutlierDirection, string> = {
   both: "Both",
   positive: "Above (positive)",
   negative: "Below (negative)",
+}
+
+const RCF_CUTOFF_LABELS: Record<RcfCutoff, string> = {
+  threshold: "Threshold",
+  contamination: "Contamination",
+}
+
+type TextParam =
+  | "threshold" | "alpha" | "maxOutliers" | "lag" | "influence"
+  | "numTrees" | "sampleSize" | "contamination" | "shingleSize" | "outputAfter" | "decay"
+
+interface ParamInputProps {
+  name: TextParam
+  label: string
+  params: OutlierParams
+  errors: OutliersErrors
+  setParams: (changes: Partial<OutlierParams>) => void
+  placeholder: string | number
+  title: string
+  numeric?: boolean
+  width?: string
+}
+
+// One typed option of the method. A blank field is not sent, so the placeholder shows the default.
+function ParamInput({ name, label, params, errors, setParams, placeholder, title, numeric, width = "w-24" }: ParamInputProps) {
+  return (
+    <Field error={errors[name]} label={label}>
+      <Input
+        aria-invalid={errors[name] ? true : undefined}
+        aria-label={label}
+        className={`h-9 ${width} font-mono`}
+        inputMode={numeric ? "numeric" : "decimal"}
+        onChange={(e) => setParams({ [name]: e.currentTarget.value })}
+        placeholder={String(placeholder)}
+        title={title}
+        value={params[name]}
+      />
+    </Field>
+  )
+}
+
+interface MethodParamsProps {
+  method: OutlierMethod
+  params: OutlierParams
+  errors: OutliersErrors
+  setParams: (changes: Partial<OutlierParams>) => void
+}
+
+// The options of the chosen method, as TS.OUTLIERS takes them. CUSUM has none.
+function MethodParams({ method, params, errors, setParams }: MethodParamsProps) {
+  const shared = { params, errors, setParams }
+  const { RCF } = OUTLIERS
+
+  if (method === "esd") {
+    return (
+      <>
+        <ParamInput
+          {...shared}
+          label="Alpha"
+          name="alpha"
+          placeholder={OUTLIERS.DEFAULT_ESD_ALPHA}
+          title="Significance level of the test, between 0 and 1 (ALPHA); blank uses the default"
+        />
+        <ParamInput
+          {...shared}
+          label="Max outliers"
+          name="maxOutliers"
+          numeric
+          placeholder="default"
+          title={`Most anomalies the test looks for, 1 to ${OUTLIERS.MAX_ESD_OUTLIERS} (MAX_OUTLIERS); blank uses the server's default`}
+          width="w-28"
+        />
+      </>
+    )
+  }
+
+  if (method === "ewma") {
+    return (
+      <ParamInput
+        {...shared}
+        label="Alpha"
+        name="alpha"
+        placeholder={OUTLIERS.DEFAULT_EWMA_ALPHA}
+        title="Smoothing factor of the moving average, above 0 and up to 1 (ALPHA); blank uses the default"
+      />
+    )
+  }
+
+  if (method === "rcf") {
+    const contamination = params.rcfCutoff === "contamination"
+    return (
+      <>
+        <ParamInput
+          {...shared}
+          label="Trees"
+          name="numTrees"
+          numeric
+          placeholder={RCF.NUM_TREES.default}
+          title={`Number of trees in the forest, ${RCF.NUM_TREES.min} to ${RCF.NUM_TREES.max} (NUM_TREES); blank uses the default`}
+        />
+        <ParamInput
+          {...shared}
+          label="Sample size"
+          name="sampleSize"
+          numeric
+          placeholder={RCF.SAMPLE_SIZE.default}
+          title={`Samples each tree keeps, ${RCF.SAMPLE_SIZE.min} to ${RCF.SAMPLE_SIZE.max} (SAMPLE_SIZE); blank uses the default`}
+          width="w-28"
+        />
+        <Field label="Cutoff">
+          <Select
+            aria-label="RCF cutoff"
+            className="h-9"
+            onChange={(e) => setParams({ rcfCutoff: e.currentTarget.value as RcfCutoff })}
+            title={"Flag samples whose forest score is past a number of standard deviations (THRESHOLD), "
+              + "or the expected share of anomalies (CONTAMINATION)"}
+            value={params.rcfCutoff}
+          >
+            {(["threshold", "contamination"] as const).map((c) => <option key={c} value={c}>{RCF_CUTOFF_LABELS[c]}</option>)}
+          </Select>
+        </Field>
+        {contamination ? (
+          <ParamInput
+            {...shared}
+            label="Contamination"
+            name="contamination"
+            placeholder="e.g. 0.05"
+            title={`Share of the samples expected to be anomalies, above 0 and up to ${RCF.MAX_CONTAMINATION} (CONTAMINATION); required`}
+            width="w-28"
+          />
+        ) : (
+          <ParamInput
+            {...shared}
+            label="Threshold"
+            name="threshold"
+            placeholder={OUTLIERS.DEFAULT_THRESHOLD.rcf}
+            title="How many standard deviations above the mean forest score a sample must be to count (THRESHOLD); blank uses the default"
+          />
+        )}
+        <ParamInput
+          {...shared}
+          label="Shingle size"
+          name="shingleSize"
+          numeric
+          placeholder={RCF.SHINGLE_SIZE.default}
+          title={`Consecutive samples scored together, ${RCF.SHINGLE_SIZE.min} to ${RCF.SHINGLE_SIZE.max} and no more than the samples in the range (SHINGLE_SIZE); above 1 finds anomalies in the pattern rather than the value`}
+          width="w-28"
+        />
+        <ParamInput
+          {...shared}
+          label="Warm-up"
+          name="outputAfter"
+          numeric
+          placeholder="default"
+          title="Samples the forest learns from before it flags any (OUTPUT_AFTER); blank uses the server's default"
+        />
+        <ParamInput
+          {...shared}
+          label="Decay"
+          name="decay"
+          placeholder="default"
+          title="How quickly the forest forgets old samples, 0 to 1 (DECAY); blank uses the server's default"
+        />
+      </>
+    )
+  }
+
+  if (!hasThreshold(method)) return null
+
+  return (
+    <>
+      <ParamInput
+        {...shared}
+        label="Threshold"
+        name="threshold"
+        placeholder={OUTLIERS.DEFAULT_THRESHOLD[method]}
+        title="How far from normal a sample must be to count (THRESHOLD); blank uses the default"
+      />
+      {method === "smoothed-zscore" && (
+        <>
+          <ParamInput
+            {...shared}
+            label="Lag"
+            name="lag"
+            numeric
+            placeholder={OUTLIERS.DEFAULT_SMOOTHED_LAG}
+            title="Samples in the moving window the mean and standard deviation are taken over (LAG); blank uses the default"
+          />
+          <ParamInput
+            {...shared}
+            label="Influence"
+            name="influence"
+            placeholder={OUTLIERS.DEFAULT_SMOOTHED_INFLUENCE}
+            title="How much an anomaly moves the window, 0 to 1 (INFLUENCE); 0 leaves it out; blank uses the default"
+          />
+        </>
+      )}
+      {(method === "mad" || method === "double-mad") && (
+        <Field label="Estimator">
+          <Select
+            aria-label="Estimator"
+            className="h-9"
+            onChange={(e) => setParams({ estimator: e.currentTarget.value as OutlierEstimator })}
+            title="How the median and the median absolute deviation are estimated from the samples (ESTIMATOR)"
+            value={params.estimator}
+          >
+            {OUTLIERS.ESTIMATORS.map((e) => <option key={e} value={e}>{ESTIMATOR_LABELS[e]}</option>)}
+          </Select>
+        </Field>
+      )}
+    </>
+  )
 }
 
 interface AnomaliesQueryFormProps {
@@ -135,87 +353,7 @@ export function AnomaliesQueryForm({
           </Select>
         </Field>
 
-        {method === "esd" ? (
-          <>
-            <Field error={errors.alpha} label="Alpha">
-              <Input
-                aria-invalid={errors.alpha ? true : undefined}
-                aria-label="Alpha"
-                className="h-9 w-24 font-mono"
-                inputMode="decimal"
-                onChange={(e) => setParams({ alpha: e.currentTarget.value })}
-                placeholder={String(OUTLIERS.DEFAULT_ESD_ALPHA)}
-                title="Significance level of the test, between 0 and 1 (ALPHA); blank uses the default"
-                value={params.alpha}
-              />
-            </Field>
-            <Field error={errors.maxOutliers} label="Max outliers">
-              <Input
-                aria-invalid={errors.maxOutliers ? true : undefined}
-                aria-label="Max outliers"
-                className="h-9 w-28 font-mono"
-                inputMode="numeric"
-                onChange={(e) => setParams({ maxOutliers: e.currentTarget.value })}
-                placeholder="default"
-                title={`Most anomalies the test looks for, 1 to ${OUTLIERS.MAX_ESD_OUTLIERS} (MAX_OUTLIERS); blank uses the server's default`}
-                value={params.maxOutliers}
-              />
-            </Field>
-            <Field label="Variant">
-              <Select
-                aria-label="ESD variant"
-                className="h-9"
-                onChange={(e) => setParams({ esdVariant: e.currentTarget.value as OutlierParams["esdVariant"] })}
-                title="Hybrid uses the median and MAD, which resist outliers; Classic uses the mean and standard deviation"
-                value={params.esdVariant}
-              >
-                <option value="hybrid">Hybrid</option>
-                <option value="classic">Classic</option>
-              </Select>
-            </Field>
-          </>
-        ) : method === "ewma" ? (
-          <Field error={errors.alpha} label="Alpha">
-            <Input
-              aria-invalid={errors.alpha ? true : undefined}
-              aria-label="Alpha"
-              className="h-9 w-24 font-mono"
-              inputMode="decimal"
-              onChange={(e) => setParams({ alpha: e.currentTarget.value })}
-              placeholder={String(OUTLIERS.DEFAULT_EWMA_ALPHA)}
-              title="Smoothing factor of the moving average, above 0 and up to 1 (ALPHA); blank uses the default"
-              value={params.alpha}
-            />
-          </Field>
-        ) : (
-          <>
-            <Field error={errors.threshold} label="Threshold">
-              <Input
-                aria-invalid={errors.threshold ? true : undefined}
-                aria-label="Threshold"
-                className="h-9 w-24 font-mono"
-                inputMode="decimal"
-                onChange={(e) => setParams({ threshold: e.currentTarget.value })}
-                placeholder={String(OUTLIERS.DEFAULT_THRESHOLD[method])}
-                title="How far from normal a sample must be to count (THRESHOLD); blank uses the default"
-                value={params.threshold}
-              />
-            </Field>
-            {(method === "mad" || method === "double-mad") && (
-              <Field label="Estimator">
-                <Select
-                  aria-label="Estimator"
-                  className="h-9"
-                  onChange={(e) => setParams({ estimator: e.currentTarget.value as OutlierEstimator })}
-                  title="How the median and the median absolute deviation are estimated from the samples (ESTIMATOR)"
-                  value={params.estimator}
-                >
-                  {OUTLIERS.ESTIMATORS.map((e) => <option key={e} value={e}>{ESTIMATOR_LABELS[e]}</option>)}
-                </Select>
-              </Field>
-            )}
-          </>
-        )}
+        <MethodParams errors={errors} method={method} params={params} setParams={setParams} />
 
         <Field label="Direction">
           <Select
