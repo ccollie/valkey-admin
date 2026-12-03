@@ -82,7 +82,7 @@ describe("AnomaliesQueryForm", () => {
     expect(onChange).toHaveBeenCalledWith({ method: "iqr" })
   })
 
-  it.each([["modified-zscore", "3.5"], ["iqr", "1.5"], ["mad", "3"], ["double-mad", "3"]] as const)(
+  it.each([["modified-zscore", "3.5"], ["smoothed-zscore", "3.5"], ["iqr", "1.5"], ["mad", "3"], ["double-mad", "3"], ["rcf", "3"]] as const)(
     "uses %s's default threshold %s", (method, placeholder) => {
       renderForm(query({ method }))
       expect(screen.getByRole("textbox", { name: "Threshold" })).toHaveAttribute("placeholder", placeholder)
@@ -94,12 +94,67 @@ describe("AnomaliesQueryForm", () => {
     expect(options.map((o) => [o.getAttribute("value"), o.textContent])).toEqual([
       ["zscore", "Z-score"],
       ["modified-zscore", "Modified Z-score"],
+      ["smoothed-zscore", "Smoothed Z-score"],
       ["iqr", "IQR"],
       ["mad", "MAD"],
       ["double-mad", "Double MAD"],
       ["esd", "ESD"],
       ["ewma", "EWMA"],
+      ["cusum", "CUSUM"],
+      ["rcf", "Random Cut Forest"],
     ])
+  })
+
+  it("shows no option fields for CUSUM", () => {
+    renderForm(query({ method: "cusum", params: { ...DEFAULT_OUTLIER_PARAMS, threshold: "abc" } }))
+    expect(screen.queryAllByRole("textbox")).toEqual([])
+    expect(screen.queryByRole("combobox", { name: "Estimator" })).toBeNull()
+    // A field CUSUM does not send cannot block Run.
+    expect(screen.getByRole("button", { name: "Run" })).toBeEnabled()
+  })
+
+  it("shows Threshold, Lag and Influence for the smoothed Z-score", () => {
+    const { onChange } = renderForm(query({ method: "smoothed-zscore" }))
+    expect(screen.getByRole("textbox", { name: "Lag" })).toHaveAttribute("placeholder", "10")
+    expect(screen.getByRole("textbox", { name: "Influence" })).toHaveAttribute("placeholder", "0")
+    expect(screen.queryByRole("textbox", { name: "Alpha" })).toBeNull()
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Lag" }), { target: { value: "20" } })
+    expect(onChange).toHaveBeenCalledWith({ params: { ...DEFAULT_OUTLIER_PARAMS, lag: "20" } })
+  })
+
+  it("marks a smoothed Z-score influence outside 0 to 1", () => {
+    renderForm(query({ method: "smoothed-zscore", params: { ...DEFAULT_OUTLIER_PARAMS, influence: "2" } }))
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a value from 0 to 1")
+    expect(screen.getByRole("textbox", { name: "Influence" })).toHaveAttribute("aria-invalid", "true")
+    expect(screen.getByRole("button", { name: "Run" })).toBeDisabled()
+  })
+
+  it("shows RCF's options, with Threshold under the default cutoff", () => {
+    const { onChange } = renderForm(query({ method: "rcf" }))
+    expect(screen.getByRole("textbox", { name: "Trees" })).toHaveAttribute("placeholder", "100")
+    expect(screen.getByRole("textbox", { name: "Sample size" })).toHaveAttribute("placeholder", "256")
+    expect(screen.getByRole("textbox", { name: "Shingle size" })).toHaveAttribute("placeholder", "1")
+    expect(screen.getByRole("textbox", { name: "Warm-up" })).toBeInTheDocument()
+    expect(screen.getByRole("textbox", { name: "Decay" })).toBeInTheDocument()
+    expect(screen.queryByRole("textbox", { name: "Contamination" })).toBeNull()
+    const cutoff = screen.getByRole("combobox", { name: "RCF cutoff" })
+    expect(cutoff).toHaveValue("threshold")
+
+    fireEvent.change(cutoff, { target: { value: "contamination" } })
+    expect(onChange).toHaveBeenCalledWith({ params: { ...DEFAULT_OUTLIER_PARAMS, rcfCutoff: "contamination" } })
+  })
+
+  it("asks for a contamination under RCF's contamination cutoff, in place of Threshold", () => {
+    renderForm(query({ method: "rcf", params: { ...DEFAULT_OUTLIER_PARAMS, rcfCutoff: "contamination" } }))
+    expect(screen.queryByRole("textbox", { name: "Threshold" })).toBeNull()
+    expect(screen.getByRole("textbox", { name: "Contamination" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Run" })).toBeDisabled()
+
+    cleanup()
+    renderForm(query({ method: "rcf", params: { ...DEFAULT_OUTLIER_PARAMS, rcfCutoff: "contamination", contamination: "0.05" } }))
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(screen.getByRole("button", { name: "Run" })).toBeEnabled()
   })
 
   it.each(["mad", "double-mad"] as const)("shows Threshold and Estimator for %s", (method) => {
@@ -127,7 +182,6 @@ describe("AnomaliesQueryForm", () => {
     const { onChange } = renderForm(query({ method: "ewma" }))
     expect(screen.queryByRole("textbox", { name: "Threshold" })).toBeNull()
     expect(screen.queryByRole("textbox", { name: "Max outliers" })).toBeNull()
-    expect(screen.queryByRole("combobox", { name: "ESD variant" })).toBeNull()
     expect(screen.queryByRole("combobox", { name: "Estimator" })).toBeNull()
     const alpha = screen.getByRole("textbox", { name: "Alpha" })
     expect(alpha).toHaveAttribute("placeholder", "0.3")
@@ -148,16 +202,13 @@ describe("AnomaliesQueryForm", () => {
     expect(screen.getByRole("button", { name: "Run" })).toBeEnabled()
   })
 
-  it("shows ALPHA, MAX_OUTLIERS and Hybrid/Classic for ESD instead of threshold", () => {
+  it("shows only ALPHA and MAX_OUTLIERS for ESD instead of threshold", () => {
     const { onChange } = renderForm(query({ method: "esd" }))
     expect(screen.queryByRole("textbox", { name: "Threshold" })).toBeNull()
     expect(screen.getByRole("textbox", { name: "Alpha" })).toHaveAttribute("placeholder", "0.05")
     expect(screen.getByRole("textbox", { name: "Max outliers" })).toBeInTheDocument()
-    const variant = screen.getByRole("combobox", { name: "ESD variant" })
-    expect(variant).toHaveValue("hybrid")
-
-    fireEvent.change(variant, { target: { value: "classic" } })
-    expect(onChange).toHaveBeenCalledWith({ params: { ...DEFAULT_OUTLIER_PARAMS, esdVariant: "classic" } })
+    // The module no longer takes HYBRID or CLASSIC.
+    expect(screen.queryAllByRole("combobox").map((c) => c.getAttribute("aria-label"))).toEqual(["Key", "Method", "Direction"])
     fireEvent.change(screen.getByRole("textbox", { name: "Alpha" }), { target: { value: "0.1" } })
     expect(onChange).toHaveBeenCalledWith({ params: { ...DEFAULT_OUTLIER_PARAMS, alpha: "0.1" } })
   })
@@ -194,7 +245,7 @@ describe("AnomaliesQueryForm", () => {
     const { user } = renderForm(q)
     await user.click(screen.getByRole("button", { name: "Copy as a TS.OUTLIERS command" }))
     const expected = formatCommandLine(buildOutliersArgs(toOutliersCommand(q), resolveRange({ kind: "all" }, Date.now())))
-    expect(expected).toBe("TS.OUTLIERS \"my key\" - + METHOD ESD ALPHA 0.1 HYBRID DIRECTION POSITIVE OUTPUT FULL")
+    expect(expected).toBe("TS.OUTLIERS \"my key\" - + METHOD ESD ALPHA 0.1 DIRECTION POSITIVE OUTPUT FULL")
     await expect(navigator.clipboard.readText()).resolves.toBe(expected)
   })
 

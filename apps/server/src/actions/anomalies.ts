@@ -54,8 +54,8 @@ function isValidQuery(command: OutliersCommand): boolean {
     const { method, direction, params } = command
     return OUTLIERS.METHODS.includes(method)
       && OUTLIERS.DIRECTIONS.includes(direction)
-      && (params.esdVariant === "hybrid" || params.esdVariant === "classic")
       && OUTLIERS.ESTIMATORS.includes(params.estimator)
+      && (params.rcfCutoff === "threshold" || params.rcfCutoff === "contamination")
       && Object.keys(validateOutliersCommand(command)).length === 0
   } catch {
     return false

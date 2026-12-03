@@ -112,7 +112,7 @@ const anomaliesSlice = createSlice({
       const methodChanged = changes.method !== undefined && changes.method !== query.method
       Object.assign(query, changes)
       // A threshold means something different to each method, and ESD and EWMA give alpha a different
-      // default and range, so neither carries over. The selects (ESD variant, estimator) are kept.
+      // default and range, so neither carries over. The estimator select is kept.
       if (methodChanged) query.params = { ...query.params, threshold: "", alpha: "" }
     },
     // A zoom passes the range from before it as `zoomOrigin`, and Reset zoom passes null. Any

@@ -74,6 +74,22 @@ describe("runOutliersQuery", () => {
     assert.strictEqual(parse(messages)[0].type, VALKEY.ANOMALIES.queryFulfilled)
   })
 
+  it("sends RCF with CONTAMINATION in place of THRESHOLD through to Valkey", async () => {
+    const { mockWs, messages } = createMockWs()
+    const client = createMockClient({ "TS.OUTLIERS": reply })
+    const rcf: OutliersCommand = {
+      ...command,
+      method: "rcf",
+      params: { ...DEFAULT_OUTLIER_PARAMS, threshold: "4", rcfCutoff: "contamination", contamination: "0.05", shingleSize: "8" },
+    }
+
+    await runOutliersQuery(client as any, mockWs as any, { ...payload, command: rcf })
+
+    assert.deepStrictEqual(client.customCommand.mock.calls[0].arguments[0],
+      ["TS.OUTLIERS", "cpu:1", "-", "+", "METHOD", "RCF", "CONTAMINATION", "0.05", "SHINGLE_SIZE", "8", "DIRECTION", "BOTH", "OUTPUT", "FULL"])
+    assert.strictEqual(parse(messages)[0].type, VALKEY.ANOMALIES.queryFulfilled)
+  })
+
   it("reports a missing key as missingKey", async () => {
     const { mockWs, messages } = createMockWs()
     const client = createMockClient({ "TS.OUTLIERS": new Error("TSDB: the key does not exist") })
@@ -173,13 +189,16 @@ describe("runOutliersQuery", () => {
 
   it("refuses an invalid query without calling Valkey", async () => {
     const refused: [string, OutliersCommand][] = [
-      ["method", { ...command, method: "rcf" as any }],
+      ["method", { ...command, method: "prophet" as any }],
       ["direction", { ...command, direction: "sideways" as any }],
-      ["esd variant", { ...command, method: "esd", params: { ...DEFAULT_OUTLIER_PARAMS, esdVariant: "fast" as any } }],
       ["estimator not in the list", { ...command, method: "mad", params: { ...DEFAULT_OUTLIER_PARAMS, estimator: "foo" as any } }],
       ["empty key", { ...command, key: "  " }],
       ["threshold", { ...command, params: { ...DEFAULT_OUTLIER_PARAMS, threshold: "-1" } }],
       ["alpha", { ...command, method: "esd", params: { ...DEFAULT_OUTLIER_PARAMS, alpha: "2" } }],
+      ["rcf cutoff", { ...command, method: "rcf", params: { ...DEFAULT_OUTLIER_PARAMS, rcfCutoff: "top" as any } }],
+      ["rcf without a contamination", { ...command, method: "rcf", params: { ...DEFAULT_OUTLIER_PARAMS, rcfCutoff: "contamination" } }],
+      ["rcf options that are not text", { ...command, method: "rcf", params: { ...DEFAULT_OUTLIER_PARAMS, numTrees: 100 as any } }],
+      ["smoothed influence", { ...command, method: "smoothed-zscore", params: { ...DEFAULT_OUTLIER_PARAMS, influence: "2" } }],
       ["params that are not text", { ...command, params: { ...DEFAULT_OUTLIER_PARAMS, threshold: 3 as any } }],
       ["missing params", { ...command, params: undefined as any }],
     ]
