@@ -17,6 +17,7 @@ import { TsSection } from "../../timeseries-dashboard/ts-section"
 import { TimeSeriesInfoPanel } from "./timeseries/timeseries-info"
 import { TimeSeriesChart } from "./timeseries/timeseries-chart"
 import { TimeSeriesRangeControls } from "./timeseries/timeseries-range-controls"
+import { TimeSeriesRules } from "./timeseries/timeseries-rules"
 import { TimeSeriesSamplesTable } from "./timeseries/timeseries-samples-table"
 import { useAppDispatch } from "@/hooks/hooks"
 import {
@@ -80,6 +81,8 @@ export default function KeyDetailsTimeSeries(
   return (
     <div className="flex flex-col w-full py-4 gap-4">
       <TimeSeriesInfoPanel className={sectionClass} info={elements.info} onSave={handleAlter} readOnly={readOnly} />
+
+      <TimeSeriesRules className={sectionClass} rules={elements.info.rules} />
 
       {/* Above the Chart card rather than in it: they set the samples table's rows too, and stay in reach
           while the card is collapsed. */}
