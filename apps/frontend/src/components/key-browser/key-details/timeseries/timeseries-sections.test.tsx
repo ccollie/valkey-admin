@@ -2,6 +2,7 @@ import { beforeEach, describe, it, expect, vi } from "vitest"
 import { fireEvent, render, screen, within } from "@testing-library/react"
 import { TimeSeriesInfoPanel } from "./timeseries-info"
 import { TimeSeriesSamplesTable } from "./timeseries-samples-table"
+import { TimeSeriesRules } from "./timeseries-rules"
 import type { TimeSeriesInfo } from "@common/src/timeseries"
 
 const info: TimeSeriesInfo = {
@@ -54,6 +55,47 @@ describe("time series key sections", () => {
 
     const labels = within(sectionOf("Info")).getAllByRole("listitem").map((item) => item.textContent)
     expect(labels).toEqual(["__name__=up", "cluster=a", "env=prod", "region=eu"])
+  })
+
+  it("tables the compaction rules, one row per destination key", () => {
+    render(
+      <TimeSeriesRules
+        rules={[
+          { destKey: "cpu:1m", bucketDuration: 60_000, aggregator: "avg", alignTimestamp: 0 },
+          { destKey: "cpu:1h", bucketDuration: 3_600_000, aggregator: "max", alignTimestamp: 1_800_000 },
+        ]}
+      />,
+    )
+
+    const section = sectionOf("Rules")
+    expect(within(section).getByText("2 rules")).toBeInTheDocument()
+    const rows = within(within(section).getByRole("table", { name: "Compaction rules" })).getAllByRole("row")
+    expect(within(rows[0]).getAllByRole("columnheader").map((h) => h.textContent))
+      .toEqual(["Destination key", "Aggregator", "Bucket", "Alignment"])
+    const cells = (row: HTMLElement) => within(row).getAllByRole("cell").map((c) => c.textContent)
+    expect(cells(rows[1])).toEqual(["cpu:1m", "AVG", "1m60000 ms", "0"])
+    expect(cells(rows[2])).toEqual(["cpu:1h", "MAX", "1h3600000 ms", "1800000"])
+
+    fireEvent.click(within(section).getByRole("button", { name: "Collapse section" }))
+    expect(screen.queryByRole("table")).not.toBeInTheDocument()
+  })
+
+  it("says when the series has no compaction rules", () => {
+    render(<TimeSeriesRules rules={[]} />)
+
+    const section = sectionOf("Rules")
+    expect(within(section).getByText("0 rules")).toBeInTheDocument()
+    expect(within(section).getByText(/No compaction rules/)).toBeInTheDocument()
+    expect(within(section).queryByRole("table")).not.toBeInTheDocument()
+  })
+
+  it("keeps the source key in Info and leaves the rules to the Rules section", () => {
+    const rules = [{ destKey: "cpu:1m", bucketDuration: 60_000, aggregator: "avg", alignTimestamp: 0 }]
+    render(<TimeSeriesInfoPanel info={{ ...info, sourceKey: "cpu:raw", rules }} onSave={vi.fn()} readOnly={false} />)
+
+    const section = sectionOf("Info")
+    expect(within(section).getByText("cpu:raw")).toBeInTheDocument()
+    expect(within(section).queryByText("cpu:1m")).not.toBeInTheDocument()
   })
 
   it("collapses the samples, keeping the title", () => {

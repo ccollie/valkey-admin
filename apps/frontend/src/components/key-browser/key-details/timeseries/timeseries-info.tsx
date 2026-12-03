@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react"
-import { ArrowRight, ChevronRight } from "lucide-react"
+import { ChevronRight } from "lucide-react"
 import { formatBytes } from "@common/src/bytes-conversion"
 import {
   TIMESERIES,
@@ -192,27 +192,13 @@ export function TimeSeriesInfoPanel({ info, readOnly, onSave, className }: TimeS
             )}
           </CollapsibleLabels>
 
-          {(info.sourceKey || info.rules.length > 0) && (
+          {/* The rules this series feeds are in the Rules section; this is the one that feeds it. */}
+          {info.sourceKey && (
             <div className="flex flex-col gap-2">
               <Typography variant="label">Compaction</Typography>
-              {info.sourceKey && (
-                <Typography variant="bodySm">
-                  Compacted from <Typography as="span" variant="code">{info.sourceKey}</Typography>
-                </Typography>
-              )}
-              {info.rules.length > 0 && (
-                <ul className="flex flex-col gap-1">
-                  {info.rules.map((rule) => (
-                    <li className="flex items-center gap-2" key={rule.destKey}>
-                      <ArrowRight aria-hidden className="text-muted-foreground" size={14} />
-                      <Typography variant="code">{rule.destKey}</Typography>
-                      <Typography variant="bodySm">
-                        {rule.aggregator} every {formatTimeSeriesDuration(rule.bucketDuration)}
-                      </Typography>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <Typography variant="bodySm">
+                Compacted from <Typography as="span" variant="code">{info.sourceKey}</Typography>
+              </Typography>
             </div>
           )}
         </div>
