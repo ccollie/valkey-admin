@@ -8,6 +8,8 @@ export const MAX_TABLE_ROWS = 500
 
 const COLUMNS = [
   { header: "Time", align: "text-left" },
+  // The raw timestamp, unformatted, so it can be pasted into a command such as TS.RANGE.
+  { header: "Epoch (ms)", align: "text-left" },
   { header: "Value", align: "text-right" },
   { header: "Direction", align: "text-left" },
   { header: "Score", align: "text-right" },
@@ -35,6 +37,7 @@ export function AnomaliesTable({ anomalies }: { anomalies: Anomaly[] }) {
             {rows.map((a) => (
               <tr className="border-b transition-colors hover:bg-muted/50 dark:border-tw-dark-border" key={a.t}>
                 <td className="px-4 py-2 font-mono text-xs tabular-nums">{formatSampleTime(a.t)}</td>
+                <td className="px-4 py-2 font-mono text-xs tabular-nums text-muted-foreground">{a.t}</td>
                 <td className="px-4 py-2 text-right font-mono tabular-nums">{formatSampleValue(a.value)}</td>
                 <td className="px-4 py-2">{a.signal > 0 ? "▲ above" : "▼ below"}</td>
                 <td className="px-4 py-2 text-right font-mono tabular-nums">{a.score.toFixed(3)}</td>

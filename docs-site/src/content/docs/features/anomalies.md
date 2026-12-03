@@ -129,6 +129,7 @@ The table lists the anomalies in time order:
 | Column | What it shows |
 | --- | --- |
 | Time | The sample's timestamp. |
+| Epoch (ms) | The same timestamp in milliseconds since the Unix epoch, as the module stores it, ready to paste into a command such as `TS.RANGE`. |
 | Value | The sample's value. |
 | Direction | **▲ above** or **▼ below** normal. |
 | Score | The module's score for the sample, to three decimals. |
