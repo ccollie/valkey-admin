@@ -85,8 +85,14 @@ export default function KeyDetailsTimeSeries(
       <TimeSeriesRules className={sectionClass} rules={elements.info.rules} />
 
       {/* Above the Chart card rather than in it: they set the samples table's rows too, and stay in reach
-          while the card is collapsed. */}
-      <TimeSeriesRangeControls loading={range?.loading ?? false} onChange={handleViewChange} view={view} />
+          while the card is collapsed. Boxed like the cards around it, without a header or a collapse toggle. */}
+      <div
+        aria-label="Time range and aggregation"
+        className="rounded-md border border-input p-4 shadow-xs"
+        role="group"
+      >
+        <TimeSeriesRangeControls loading={range?.loading ?? false} onChange={handleViewChange} view={view} />
+      </div>
 
       <TsSection className={sectionClass} title="Chart">
         <div className="flex flex-col gap-3 p-4">
