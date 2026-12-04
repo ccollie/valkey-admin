@@ -45,6 +45,7 @@ const renderProps = (q: RangeQuery, run?: RangeRun) => ({
   onRun: vi.fn(),
   onDuplicate: vi.fn(),
   onRemove: vi.fn(),
+  onFindAnomalies: vi.fn(),
   suggestKeys: vi.fn(async () => [] as string[]),
   keyPicker: {
     findSeries: vi.fn(),
@@ -62,6 +63,19 @@ const renderRow = (q: RangeQuery, run?: RangeRun, changes: Partial<ReturnType<ty
 }
 
 describe("RangeQueryRow", () => {
+  it("offers Find anomalies once the query has a key", async () => {
+    const { user, onFindAnomalies } = renderRow(query())
+    await user.click(screen.getByRole("button", { name: "More actions for query A" }))
+    await user.click(screen.getByRole("menuitem", { name: "Find anomalies" }))
+    expect(onFindAnomalies).toHaveBeenCalledOnce()
+  })
+
+  it("disables Find anomalies without a key", async () => {
+    const { user } = renderRow(query({ key: "" }))
+    await user.click(screen.getByRole("button", { name: "More actions for query A" }))
+    expect(screen.getByRole("menuitem", { name: "Find anomalies" })).toHaveAttribute("aria-disabled", "true")
+  })
+
   it("disables Run until a key is entered", () => {
     renderRow(query({ key: "" }))
     expect(screen.getByRole("button", { name: "Run query A" })).toBeDisabled()
