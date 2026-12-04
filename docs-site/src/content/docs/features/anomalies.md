@@ -3,9 +3,9 @@ title: Anomalies
 description: Find anomalies in one time-series key with TS.OUTLIERS and mark them on its chart
 ---
 
-The ANOMALIES view runs `TS.OUTLIERS` on one time-series key over a time range, scores every sample, and marks the ones that stand out on the key's chart. A table below the chart lists them. Use it to find the spikes and dips in a metric without reading it sample by sample. To chart several keys side by side instead, use [RANGE](/features/range/).
+The Anomalies view runs `TS.OUTLIERS` on one time-series key over a time range, scores every sample, and marks the ones that stand out on the key's chart. A table below the chart lists them. Use it to find the spikes and dips in a metric without reading it sample by sample. To chart several keys side by side instead, use [Range](/features/range/).
 
-Open it with the **Anomalies** button on the [TimeSeries](/features/timeseries/) page, or with **Find anomalies** in a [RANGE](/features/range/) query's **⋯** menu, which fills in the query's key and the RANGE page's time range. The method and its options stay as you last set them, and the query does not run until you press **Run**.
+Open it with the **Anomalies** button on the [TimeSeries](/features/timeseries/) page, or with **Find anomalies** in a [Range](/features/range/) query's **⋯** menu, which fills in the query's key and the Range page's time range. The method and its options stay as you last set them, and the query does not run until you press **Run**.
 
 ## Requirements
 
@@ -20,7 +20,7 @@ The query sits below the chart. Choose a key, a method, and a direction, then se
 
 | Field | What it does |
 | --- | --- |
-| Key | The time-series key to score, exactly as typed (spaces included). Suggestions and glob patterns work as in the [RANGE view's Key field](/features/range/#queries). **Cmd/Ctrl+Enter** runs the query. To find a key by its labels, use the filter button at the right of the field; see [Pick a key by labels](/features/range/#pick-a-key-by-labels). |
+| Key | The time-series key to score, exactly as typed (spaces included). Suggestions and glob patterns work as in the [Range view's Key field](/features/range/#queries). **Cmd/Ctrl+Enter** runs the query. To find a key by its labels, use the filter button at the right of the field; see [Pick a key by labels](/features/range/#pick-a-key-by-labels). |
 | Method | How each sample is scored: **Z-score** (the default), **Modified Z-score**, **Smoothed Z-score**, **IQR**, **MAD**, **Double MAD**, **ESD**, **EWMA**, **CUSUM**, or **Random Cut Forest**. See [Methods](#methods). Changing the method clears **Threshold** and **Alpha**, since the same number means something different to each method. **CUSUM** takes no options, so it shows no fields. |
 | Threshold | **Z-score**, **Modified Z-score**, **Smoothed Z-score**, **IQR**, **MAD**, **Double MAD**, and **Random Cut Forest** (under the **Threshold** cutoff) only. How far from normal a sample must be to count. Any number above 0. A blank field uses the module's default, shown in the field: 3 for Z-score, 3.5 for Modified Z-score and Smoothed Z-score, 1.5 for IQR, 3 for MAD, Double MAD, and Random Cut Forest. For Random Cut Forest it is a number of standard deviations above the mean forest score. |
 | Lag | **Smoothed Z-score** only. How many samples the moving mean and standard deviation are taken over, a whole number of 1 or more. A blank field uses the module's default, 10. |
@@ -90,7 +90,7 @@ The key is drawn as one line, with a marker on each anomaly: ▲ for a sample ab
 
 The **Fences** switch (on by default) shades the normal band for **Z-score**, **Modified Z-score**, **IQR**, **MAD**, and **Double MAD**: the area between the lower and upper fence, with a dashed line at each fence, and a dotted line at the center for **Modified Z-score**, **IQR**, and **Double MAD**, the methods that report one. A fence the module does not report leaves that side of the band open. **Smoothed Z-score**, **ESD**, **EWMA**, **CUSUM**, and **Random Cut Forest** draw no band, so the switch has no effect on them. While the band is shown, the y axis widens to include the fences, even when they lie beyond every sample; switch **Fences** off to fit the axis to the samples alone.
 
-[Zoom and pan](/features/mrange/#zoom-and-pan) work as on RANGE, with **Reset zoom** next to the range picker. A zoom or pan sets the range to a custom range and, once the query has run, runs it again.
+[Zoom and pan](/features/mrange/#zoom-and-pan) work as on Range, with **Reset zoom** next to the range picker. A zoom or pan sets the range to a custom range and, once the query has run, runs it again.
 
 If the run found nothing to chart, the chart area says why instead:
 
@@ -144,5 +144,5 @@ With no anomalies, the table is replaced by **No anomalies found.**
 - A sample whose value is NaN or infinite is not marked, listed, or counted as an anomaly.
 - A run needs at least 3 samples in the range. The module also limits how many samples one run may score, with its `ts.ts-outliers-max-samples` setting (1,000,000 by default). If a range is over it, shorten the range.
 - A run over a very long range can time out. The status line then reads **The detection timed out: shorten the range**.
-- Key completion and the key picker have the [limits they have on RANGE](/features/range/#limits).
+- Key completion and the key picker have the [limits they have on Range](/features/range/#limits).
 - The query, its last result, and the range are kept while the app is open and reset when it reloads.
