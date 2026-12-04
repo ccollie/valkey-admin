@@ -103,7 +103,7 @@ export const MrangeView = () => {
   if (entry.unsupported) {
     return (
       <RouteContainer>
-        <AppHeader icon={<ChartNoAxesCombined size={20} />} title="MRANGE" />
+        <AppHeader icon={<ChartNoAxesCombined size={20} />} title="MRange" />
         <EmptyState
           description={
             "TS.MRANGE is provided by the valkey-timeseries module. Load the module on this server to query its time series."
@@ -120,7 +120,7 @@ export const MrangeView = () => {
       <AppHeader
         description="Query several sets of time series with TS.MRANGE and compare them on one chart"
         icon={<ChartNoAxesCombined size={20} />}
-        title="MRANGE"
+        title="MRange"
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
