@@ -236,9 +236,26 @@ describe("SeriesChart", () => {
     for (const s of plot.opts.series.slice(1)) {
       expect(s).toMatchObject({ width: 1.5, spanGaps: false, points: { show: false }, show: true })
     }
-    expect(plot.opts.axes?.[1]?.size).toBe(64)
     expect(screen.getByRole("figure", { name: "Graph of 2 series" })).toContainElement(plot.root)
     expect(screen.getByText("legend")).toBeInTheDocument()
+  })
+
+  it("sizes the y axis to its longest label, never below the width compact values need", () => {
+    render(chart())
+    const size = recorder.plots[0].opts.axes?.[1]?.size as (u: unknown, values: string[] | null, axisIdx: number, cycleNum: number) => number
+    // Each character 6 px wide; the tick and its gap take 15.
+    const axis: { ticks: { size: number }; gap: number; font: string[]; _size?: number } =
+      { ticks: { size: 10 }, gap: 5, font: ["12px sans-serif"] }
+    const u = { axes: [{}, axis], ctx: { font: "", measureText: (text: string) => ({ width: text.length * 6 }) } }
+
+    expect(size(u, ["1.25M", "500K"], 1, 0)).toBe(64)
+    expect(size(u, null, 1, 0)).toBe(64)
+    // "-0.000135" is 9 characters: 15 + 54.
+    expect(size(u, ["0.0001", "-0.000135"], 1, 0)).toBe(69)
+    expect(u.ctx.font).toBe("12px sans-serif")
+    // Once uPlot has settled on a size, later cycles keep it.
+    axis._size = 80
+    expect(size(u, ["0.000135"], 1, 2)).toBe(80)
   })
 
   it("draws with colors a canvas can use", () => {
