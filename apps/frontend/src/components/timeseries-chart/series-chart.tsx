@@ -132,6 +132,8 @@ function chartOptions({
   const fills = filled ? strokes.map((stroke) => resolve(areaFill(stroke))) : []
   const frame = { stroke: palette.border, width: 1 }
   const ticks = { ...frame, size: 6 }
+  // Dashed lines across the plot at each labeled tick, on both axes.
+  const grid = { ...frame, dash: [3, 3] }
   // The band lies under the series and the markers over them.
   let overlayHooks: Partial<uPlot.Hooks.Arrays> = {}
   if (overlay) {
@@ -177,7 +179,7 @@ function chartOptions({
       {
         stroke: palette.mutedForeground,
         space: X_TICK_SPACE,
-        grid: { show: false },
+        grid,
         ticks,
         border: { show: true, ...frame },
         values: (u, splits) => {
@@ -188,7 +190,7 @@ function chartOptions({
       {
         size: yAxisSize,
         stroke: palette.mutedForeground,
-        grid: { ...frame, dash: [3, 3] },
+        grid,
         ticks,
         border: { show: true, ...frame },
         values: (_u, splits) => formatAxisTicks(splits),

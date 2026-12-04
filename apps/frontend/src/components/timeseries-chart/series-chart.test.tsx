@@ -280,7 +280,7 @@ describe("SeriesChart", () => {
     const { opts } = recorder.plots[0]
     expect(opts.series.slice(1).map((s) => s.stroke)).toEqual(["resolved var(--chart-a)", "resolved var(--chart-b)"])
     expect(opts.axes?.[1]?.grid).toMatchObject({ stroke: "resolved var(--border)", dash: [3, 3] })
-    expect(opts.axes?.[0]?.grid?.show).toBe(false)
+    expect(opts.axes?.[0]?.grid).toMatchObject({ stroke: "resolved var(--border)", dash: [3, 3] })
     expect(opts.axes?.[1]?.stroke).toBe("resolved var(--muted-foreground)")
   })
 
