@@ -10,6 +10,7 @@ import { RangeKeyInput } from "./range-key-input"
 import { RangeQueryFields } from "./range-query-fields"
 import { countSamples, describeRangeQuery } from "./range-chart-data"
 import type { KeyPickerSource } from "./key-picker-dialog"
+import type { ReactNode } from "react"
 import {
   rangeCommandKey,
   toRangeCommand,
@@ -36,7 +37,8 @@ interface RangeQueryRowProps {
   autoFocus?: boolean
 }
 
-function RunStatus({ query, run }: { query: RangeQuery; run: RangeRun | undefined }) {
+// The run's state under the query, or null when a completed run has nothing to add to the header's summary.
+function runStatus(query: RangeQuery, run: RangeRun | undefined): ReactNode {
   if (!run) return <span className="text-muted-foreground">Not run yet</span>
   if (run.status === "pending") {
     return (
@@ -46,13 +48,27 @@ function RunStatus({ query, run }: { query: RangeQuery; run: RangeRun | undefine
     )
   }
   if (run.status === "failed") return <span className="break-all text-destructive">{run.error}</span>
+  // The sample count and time are in the header; only notes about them are left here.
   const stale = rangeCommandKey(query) !== run.commandKey
+  if (!run.truncated && !stale) return null
   return (
-    <span className="text-muted-foreground">
+    <span className="flex flex-wrap gap-x-2 text-muted-foreground">
+      {run.truncated && (
+        <span>
+          First {RANGE.MAX_SAMPLES_PER_QUERY.toLocaleString()} samples: aggregate or shorten the range to see the rest.
+        </span>
+      )}
+      {stale && <span className="text-amber-600 dark:text-amber-400">Edited since the last run</span>}
+    </span>
+  )
+}
+
+// "1,440 samples · 12 ms" for the latest completed run, kept on one line.
+function RunSummary({ run }: { run: RangeRun | undefined }) {
+  if (run?.status !== "fulfilled") return null
+  return (
+    <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
       {countSamples(run)} · {run.elapsedMs} ms
-      {run.truncated &&
-        ` · First ${RANGE.MAX_SAMPLES_PER_QUERY.toLocaleString()} samples: aggregate or shorten the range to see the rest.`}
-      {stale && <span className="ml-2 text-amber-600 dark:text-amber-400">Edited since the last run</span>}
     </span>
   )
 }
@@ -73,6 +89,7 @@ export function RangeQueryRow({
   const errors = validateRangeCommand(toRangeCommand(query), range)
   const invalid = Object.keys(errors).length > 0
   const iconButton = "size-8 text-muted-foreground hover:text-primary"
+  const status = runStatus(query, run)
 
   // The command Run would send now, without the app's sample cap, for Send Command.
   const copyCommand = () => {
@@ -110,6 +127,7 @@ export function RangeQueryRow({
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={query.key}>
           {query.key || "no key"} · {describeRangeQuery(query)}
         </span>
+        <RunSummary run={run} />
         <Button
           aria-label={`Copy query ${query.ref} as a TS.RANGE command`}
           className={iconButton}
@@ -166,9 +184,7 @@ export function RangeQueryRow({
         </>
       )}
 
-      <footer className="flex items-start gap-3 text-xs">
-        <RunStatus query={query} run={run} />
-      </footer>
+      {status && <footer className="flex items-start gap-3 text-xs">{status}</footer>}
     </section>
   )
 }
