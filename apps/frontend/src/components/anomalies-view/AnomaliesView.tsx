@@ -114,7 +114,7 @@ export const AnomaliesView = () => {
   if (entry.unsupported) {
     return (
       <RouteContainer>
-        <AppHeader icon={<TriangleAlert size={20} />} title="ANOMALIES" />
+        <AppHeader icon={<TriangleAlert size={20} />} title="Anomalies" />
         <EmptyState
           description={
             "TS.OUTLIERS is provided by the valkey-timeseries module. Load the module on this server to find anomalies in its time series."
@@ -174,7 +174,7 @@ export const AnomaliesView = () => {
       <AppHeader
         description="Find anomalies in one time-series key with TS.OUTLIERS"
         icon={<TriangleAlert size={20} />}
-        title="ANOMALIES"
+        title="Anomalies"
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
