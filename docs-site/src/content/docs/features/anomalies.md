@@ -5,7 +5,7 @@ description: Find anomalies in one time-series key with TS.OUTLIERS and mark the
 
 The ANOMALIES view runs `TS.OUTLIERS` on one time-series key over a time range, scores every sample, and marks the ones that stand out on the key's chart. A table below the chart lists them. Use it to find the spikes and dips in a metric without reading it sample by sample. To chart several keys side by side instead, use [RANGE](/features/range/).
 
-Open it with the **Anomalies** button on the [TimeSeries](/features/timeseries/) page.
+Open it with the **Anomalies** button on the [TimeSeries](/features/timeseries/) page, or with **Find anomalies** in a [RANGE](/features/range/) query's **⋯** menu, which fills in the query's key and the RANGE page's time range. The method and its options stay as you last set them, and the query does not run until you press **Run**.
 
 ## Requirements
 
