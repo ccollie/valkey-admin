@@ -42,7 +42,7 @@ export default defineConfig({
 						{ label: 'Cardinality Explorer', slug: 'features/cardinality-explorer' },
 						{ label: 'PromQL', slug: 'features/promql-query' },
 						{ label: 'MRANGE', slug: 'features/mrange' },
-						{ label: 'RANGE', slug: 'features/range' },
+						{ label: 'Range', slug: 'features/range' },
 					],
 				},
 				{
