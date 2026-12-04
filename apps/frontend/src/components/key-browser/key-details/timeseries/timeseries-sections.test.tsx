@@ -106,7 +106,7 @@ describe("time series key sections", () => {
         onDelete={vi.fn()}
         readOnly={false}
         samples={[[1792458651564, 1], [1792458666564, 2]]}
-        valueLabel="value"
+        valueLabel="Value"
       />,
     )
 

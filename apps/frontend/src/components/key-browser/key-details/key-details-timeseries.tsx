@@ -51,7 +51,7 @@ export default function KeyDetailsTimeSeries(
   const view = range?.view ?? DEFAULT_TIMESERIES_VIEW
   const samples = range ? range.samples : elements.samples
   const aggregated = view.aggregator !== "raw"
-  const valueLabel = aggregated ? view.aggregator : "value"
+  const valueLabel = aggregated ? view.aggregator : "Value"
 
   const handleViewChange = (next: TimeSeriesView) => {
     if (isDefaultTimeSeriesView(next)) {
