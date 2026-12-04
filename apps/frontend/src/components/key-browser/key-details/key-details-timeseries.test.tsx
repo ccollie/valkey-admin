@@ -81,6 +81,14 @@ describe("KeyDetailsTimeSeries chart controls", () => {
     expect(screen.getByRole("combobox", { name: "Bucket duration" })).toBeDisabled()
   })
 
+  it("heads the raw samples' value column Value", () => {
+    renderPanel()
+    const samples = screen.getByRole("heading", { name: "Samples" }).closest("section") as HTMLElement
+    expect(within(samples).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(
+      expect.arrayContaining(["Timestamp", "Value"]),
+    )
+  })
+
   it("opens on Latest samples, with no window menu", () => {
     const { store } = renderPanel()
     expect(timeRange()).toHaveAccessibleName("Time range: Latest samples")
