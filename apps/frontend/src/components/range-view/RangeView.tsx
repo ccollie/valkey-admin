@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { useSelector } from "react-redux"
-import { Link, useParams } from "react-router"
+import { Link, useNavigate, useParams } from "react-router"
 import { ChartLine, ChartSpline, Play, Plus, ZoomOut } from "lucide-react"
 import { AppHeader } from "../ui/app-header"
 import RouteContainer from "../ui/route-container"
@@ -12,7 +12,7 @@ import { createColorAssigner } from "../timeseries-chart/chart-data"
 import { DisplayModeToggle } from "../timeseries-chart/display-mode-toggle"
 import { QueryChartPanel } from "../timeseries-chart/query-chart-panel"
 import { useZoomableRange } from "../timeseries-chart/use-zoomable-range"
-import { useTimeSeriesPath } from "../timeseries-dashboard/use-cardinality-path"
+import { useAnomaliesPath, useTimeSeriesPath } from "../timeseries-dashboard/use-cardinality-path"
 import { RangeQueryRow } from "./range-query-row"
 import { buildRangeChart } from "./range-chart-data"
 import { useRangeRun } from "./use-range-run"
@@ -28,6 +28,10 @@ import {
   rangeChanged,
   selectRangeEntry
 } from "@/state/valkey-features/range/rangeSlice"
+import {
+  queryChanged as anomaliesQueryChanged,
+  rangeChanged as anomaliesRangeChanged
+} from "@/state/valkey-features/anomalies/anomaliesSlice"
 
 // Charts single time-series keys with TS.RANGE: one key per query, every query on one chart.
 export const RangeView = () => {
@@ -36,6 +40,8 @@ export const RangeView = () => {
   const connectionId = id!
   const entry = useSelector(selectRangeEntry(connectionId))
   const timeSeriesPath = useTimeSeriesPath()
+  const anomaliesPath = useAnomaliesPath()
+  const navigate = useNavigate()
   const { runQuery, runAll, rerun } = useRangeRun(connectionId)
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   // One per mounted page, so a line keeps its color across runs while it stays in them.
@@ -58,6 +64,14 @@ export const RangeView = () => {
   })
 
   if (!entry) return null
+
+  // Fills in the ANOMALIES page's key and range, keeping its method and options, and opens it. It does
+  // not run there: TS.OUTLIERS can take far longer than TS.RANGE, so the user starts it.
+  const findAnomalies = (key: string) => {
+    dispatch(anomaliesQueryChanged({ connectionId, changes: { key: key.trim() } }))
+    dispatch(anomaliesRangeChanged({ connectionId, range: entry.range }))
+    navigate(anomaliesPath)
+  }
 
   if (entry.unsupported) {
     return (
@@ -147,6 +161,7 @@ export const RangeView = () => {
               keyPicker={keyPicker}
               onChange={(changes) => dispatch(queryChanged({ connectionId, queryId: query.id, changes }))}
               onDuplicate={() => dispatch(queryDuplicated({ connectionId, queryId: query.id }))}
+              onFindAnomalies={() => findAnomalies(query.key)}
               onRemove={() => dispatch(queryRemoved({ connectionId, queryId: query.id }))}
               onRun={() => runQuery(query)}
               query={query}
