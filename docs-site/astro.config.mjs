@@ -41,7 +41,7 @@ export default defineConfig({
 						{ label: 'TimeSeries', slug: 'features/timeseries' },
 						{ label: 'Cardinality Explorer', slug: 'features/cardinality-explorer' },
 						{ label: 'MRANGE', slug: 'features/mrange' },
-						{ label: 'RANGE', slug: 'features/range' },
+						{ label: 'Range', slug: 'features/range' },
 					],
 				},
 				{
