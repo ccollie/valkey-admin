@@ -8,6 +8,7 @@ import { Field } from "../timeseries-query/field"
 import { copyToClipboard } from "../timeseries-chart/copy-matcher"
 import { RangeKeyInput } from "./range-key-input"
 import { RangeQueryFields } from "./range-query-fields"
+import { RangeSamplesTable } from "./range-samples-table"
 import { countSamples, describeRangeQuery } from "./range-chart-data"
 import type { KeyPickerSource } from "./key-picker-dialog"
 import type { ReactNode } from "react"
@@ -181,6 +182,10 @@ export function RangeQueryRow({
             />
           </Field>
           <RangeQueryFields errors={errors} onChange={onChange} query={query} />
+          {/* The latest result, kept while a re-run is pending; a failed run has none. */}
+          {run && run.status !== "failed" && (run.status === "fulfilled" || run.samples.length > 0) && (
+            <RangeSamplesTable queryRef={query.ref} run={run} />
+          )}
         </>
       )}
 
