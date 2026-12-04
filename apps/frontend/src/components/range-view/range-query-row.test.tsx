@@ -104,10 +104,20 @@ describe("RangeQueryRow", () => {
     expect(screen.getByRole("region", { name: "Query A" }).querySelector("footer")).toBeNull()
   })
 
-  it("shows no summary before a run", () => {
+  it("shows no summary or samples table before a run", () => {
     renderRow(query())
     expect(screen.getByText("Not run yet")).toBeInTheDocument()
     expect(screen.queryByText(/samples ·/)).toBeNull()
+    expect(screen.queryByText("Samples")).toBeNull()
+  })
+
+  it("puts the samples table below Advanced after a run, but not after a failed one", () => {
+    const q = query()
+    const { view } = renderRow(q, fulfilled(q))
+    const samples = screen.getByText("Samples")
+    expect(screen.getByText("Advanced").compareDocumentPosition(samples) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    view.rerender(<RangeQueryRow {...renderProps(q, fulfilled(q, { status: "failed", samples: [], error: "boom" }))} />)
+    expect(screen.queryByText("Samples")).toBeNull()
   })
 
   it("shows the truncation note", () => {
