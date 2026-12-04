@@ -93,10 +93,21 @@ describe("RangeQueryRow", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Enter a bucket such as 1m, 30s, or 60000")
   })
 
-  it("shows samples and time after a run", () => {
+  it("shows samples and time after a run, left of the copy button", () => {
     const q = query()
     renderRow(q, fulfilled(q))
-    expect(screen.getByText("1,440 samples · 12 ms")).toBeInTheDocument()
+    const summary = screen.getByText("1,440 samples · 12 ms")
+    const copy = screen.getByRole("button", { name: "Copy query A as a TS.RANGE command" })
+    expect(summary.closest("header")).toBe(copy.closest("header"))
+    expect(summary.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // Nothing is left to say under the query.
+    expect(screen.getByRole("region", { name: "Query A" }).querySelector("footer")).toBeNull()
+  })
+
+  it("shows no summary before a run", () => {
+    renderRow(query())
+    expect(screen.getByText("Not run yet")).toBeInTheDocument()
+    expect(screen.queryByText(/samples ·/)).toBeNull()
   })
 
   it("shows the truncation note", () => {
