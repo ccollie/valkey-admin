@@ -1,9 +1,9 @@
 ---
-title: RANGE
+title: Range
 description: Chart single time-series keys with TS.RANGE and compare them on one chart
 ---
 
-The RANGE view runs several `TS.RANGE` queries over one time range and draws each key's samples on a single chart. Each query names one Valkey key, where an [MRANGE](/features/mrange/) query selects series by their labels. Use it to compare particular keys side by side, for example one host's raw samples next to an hourly average of another.
+The Range view runs several `TS.RANGE` queries over one time range and draws each key's samples on a single chart. Each query names one Valkey key, where an [MRANGE](/features/mrange/) query selects series by their labels. Use it to compare particular keys side by side, for example one host's raw samples next to an hourly average of another.
 
 Open it with the **RANGE** button on the [TimeSeries](/features/timeseries/) page.
 

@@ -3,7 +3,7 @@ title: MRANGE
 description: Query several sets of time series with TS.MRANGE and compare them on one chart
 ---
 
-The MRANGE view runs several `TS.MRANGE` queries over one time range and draws every series they return on a single chart. Use it to compare metrics, label sets, or aggregations side by side, for example raw samples next to an hourly average. To chart particular keys by name instead, use [RANGE](/features/range/).
+The MRANGE view runs several `TS.MRANGE` queries over one time range and draws every series they return on a single chart. Use it to compare metrics, label sets, or aggregations side by side, for example raw samples next to an hourly average. To chart particular keys by name instead, use [Range](/features/range/).
 
 Open it with the **MRANGE** button on the [TimeSeries](/features/timeseries/) page.
 

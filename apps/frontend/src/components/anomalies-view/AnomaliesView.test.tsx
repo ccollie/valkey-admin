@@ -138,7 +138,7 @@ beforeEach(() => {
 describe("AnomaliesView", () => {
   it("asks for a key before the first run", () => {
     renderView()
-    expect(screen.getByRole("heading", { name: "ANOMALIES" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Anomalies" })).toBeInTheDocument()
     expect(screen.getByText("Enter a key and run it to mark its anomalies here.")).toBeInTheDocument()
     expect(screen.getByRole("combobox", { name: "Key" })).toHaveFocus()
     expect(screen.getByRole("button", { name: "Run" })).toBeDisabled()

@@ -16,7 +16,7 @@ Full documentation lives at **[valkey-admin.valkey.io](https://valkey-admin.valk
 - **[TimeSeries](https://valkey-admin.valkey.io/features/timeseries/)** — Series count, module memory (label index and string pool), and ingestion and query rates (requires the valkey-timeseries module).
 - **[Cardinality Explorer](https://valkey-admin.valkey.io/features/cardinality-explorer/)** — Find the metric names, labels, and label values that contribute the most time series (requires the valkey-timeseries module).
 - **[MRANGE](https://valkey-admin.valkey.io/features/mrange/)** — Run several `TS.MRANGE` queries over one time range and compare their series on one chart, with aggregation, grouping, and per-query legends (requires the valkey-timeseries module).
-- **[RANGE](https://valkey-admin.valkey.io/features/range/)** — Chart single time-series keys with `TS.RANGE` over one time range, with key completion, aggregation, and per-query legends (requires the valkey-timeseries module).
+- **[Range](https://valkey-admin.valkey.io/features/range/)** — Chart single time-series keys with `TS.RANGE` over one time range, with key completion, aggregation, and per-query legends (requires the valkey-timeseries module).
 - **[Anomalies](https://valkey-admin.valkey.io/features/anomalies/)** — Find anomalies in one time-series key with `TS.OUTLIERS` (Z-score, modified or smoothed Z-score, IQR, MAD, double MAD, ESD, EWMA, CUSUM, or Random Cut Forest) and mark them on its chart (requires a valkey-timeseries build that includes `TS.OUTLIERS`).
 
 ## Compatibility

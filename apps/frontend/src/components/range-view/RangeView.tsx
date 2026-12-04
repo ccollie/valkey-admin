@@ -76,7 +76,7 @@ export const RangeView = () => {
   if (entry.unsupported) {
     return (
       <RouteContainer>
-        <AppHeader icon={<ChartLine size={20} />} title="RANGE" />
+        <AppHeader icon={<ChartLine size={20} />} title="Range" />
         <EmptyState
           description={"TS.RANGE is provided by the valkey-timeseries module. Load the module on this server to chart its time series."}
           icon={<ChartLine size={48} />}
@@ -94,7 +94,7 @@ export const RangeView = () => {
       <AppHeader
         description="Chart single time-series keys with TS.RANGE on one chart"
         icon={<ChartLine size={20} />}
-        title="RANGE"
+        title="Range"
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
