@@ -10,6 +10,7 @@ import { RangeView } from "./RangeView"
 import type { ComponentProps } from "react"
 import type { SeriesChart } from "../timeseries-chart/series-chart"
 import type { TimeWindow } from "../timeseries-chart/zoom"
+import anomaliesReducer from "@/state/valkey-features/anomalies/anomaliesSlice"
 import rangeReducer, { newRangeQuery, rangeCommandKey, toRangeCommand, type RangeEntry } from "@/state/valkey-features/range/rangeSlice"
 
 type ChartProps = ComponentProps<typeof SeriesChart>
@@ -45,7 +46,7 @@ vi.mock("./key-picker-dialog", () => ({
   ) : null,
 }))
 
-const reducer = combineReducers({ [VALKEY.RANGE.name]: rangeReducer })
+const reducer = combineReducers({ [VALKEY.RANGE.name]: rangeReducer, [VALKEY.ANOMALIES.name]: anomaliesReducer })
 type State = ReturnType<typeof reducer>
 
 const renderView = (preloaded?: State) => {
@@ -55,6 +56,7 @@ const renderView = (preloaded?: State) => {
       <MemoryRouter initialEntries={["/c1/range"]}>
         <Routes>
           <Route element={<RangeView />} path="/:id/range" />
+          <Route element={<p>Anomalies page</p>} path="/:id/anomalies" />
         </Routes>
       </MemoryRouter>
     </Provider>,
@@ -203,5 +205,20 @@ describe("RangeView", () => {
 
     await user.click(screen.getByRole("button", { name: "Reset zoom" }))
     expect(entryOf(store)).toMatchObject({ range: LAST_HOUR, zoomOrigin: null })
+  })
+
+  it("Find anomalies opens ANOMALIES on the query's key and the page's range", async () => {
+    const { state } = viewState()
+    const { store, user } = renderView(state)
+    zoomTo([T, T + 60_000])
+
+    await user.click(screen.getByRole("button", { name: "More actions for query A" }))
+    await user.click(screen.getByRole("menuitem", { name: "Find anomalies" }))
+
+    expect(screen.getByText("Anomalies page")).toBeInTheDocument()
+    const anomalies = store.getState()[VALKEY.ANOMALIES.name].connections.c1
+    expect(anomalies.query.key).toBe("cpu:1")
+    // The zoomed range, as a range of its own there: ANOMALIES has nothing to reset it to.
+    expect(anomalies).toMatchObject({ range: { kind: "absolute", start: T, end: T + 60_000 }, zoomOrigin: null, run: null })
   })
 })

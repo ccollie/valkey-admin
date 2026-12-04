@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, ClipboardCopy, Copy, Ellipsis, Eye, EyeOff, LoaderCircle, Play, Trash2 } from "lucide-react"
+import { ChevronDown, ChevronRight, ClipboardCopy, Copy, Ellipsis, Eye, EyeOff, LoaderCircle, Play, Trash2, TriangleAlert } from "lucide-react"
 import { resolveRange, type MrangeRange } from "@common/src/timeseries-mrange"
 import { RANGE, buildRangeArgs, validateRangeCommand } from "@common/src/timeseries-range"
 import { formatCommandLine } from "@common/src/command-restrictions"
@@ -29,6 +29,8 @@ interface RangeQueryRowProps {
   onRun: () => void
   onDuplicate: () => void
   onRemove: () => void
+  // Opens the ANOMALIES page on this query's key, over the page's time range.
+  onFindAnomalies: () => void
   // Time-series keys matching the typed text, for the key field.
   suggestKeys: (prefix: string) => Promise<string[]>
   // The key picker's searches and the page's last selector.
@@ -80,6 +82,7 @@ export function RangeQueryRow({
   onRun,
   onDuplicate,
   onRemove,
+  onFindAnomalies,
   suggestKeys,
   keyPicker,
   autoFocus,
@@ -148,6 +151,10 @@ export function RangeQueryRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            {/* TS.OUTLIERS scores raw samples, so only the key and the time range carry over. */}
+            <DropdownMenuItem disabled={!query.key.trim() || Boolean(errors.key)} onSelect={onFindAnomalies}>
+              <TriangleAlert size={14} /> Find anomalies
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={onDuplicate}>
               <Copy size={14} /> Duplicate query
             </DropdownMenuItem>

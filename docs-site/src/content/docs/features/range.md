@@ -16,7 +16,7 @@ If the module is not loaded, the page explains that instead of showing an error.
 
 ## Queries
 
-Queries are listed below the chart and named A, B, C, and so on. Add one with **Add query**; duplicate or remove one from its **⋯** menu. The eye button hides a query from the chart and skips it in **Run all**. The clipboard button next to **Run** copies the query as the exact `TS.RANGE` command it runs, on one line, ready to paste into [Send Command](/features/send-command/).
+Queries are listed below the chart and named A, B, C, and so on. Add one with **Add query**; duplicate or remove one from its **⋯** menu. **Find anomalies** in the same menu opens [Anomalies](/features/anomalies/) on the query's key over the page's time range (the zoomed range, if the chart is zoomed); the query's aggregation, filters, and other options are not carried over, since `TS.OUTLIERS` scores raw samples. Press **Run** there to score the key. The eye button hides a query from the chart and skips it in **Run all**. The clipboard button next to **Run** copies the query as the exact `TS.RANGE` command it runs, on one line, ready to paste into [Send Command](/features/send-command/).
 
 | Field | What it does |
 | --- | --- |
