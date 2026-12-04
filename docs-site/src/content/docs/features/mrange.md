@@ -23,7 +23,7 @@ Queries are listed below the chart and named A, B, C, and so on. Add one with **
 | Filter | One [series selector](/reference/series-selectors/) per line. Each line is its own `FILTER` argument, and the server ANDs them. The editor completes metric names, labels, and values and underlines what the server would reject. **Cmd/Ctrl+Enter** runs the query. |
 | Legend | A template such as `{{host}}` naming the query's series. Empty names them after the query and series key, e.g. `A: cpu:host1`. |
 | Aggregation | An aggregator (`avg`, `sum`, `max`, `rate`, `increase`, `irate`, `countif`, …) and a bucket such as `1m`, `30s`, or milliseconds. `countif`, `sumif`, `share`, `all`, `any`, and `none` need a condition such as `> 5`; `count` and `sum` accept one. **Fill missing** also reports empty buckets (`EMPTY`). |
-| Group by | A label to group series by, and the reducer that combines each group. |
+| Group by | A label to group series by, and the reducer that combines each group. The **×** beside them, or emptying the label, turns grouping off. |
 
 **Advanced** holds the rest of `TS.MRANGE`:
 
