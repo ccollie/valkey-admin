@@ -189,6 +189,20 @@ describe("MrangeView", () => {
     })
     expect(screen.getByText("TimeSeries module not available")).toBeInTheDocument()
   })
+
+  it("Clear Group by ungroups the query", async () => {
+    const { store, user } = renderView()
+    expect(screen.queryByRole("button", { name: "Clear Group by" })).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Group by label" }), { target: { value: "host" } })
+    expect(entryOf(store).queries[0].groupBy).toEqual({ label: "host", reducer: "sum", condition: null })
+
+    await user.click(screen.getByRole("button", { name: "Clear Group by" }))
+    expect(entryOf(store).queries[0].groupBy).toBeNull()
+    expect(screen.getByRole("combobox", { name: "Group by label" })).toHaveValue("")
+    expect(screen.queryByRole("combobox", { name: "Reducer" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Clear Group by" })).not.toBeInTheDocument()
+  })
 })
 
 describe("MrangeView zoom", () => {

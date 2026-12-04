@@ -1,6 +1,7 @@
 import { useState } from "react"
-import { ChevronRight } from "lucide-react"
+import { ChevronRight, X } from "lucide-react"
 import { MRANGE_REDUCERS, type MrangeAggregator, type MrangeErrors } from "@common/src/timeseries-mrange"
+import { Button } from "../ui/button"
 import { Input } from "../ui/input"
 import { Label } from "../ui/label"
 import { Select } from "../ui/select"
@@ -91,6 +92,17 @@ export function MrangeQueryFields({ query, errors, cluster, onChange, lookupName
                 label="Reducer"
                 onChange={(condition) => onChange({ groupBy: { ...groupBy, condition } })}
               />
+              <Button
+                aria-label="Clear Group by"
+                className="size-9 text-muted-foreground hover:text-primary"
+                onClick={() => onChange({ groupBy: null })}
+                size="icon"
+                title="Stop grouping: list every series"
+                type="button"
+                variant="ghost"
+              >
+                <X size={16} />
+              </Button>
             </>
           )}
         </Field>
