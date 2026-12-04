@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import uPlot from "uplot"
 import { formatPrometheusDuration } from "@common/src/timeseries-duration"
 import { Typography } from "../ui/typography"
-import { axisTimeFormatter, formatAxisValue } from "../key-browser/key-details/timeseries/format"
+import { axisTimeFormatter, formatAxisTicks } from "../key-browser/key-details/timeseries/format"
 import { isDarkTheme, readPalette, resolveCssColor, subscribeToTheme, type ChartPalette } from "./chart-colors"
 import { seriesExtent, typicalStep, type GraphSeries } from "./chart-data"
 import { attachGestures, selectedWindow, selectUnlessPanning, type GestureOptions } from "./chart-gestures"
@@ -23,8 +23,23 @@ const LINE_WIDTH = 1.5
 const FOCUSED_LINE_WIDTH = 3
 // How near the pointer has to come to a line, up or down in CSS pixels, to focus it.
 const FOCUS_PROXIMITY = 30
-// The y axis' width, which fits compact values such as "1.25M".
+// The y axis' least width, which fits compact values such as "1.25M". It widens for longer labels.
 const Y_AXIS_SIZE = 64
+
+// As uPlot's axis auto-size example: the tick and its gap, plus the longest label in the axis' font.
+// A label such as "0.000135" is wider than the compact values the least width was set for, and would
+// otherwise run off the chart's left edge. After the first cycle, the size uPlot settled on is kept,
+// so the axis cannot keep resizing itself.
+function yAxisSize(u: uPlot, values: string[] | null, axisIdx: number, cycleNum: number): number {
+  const axis = u.axes[axisIdx] as uPlot.Axis & { _size?: number; font?: string[] | string }
+  if (cycleNum > 1 && axis._size != null) return axis._size
+  const longest = (values ?? []).reduce((acc, value) => (String(value).length > acc.length ? String(value) : acc), "")
+  if (!longest || typeof u.ctx?.measureText !== "function") return Y_AXIS_SIZE
+  const font = Array.isArray(axis.font) ? axis.font[0] : axis.font
+  if (font) u.ctx.font = font
+  const width = u.ctx.measureText(longest).width / (uPlot.pxRatio || 1)
+  return Math.max(Y_AXIS_SIZE, Math.ceil((axis.ticks?.size ?? 10) + (axis.gap ?? 5) + width))
+}
 // Least room between time ticks, in CSS pixels: a label such as "Oct 20, 01:10 AM" and a gap.
 const X_TICK_SPACE = 120
 // How far a time axis with a single sample time reaches to either side of it.
@@ -140,12 +155,12 @@ function chartOptions({ width, table, displayMode, hidden, palette, host, xRange
         },
       },
       {
-        size: Y_AXIS_SIZE,
+        size: yAxisSize,
         stroke: palette.mutedForeground,
         grid: { ...frame, dash: [3, 3] },
         ticks,
         border: { show: true, ...frame },
-        values: (_u, splits) => splits.map(formatAxisValue),
+        values: (_u, splits) => formatAxisTicks(splits),
       },
     ],
     // uPlot's series 0 is x, so input series i is uPlot series i + 1.
