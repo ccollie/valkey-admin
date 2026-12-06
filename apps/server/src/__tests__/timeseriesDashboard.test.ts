@@ -42,6 +42,8 @@ const info = (series: number) => [
   "# ts_string_interning",
   "ts_string_interning_bytes:256",
   "ts_string_interning_strings:12",
+  "# ts_compaction",
+  "ts_compaction_failures_total:2",
   "# Commandstats",
   "cmdstat_ts.add:calls=3,usec=30,usec_per_call=10.00,rejected_calls=0,failed_calls=0",
   "",
@@ -55,7 +57,7 @@ describe("getTimeSeriesDashboardStats", () => {
     await getTimeSeriesDashboardStats(client as any, mockWs as any, { connectionId: "c1" })
 
     const commands = client.customCommand.mock.calls.map((c: any) => c.arguments[0])
-    assert.deepStrictEqual(commands[0], ["INFO", "ts_index", "ts_string_interning", "commandstats"])
+    assert.deepStrictEqual(commands[0], ["INFO", "ts_index", "ts_string_interning", "ts_compaction", "commandstats"])
     assert.deepStrictEqual(commands[1], ["CONFIG", "GET", "ts.*"])
     const [msg] = parse(messages)
     assert.strictEqual(msg.type, VALKEY.TIMESERIES_DASHBOARD.statsFulfilled)
@@ -65,6 +67,35 @@ describe("getTimeSeriesDashboardStats", () => {
     assert.strictEqual(msg.payload.snapshot.nodes[0].commands[0].command, "ts.add")
     assert.deepStrictEqual(msg.payload.snapshot.config, { "ts.ts-encoding": "compressed" })
     assert.strictEqual(msg.payload.snapshot.cluster, false)
+    assert.strictEqual(msg.payload.snapshot.db, 0)
+  })
+
+  it("names the connection's database in the snapshot", async () => {
+    const { mockWs, messages } = createMockWs()
+    const client = createMockClient({ INFO: info(4), CONFIG: [] })
+
+    await getTimeSeriesDashboardStats(client as any, mockWs as any, { connectionId: "127-0-0-1-6379-db3" })
+
+    assert.strictEqual(parse(messages)[0].payload.snapshot.db, 3)
+  })
+
+  it("adds the INFO compaction counters that TS._DEBUG METRICS lacks", async () => {
+    const { mockWs, messages } = createMockWs()
+    const client = createMockClient({
+      INFO: info(1),
+      CONFIG: ["ts.debug-mode", "yes"],
+      "TS._DEBUG METRICS": [["name", "rdb_loads_total", "section", "rdb", "kind", "counter", "value", 7, "description", ""]],
+      "TS._DEBUG LIST_CONFIGS": [],
+    })
+
+    await getTimeSeriesDashboardStats(client as any, mockWs as any, { connectionId: "c1" })
+
+    const { metrics, metricsSource } = parse(messages)[0].payload.snapshot.debug
+    assert.strictEqual(metricsSource, "debug")
+    assert.deepStrictEqual(metrics.map((m: any) => [m.name, m.value]), [
+      ["rdb_loads_total", 7],
+      ["compaction_failures_total", 2],
+    ])
   })
 
   it("adds TS._DEBUG metrics and config metadata, without CLUSTER on a standalone server", async () => {
@@ -82,7 +113,10 @@ describe("getTimeSeriesDashboardStats", () => {
     assert.ok(commands.includes("TS._DEBUG METRICS VERBOSE"))
     assert.ok(!commands.some((c: string) => c.includes("INFLIGHT")))
     const { debug } = parse(messages)[0].payload.snapshot
-    assert.deepStrictEqual(debug.metrics.map((m: any) => [m.name, m.value]), [["rdb_loads_total", 7]])
+    assert.deepStrictEqual(debug.metrics.map((m: any) => [m.name, m.value]), [
+      ["rdb_loads_total", 7],
+      ["compaction_failures_total", 2],
+    ])
     assert.strictEqual(debug.metricsSource, "debug")
     assert.ok(!commands.some((c: string) => c.startsWith("INFO ts_asm")))
     assert.strictEqual(debug.configParams[0].name, "debug-mode")
@@ -133,7 +167,11 @@ describe("getTimeSeriesDashboardStats", () => {
     assert.strictEqual(msg.type, VALKEY.TIMESERIES_DASHBOARD.statsFulfilled)
     const { debug } = msg.payload.snapshot
     assert.strictEqual(debug.metricsSource, "info")
-    assert.deepStrictEqual(debug.metrics.map((m: any) => m.name), ["string_interning_bytes", "string_interning_strings"])
+    assert.deepStrictEqual(debug.metrics.map((m: any) => m.name), [
+      "compaction_failures_total",
+      "string_interning_bytes",
+      "string_interning_strings",
+    ])
     assert.match(debug.error, /NOPERM/)
   })
 

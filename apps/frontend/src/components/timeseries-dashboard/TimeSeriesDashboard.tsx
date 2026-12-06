@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router"
 import { ChartBarDecreasing, ChartLine, ChartNoAxesCombined, ChartSpline, RefreshCcw, TriangleAlert } from "lucide-react"
 import { formatBytes } from "@common/src/bytes-conversion"
 import { PENDING } from "@common/src/constants"
-import { TS_CONFIG, TS_DASHBOARD } from "@common/src/timeseries-dashboard"
+import { TS_CONFIG, TS_DASHBOARD, dbIndexCounts } from "@common/src/timeseries-dashboard"
 import { AppHeader } from "../ui/app-header"
 import RouteContainer from "../ui/route-container"
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert"
@@ -94,7 +94,8 @@ export const TimeSeriesDashboard = () => {
       )
     }
     const nodeCount = snapshot.nodes.length
-    const { debug } = snapshot
+    const { debug, db } = snapshot
+    const dbCounts = dbIndexCounts(totals, db)
     return (
       <>
         {/* Polling keeps going after a failure, so stale figures stay visible with the error above them. */}
@@ -104,38 +105,38 @@ export const TimeSeriesDashboard = () => {
             <AlertDescription>{error.message}</AlertDescription>
           </Alert>
         )}
-        <TsKpis nodeCount={nodeCount} totals={totals} />
+        <TsKpis cluster={snapshot.cluster} db={db} nodeCount={nodeCount} totals={totals} />
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <TsTrendChart
-            current={formatCount(totals.index.series)}
+            current={dbCounts ? formatCount(dbCounts.series) : "—"}
             dataKey="series"
             format={formatCompact}
             history={history}
-            title="Series"
+            title={`Series in db ${db}`}
           />
           <TsTrendChart
             current={formatBytes(moduleHeapBytes(totals))}
             dataKey="heapBytes"
             format={formatBytesShort}
             history={history}
-            title="Module heap"
+            title="Module heap, all dbs"
           />
           <TsTrendChart
             current={formatRate(rates?.ingestCallsPerSec)}
             dataKey="ingestCallsPerSec"
             format={formatRateTick}
             history={history}
-            title="Ingest calls/s"
+            title="Ingest calls/s, all dbs"
           />
           <TsTrendChart
             current={formatRate(rates?.readCallsPerSec)}
             dataKey="readCallsPerSec"
             format={formatRateTick}
             history={history}
-            title="Read calls/s"
+            title="Read calls/s, all dbs"
           />
         </div>
-        <TsMemoryBreakdown totals={totals} />
+        <TsMemoryBreakdown cluster={snapshot.cluster} totals={totals} />
         <TsCommandTable commands={totals.commands} rates={rates} />
         <TsMetrics
           cluster={snapshot.cluster}
@@ -153,7 +154,7 @@ export const TimeSeriesDashboard = () => {
           internedStringsBytes={totals.internedStringsBytes}
           primaries={snapshot.nodes.map((node) => node.nodeId)}
         />
-        {nodeCount > 1 && <TsNodeTable nodes={snapshot.nodes} />}
+        {nodeCount > 1 && <TsNodeTable db={db} nodes={snapshot.nodes} />}
         <TsConfigTable config={snapshot.config} params={debug.configParams} />
       </>
     )
@@ -162,7 +163,10 @@ export const TimeSeriesDashboard = () => {
   return (
     <RouteContainer>
       <AppHeader
-        description="Series, module memory, ingestion, and query load for the valkey-timeseries module"
+        description={
+          "Series in this connection's database, plus the valkey-timeseries module's memory, ingestion and query " +
+          "load across every database"
+        }
         icon={<ChartSpline size={20} />}
         title="TimeSeries"
       />

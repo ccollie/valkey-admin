@@ -14,6 +14,7 @@ import {
   histogramQuantile,
   isConfigDefault,
   metricAppliesTo,
+  describeMeasuredAt,
   metricSectionLabel,
   metricUnit,
   moduleHeapBytes
@@ -166,6 +167,14 @@ describe("metricAppliesTo", () => {
   })
 })
 
+describe("describeMeasuredAt", () => {
+  it("says how long ago the index was measured, or nothing on a build that measures on every INFO", () => {
+    expect(describeMeasuredAt(null)).toBeNull()
+    expect(describeMeasuredAt(0)).toBe("Index not measured yet")
+    expect(describeMeasuredAt(100, 130_000)).toMatch(/^Index measured .+ ago$/)
+  })
+})
+
 describe("metricSectionLabel", () => {
   it("gives known sections a display name and leaves the rest as they are", () => {
     expect(metricSectionLabel("task")).toBe("Background Tasks")
@@ -175,6 +184,9 @@ describe("metricSectionLabel", () => {
     expect(metricSectionLabel("fanout")).toBe("Cluster Fan-out")
     expect(metricSectionLabel("index_reconciliation")).toBe("Index Reconciliation")
     expect(metricSectionLabel("rdb")).toBe("Replication & Persistence Metrics")
+    expect(metricSectionLabel("chunk")).toBe("Chunks")
+    expect(metricSectionLabel("clustermap")).toBe("Cluster Map")
+    expect(metricSectionLabel("compaction")).toBe("Compaction")
     expect(metricSectionLabel("asm")).toBe("asm")
   })
 })

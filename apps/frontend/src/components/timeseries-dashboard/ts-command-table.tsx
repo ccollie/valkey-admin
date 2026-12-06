@@ -68,8 +68,10 @@ export function TsCommandTable({ commands, rates }: TsCommandTableProps) {
     <TsSection
       actions={<TabGroup activeTab={filter} className="border-b-0" onChange={setFilter} tabs={FILTER_TABS} />}
       description={
-        "From INFO commandstats. Rates and latency cover the last refresh interval; totals count since the last " +
-        "restart or CONFIG RESETSTAT. Latency falls back to the lifetime average for commands idle this interval."
+        "From INFO commandstats, for every database and every client, including this app's own Cardinality " +
+        "Explorer, RANGE and MRANGE pages. Rates and latency cover the last refresh interval; totals count since " +
+        "the last restart or CONFIG RESETSTAT. Latency falls back to the lifetime average for commands idle this " +
+        "interval. One TS.MADD call can add many samples."
       }
       title="Commands"
     >

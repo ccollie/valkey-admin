@@ -4,6 +4,7 @@ import { ERROR, FULFILLED, PENDING, VALKEY } from "@common/src/constants.ts"
 import {
   TS_DASHBOARD,
   aggregateTsModuleStats,
+  dbIndexCounts,
   type StringPoolNodeStats,
   type TsCommandKind,
   type TsCommandStat,
@@ -48,7 +49,8 @@ export interface TsMetricRate {
 // One sample for the trend charts. Rates are null where the counters could not be compared.
 export interface TsDashboardPoint {
   t: number
-  series: number
+  // In the connection's database; null when the module predates the per-database INFO lines.
+  series: number | null
   indexBytes: number
   internedBytes: number
   // Index and string pool: what the module holds outside any key.
@@ -69,7 +71,7 @@ interface TsDashboardEntry {
   status: Status
   polling: boolean
   snapshot: TsDashboardSnapshot | null
-  // Summed over primaries.
+  // Summed over primaries. Covers every database; `dbIndex` breaks the series down by database.
   totals: TsModuleStats | null
   rates: TsDashboardRates | null
   // TS._DEBUG METRICS counters and histograms, keyed by metric name. A metric is missing where it
@@ -207,9 +209,9 @@ export function computeTsMetricRates(
   return rates
 }
 
-const toPoint = (takenAt: number, totals: TsModuleStats, rates: TsDashboardRates | null): TsDashboardPoint => ({
-  t: takenAt,
-  series: totals.index.series,
+const toPoint = (snapshot: TsDashboardSnapshot, totals: TsModuleStats, rates: TsDashboardRates | null): TsDashboardPoint => ({
+  t: snapshot.takenAt,
+  series: dbIndexCounts(totals, snapshot.db)?.series ?? null,
   indexBytes: totals.index.totalBytes,
   internedBytes: totals.internedStringsBytes,
   heapBytes: totals.index.totalBytes + totals.internedStringsBytes,
@@ -285,7 +287,7 @@ const timeSeriesDashboardSlice = createSlice({
       entry.snapshot = snapshot
       entry.totals = totals
       entry.rates = rates
-      entry.history = [...entry.history, toPoint(snapshot.takenAt, totals, rates)].slice(-TS_DASHBOARD.HISTORY_LENGTH)
+      entry.history = [...entry.history, toPoint(snapshot, totals, rates)].slice(-TS_DASHBOARD.HISTORY_LENGTH)
       entry.error = null
       entry.lastUpdatedAt = Date.now()
     },

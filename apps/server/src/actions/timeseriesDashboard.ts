@@ -18,6 +18,8 @@ import {
   buildDebugMetricsArgs,
   buildStringPoolStatsArgs,
   clampStringPoolTopK,
+  compactionInfoMetrics,
+  databaseIndexOf,
   hasTsModuleInfo,
   isUnknownCommandError,
   parseStringPoolStats,
@@ -119,6 +121,14 @@ async function withInfoMetrics(client: Client, connectionId: string, debug: TsDe
   }
 }
 
+// TS._DEBUG METRICS has no compaction section yet, so its failures come from the INFO the
+// snapshot already read. A METRICS reply that gains the section keeps its own.
+function withCompactionMetrics(debug: TsDebugSnapshot, infoReplies: [string, string][], cluster: boolean): TsDebugSnapshot {
+  if (debug.metricsSource !== "debug" || !debug.metrics) return debug
+  if (debug.metrics.some((metric) => metric.section === "compaction")) return debug
+  return { ...debug, metrics: [...debug.metrics, ...compactionInfoMetrics(infoReplies, cluster)] }
+}
+
 const isUnsupported = (error: string) => error === MODULE_MISSING || isUnknownCommandError(error)
 
 function reportConnectionError(ws: WebSocket, connectionId: string, err: unknown) {
@@ -141,12 +151,20 @@ export async function getTimeSeriesDashboardStats(client: Client, ws: WebSocket,
       perPrimary(client, connectionId, TS_DASHBOARD_INFO_ARGS),
       readConfig(client),
     ])
-    const debug = await withInfoMetrics(client, connectionId, await readDebug(client, config))
-    const parsed = infoReplies.map(([nodeId, reply]) => [nodeId, parseInfo(String(reply ?? ""))] as const)
+    const cluster = client instanceof GlideClusterClient
+    const infoText = infoReplies.map(([nodeId, reply]) => [nodeId, String(reply ?? "")] as [string, string])
+    const parsed = infoText.map(([nodeId, text]) => [nodeId, parseInfo(text)] as const)
     if (!parsed.some(([, fields]) => hasTsModuleInfo(fields))) throw new Error(MODULE_MISSING)
+    const debug = withCompactionMetrics(
+      await withInfoMetrics(client, connectionId, await readDebug(client, config)),
+      infoText,
+      cluster,
+    )
 
     const snapshot: TsDashboardSnapshot = {
-      cluster: client instanceof GlideClusterClient,
+      cluster,
+      // The client already selected it; the INFO sections cover every database regardless.
+      db: databaseIndexOf(connectionId),
       nodes: parsed.map(([nodeId, fields]) => ({ nodeId, ...parseTsModuleStats(fields) })),
       config,
       debug,

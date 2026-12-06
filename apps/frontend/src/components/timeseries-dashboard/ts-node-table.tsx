@@ -1,34 +1,55 @@
 import { formatBytes } from "@common/src/bytes-conversion"
+import { dbIndexCounts, type TsNodeStats } from "@common/src/timeseries-dashboard"
 import { Typography } from "../ui/typography"
 import { ShareBar, TsSection, TsTable, type TsColumn } from "./ts-section"
 import { formatCount } from "./ts-dashboard-utils"
-import type { TsNodeStats } from "@common/src/timeseries-dashboard"
 
 interface NodeRow extends TsNodeStats {
+  series: number
   seriesShare: number
 }
 
-const columns: TsColumn<NodeRow>[] = [
+const columnsFor = (seriesHeader: string): TsColumn<NodeRow>[] => [
   { id: "node", header: "Primary", cell: (row) => <Typography variant="code">{row.nodeId}</Typography> },
-  { id: "series", header: "Series", align: "right", className: "w-24", cell: (row) => formatCount(row.index.series) },
+  { id: "series", header: seriesHeader, align: "right", className: "w-32", cell: (row) => formatCount(row.series) },
   { id: "share", header: "Share of series", className: "w-[22%]", cell: (row) => <ShareBar share={row.seriesShare} /> },
-  { id: "index", header: "Index", align: "right", className: "w-24", cell: (row) => formatBytes(row.index.totalBytes) },
+  { id: "index", header: "Index, all dbs", align: "right", className: "w-28", cell: (row) => formatBytes(row.index.totalBytes) },
   { id: "pool", header: "String pool", align: "right", className: "w-28", cell: (row) => formatBytes(row.internedStringsBytes) },
 ]
 
-// Cluster only: uneven series counts point at hot slots or skewed key naming.
-export function TsNodeTable({ nodes }: { nodes: TsNodeStats[] }) {
-  const total = nodes.reduce((sum, node) => sum + node.index.series, 0)
+interface TsNodeTableProps {
+  nodes: TsNodeStats[]
+  // The connection's database.
+  db: number
+}
+
+// Cluster only: uneven series counts point at hot slots or skewed key naming. Series are the
+// database's own where every primary reports them, otherwise every database's.
+export function TsNodeTable({ nodes, db }: TsNodeTableProps) {
+  const perDb = nodes.every((node) => node.dbIndex != null)
+  const seriesOf = (node: TsNodeStats) => (perDb ? dbIndexCounts(node, db)!.series : node.index.series)
+  const total = nodes.reduce((sum, node) => sum + seriesOf(node), 0)
   const rows = nodes
-    .map((node) => ({ ...node, seriesShare: total > 0 ? (node.index.series / total) * 100 : 0 }))
-    .sort((a, b) => b.index.series - a.index.series)
+    .map((node) => {
+      const series = seriesOf(node)
+      return { ...node, series, seriesShare: total > 0 ? (series / total) * 100 : 0 }
+    })
+    .sort((a, b) => b.series - a.series)
 
   return (
     <TsSection
-      description="Each primary indexes and interns only the series in its own slots."
+      description={
+        "Each primary indexes and interns only the series in its own slots. Index size and string pool cover every " +
+        "database on the node."
+      }
       title="Primaries"
     >
-      <TsTable caption="Timeseries statistics per primary" columns={columns} rowKey={(row) => row.nodeId} rows={rows} />
+      <TsTable
+        caption="Timeseries statistics per primary"
+        columns={columnsFor(perDb ? `Series in db ${db}` : "Series, all dbs")}
+        rowKey={(row) => row.nodeId}
+        rows={rows}
+      />
     </TsSection>
   )
 }

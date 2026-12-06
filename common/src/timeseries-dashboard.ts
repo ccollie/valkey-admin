@@ -1,10 +1,12 @@
 import { toReplyEntries } from "./timeseries"
 
 // Module-wide statistics for the valkey-timeseries dashboard. The module (named `ts`) adds INFO
-// sections, each field prefixed `ts_`. The dashboard reads two:
+// sections, each field prefixed `ts_`. The dashboard reads three:
 //   ts_index             the label index, which belongs to no key, so no per-key MEMORY USAGE or
-//                        TS.INFO memoryUsage can show it
+//                        TS.INFO memoryUsage can show it. Its byte figures cover every database;
+//                        each database holding an index also gets a `ts_index_db<N>` line.
 //   ts_string_interning  the label string pool every series shares
+//   ts_compaction        compaction rule failures, which TS._DEBUG METRICS does not report
 // Command throughput comes from the standard `commandstats` section (cmdstat_ts.*).
 // Every figure is per node: the server asks each primary and the totals are summed here.
 
@@ -16,10 +18,12 @@ export const TS_DASHBOARD = {
   MAX_STRING_POOL_TOP_K: 100,
 } as const
 
-// Module sections are emitted only when named, never for a bare INFO.
-export const TS_DASHBOARD_INFO_ARGS = ["INFO", "ts_index", "ts_string_interning", "commandstats"]
-// Whether the module is loaded at all. Every build fills this section, and unlike ts_index it
-// costs no walk of the index.
+// Module sections are emitted only when named, never for a bare INFO. Since valkey-timeseries
+// reports the index's bytes from a background measurement, ts_index costs no walk of the index;
+// older builds walk every database's term dictionary on each call.
+export const TS_DASHBOARD_INFO_ARGS = ["INFO", "ts_index", "ts_string_interning", "ts_compaction", "commandstats"]
+// Whether the module is loaded at all. Every build fills this section, and on older builds,
+// unlike ts_index, it costs no walk of the index.
 export const TS_MODULE_PROBE_ARGS = ["INFO", "ts_string_interning"]
 // Module configs are namespaced by the module name: `ts.ts-encoding`, `ts.debug-mode`, ...
 export const TS_CONFIG_ARGS = ["CONFIG", "GET", "ts.*"]
@@ -56,15 +60,30 @@ export const isUnknownCommandError = (message: string): boolean =>
 // String pool target meaning "every primary, summed by the module".
 export const STRING_POOL_CLUSTER_TARGET = "cluster"
 
+// Every database's index on the node. The byte figures are estimates; the counts are current.
 export interface TsIndexMemory {
   totalBytes: number
   termsBytes: number
   postingsBytes: number
   idToKeyBytes: number
   bookkeepingBytes: number
+  // CRoaring's whole heap, counted by its allocator: exact and process-wide, not one of the parts.
+  roaringBytes: number
   terms: number
   series: number
   databases: number
+  // Unix seconds the last measurement of every database finished, 0 before the first. Null on a
+  // build that measures on every INFO instead, whose figures are always current.
+  measuredAt: number | null
+}
+
+// One database's index, from its `ts_index_db<N>` line: counts read in O(1).
+export interface TsDbIndexCounts {
+  // Series a read of the database sees: TS.CARD LOCAL on it. Sums exactly over primaries.
+  series: number
+  // label=value pairs in the database's dictionary. A pair stored on several shards counts once on
+  // each, so a sum over primaries overstates the distinct pairs.
+  terms: number
 }
 
 export type TsCommandKind = "ingest" | "write" | "read"
@@ -81,6 +100,9 @@ export interface TsCommandStat {
 
 export interface TsModuleStats {
   index: TsIndexMemory
+  // Keyed by database number; a database without an index has no entry and no series. Null when
+  // the module predates the per-database lines.
+  dbIndex: Record<number, TsDbIndexCounts> | null
   internedStrings: number
   // The whole interner. Each series' memoryUsage already carries its share of it, so adding
   // this to the sum of every key's MEMORY USAGE counts it twice.
@@ -111,6 +133,8 @@ export interface TsDebugSnapshot {
 
 export interface TsDashboardSnapshot {
   cluster: boolean
+  // The connection's database. Everything else in the snapshot covers every database.
+  db: number
   nodes: TsNodeStats[]
   // CONFIG GET ts.* from one node, keyed by the full config name.
   config: Record<string, string>
@@ -164,6 +188,29 @@ function parseCommandStats(fields: Record<string, string>): TsCommandStat[] {
 // A server without the module answers INFO ts_string_interning with an empty section.
 export const hasTsModuleInfo = (fields: Record<string, string>): boolean => "ts_string_interning_strings" in fields
 
+const DB_LINE = /^ts_index_db(\d+)$/
+const MEASURED_AT = "ts_index_memory_measured_timestamp_seconds"
+
+// `ts_index_db0:series=121197,terms=6728`, one line per database holding an index. The lines came
+// with the background measurement, so its timestamp marks a build that writes them; a node with no
+// index at all has no line on any build, and so no series in any database.
+function parseDbIndex(fields: Record<string, string>): Record<number, TsDbIndexCounts> | null {
+  const lines = Object.entries(fields).flatMap(([key, value]) => {
+    const db = DB_LINE.exec(key)?.[1]
+    return db == null ? [] : [[Number(db), value] as const]
+  })
+  const supported = lines.length > 0 || MEASURED_AT in fields || fields.ts_index_databases === "0"
+  if (!supported) return null
+  return Object.fromEntries(lines.map(([db, value]) => {
+    const stat = parseCommandStatValue(value)
+    return [db, { series: toCount(stat.series), terms: toCount(stat.terms) }]
+  }))
+}
+
+// One database's counts; null when the module predates the per-database lines.
+export const dbIndexCounts = (stats: Pick<TsModuleStats, "dbIndex">, db: number): TsDbIndexCounts | null =>
+  stats.dbIndex == null ? null : (stats.dbIndex[db] ?? { series: 0, terms: 0 })
+
 // Takes the key/value fields of one node's INFO reply (comment and blank lines dropped).
 export function parseTsModuleStats(fields: Record<string, string>): TsModuleStats {
   const n = (name: string) => toCount(fields[`ts_${name}`])
@@ -177,7 +224,10 @@ export function parseTsModuleStats(fields: Record<string, string>): TsModuleStat
       terms: n("index_terms"),
       series: n("index_series"),
       databases: n("index_databases"),
+      roaringBytes: n("index_roaring_bytes"),
+      measuredAt: MEASURED_AT in fields ? toCount(fields[MEASURED_AT]) : null,
     },
+    dbIndex: parseDbIndex(fields),
     internedStrings: n("string_interning_strings"),
     internedStringsBytes: n("string_interning_bytes"),
     commands: parseCommandStats(fields),
@@ -210,10 +260,29 @@ function mergeCommandStats(perNode: TsCommandStat[][]): TsCommandStat[] {
   return [...merged.values()].sort((a, b) => a.command.localeCompare(b.command))
 }
 
-// Cluster-wide figures. Each primary indexes and interns only its own slots, so every field
-// sums; `index.databases` takes the max because the same database number spans nodes.
+// Each database's counts summed over the nodes; null unless every node reports them, since a
+// missing node's series would go uncounted.
+function mergeDbIndex(nodes: TsModuleStats[]): Record<number, TsDbIndexCounts> | null {
+  if (nodes.some((node) => node.dbIndex == null)) return null
+  const merged: Record<number, TsDbIndexCounts> = {}
+  for (const node of nodes) {
+    for (const [db, counts] of Object.entries(node.dbIndex!)) {
+      const sum = merged[Number(db)] ??= { series: 0, terms: 0 }
+      sum.series += counts.series
+      sum.terms += counts.terms
+    }
+  }
+  return merged
+}
+
+// Cluster-wide figures. Each primary indexes and interns only its own slots, so sizes and series
+// sum; terms sum too, overstating any term stored on several shards. The same database number spans
+// nodes, so `index.databases` counts the union of their database lines, or takes the largest node's
+// count on builds without the lines. The memory is as old as the oldest node's measurement.
 export function aggregateTsModuleStats(nodes: TsModuleStats[]): TsModuleStats {
   const sumIndex = (pick: (index: TsIndexMemory) => number) => sumBy(nodes, (node) => pick(node.index))
+  const dbIndex = mergeDbIndex(nodes)
+  const measured = nodes.flatMap((node) => (node.index.measuredAt == null ? [] : [node.index.measuredAt]))
   return {
     index: {
       totalBytes: sumIndex((i) => i.totalBytes),
@@ -223,8 +292,11 @@ export function aggregateTsModuleStats(nodes: TsModuleStats[]): TsModuleStats {
       bookkeepingBytes: sumIndex((i) => i.bookkeepingBytes),
       terms: sumIndex((i) => i.terms),
       series: sumIndex((i) => i.series),
-      databases: Math.max(0, ...nodes.map((node) => node.index.databases)),
+      databases: dbIndex ? Object.keys(dbIndex).length : Math.max(0, ...nodes.map((node) => node.index.databases)),
+      roaringBytes: sumIndex((i) => i.roaringBytes),
+      measuredAt: measured.length > 0 ? Math.min(...measured) : null,
     },
+    dbIndex,
     internedStrings: sumBy(nodes, (node) => node.internedStrings),
     internedStringsBytes: sumBy(nodes, (node) => node.internedStringsBytes),
     commands: mergeCommandStats(nodes.map((node) => node.commands)),
@@ -409,8 +481,9 @@ export const parseTsMetrics = (reply: unknown): TsMetric[] =>
 // The METRICS sections the module mirrors into INFO, where neither debug mode nor the admin ACL
 // category is needed. INFO leaves out the histograms, the descriptions, and the `exec` and
 // `clustermap` sections, and its counters run since startup: METRICS RESET doesn't move them.
+// `compaction` is INFO-only: METRICS has no such section yet.
 export const TS_METRICS_INFO_SECTIONS = [
-  "asm", "blocked_read", "fanout", "index_reconciliation", "rdb", "string_interning", "task",
+  "asm", "blocked_read", "chunk", "compaction", "fanout", "index_reconciliation", "rdb", "string_interning", "task",
 ] as const
 export const TS_METRICS_INFO_ARGS = ["INFO", ...TS_METRICS_INFO_SECTIONS.map((section) => `ts_${section}`)]
 const METRICS_INFO_SECTIONS = new Set<string>(TS_METRICS_INFO_SECTIONS)
@@ -463,6 +536,11 @@ export function parseTsInfoMetrics(replies: [nodeId: string, info: string][], cl
   }
   return [...merged.values()].sort((a, b) => a.section.localeCompare(b.section) || a.name.localeCompare(b.name))
 }
+
+// The compaction counters, from replies that carry INFO ts_compaction, for adding to METRICS
+// output that lacks them. Counters only, so they sum over the primaries.
+export const compactionInfoMetrics = (replies: [nodeId: string, info: string][], cluster: boolean): TsMetric[] =>
+  parseTsInfoMetrics(replies, cluster).filter((metric) => metric.section === "compaction")
 
 // --- TS._DEBUG INFLIGHT ----------------------------------------------------------------------
 

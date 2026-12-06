@@ -2,8 +2,11 @@ import { describe, it } from "node:test"
 import assert from "node:assert"
 import {
   TS_DASHBOARD,
+  TS_DASHBOARD_INFO_ARGS,
   TS_METRICS_INFO_ARGS,
   aggregateTsModuleStats,
+  compactionInfoMetrics,
+  dbIndexCounts,
   buildDebugMetricsArgs,
   buildStringPoolStatsArgs,
   hasTsModuleInfo,
@@ -27,6 +30,9 @@ const infoFields = (overrides: Record<string, string> = {}): Record<string, stri
   ts_index_terms: "12",
   ts_index_series: "5",
   ts_index_databases: "1",
+  ts_index_roaring_bytes: "250",
+  ts_index_memory_measured_timestamp_seconds: "1796539584",
+  ts_index_db0: "series=5,terms=12",
   ts_string_interning_bytes: "2048",
   ts_string_interning_bytes_human: "2.00K",
   ts_string_interning_strings: "30",
@@ -50,9 +56,33 @@ describe("parseTsModuleStats", () => {
       terms: 12,
       series: 5,
       databases: 1,
+      roaringBytes: 250,
+      measuredAt: 1796539584,
     })
+    assert.deepStrictEqual(stats.dbIndex, { 0: { series: 5, terms: 12 } })
     assert.strictEqual(stats.internedStrings, 30)
     assert.strictEqual(stats.internedStringsBytes, 2048)
+  })
+
+  it("reads every database line, and none for a database without an index", () => {
+    const stats = parseTsModuleStats(infoFields({ ts_index_db3: "series=7,terms=2", ts_index_databases: "2" }))
+    assert.deepStrictEqual(stats.dbIndex, { 0: { series: 5, terms: 12 }, 3: { series: 7, terms: 2 } })
+  })
+
+  it("leaves the database lines unknown for a build that predates them", () => {
+    const fields = infoFields()
+    delete fields.ts_index_db0
+    delete fields.ts_index_memory_measured_timestamp_seconds
+    const stats = parseTsModuleStats(fields)
+    assert.strictEqual(stats.dbIndex, null)
+    assert.strictEqual(stats.index.measuredAt, null)
+  })
+
+  it("knows every database is empty when no index exists, whatever the build", () => {
+    const fields = infoFields({ ts_index_databases: "0", ts_index_series: "0" })
+    delete fields.ts_index_db0
+    delete fields.ts_index_memory_measured_timestamp_seconds
+    assert.deepStrictEqual(parseTsModuleStats(fields).dbIndex, {})
   })
 
   it("keeps only ts.* workload commandstats, sorted and classified", () => {
@@ -86,7 +116,7 @@ describe("tsCommandKind", () => {
 })
 
 describe("aggregateTsModuleStats", () => {
-  it("sums nodes, merges commands, and takes the max database count", () => {
+  it("sums nodes and merges commands", () => {
     const a = parseTsModuleStats(infoFields())
     const fieldsB = infoFields({
       ts_index_series: "7",
@@ -98,7 +128,8 @@ describe("aggregateTsModuleStats", () => {
     const b = parseTsModuleStats(fieldsB)
     const total = aggregateTsModuleStats([a, b])
     assert.strictEqual(total.index.series, 12)
-    assert.strictEqual(total.index.databases, 3)
+    // Both primaries list only db0.
+    assert.strictEqual(total.index.databases, 1)
     assert.strictEqual(total.internedStringsBytes, 4096)
     assert.deepStrictEqual(
       total.commands.map(({ command, calls, usec }) => [command, calls, usec]),
@@ -108,6 +139,44 @@ describe("aggregateTsModuleStats", () => {
 
   it("returns zeros for no nodes", () => {
     assert.strictEqual(aggregateTsModuleStats([]).index.databases, 0)
+  })
+
+  it("sums each database's lines and counts the databases in their union", () => {
+    const a = parseTsModuleStats(infoFields({ ts_index_db2: "series=1,terms=4", ts_index_databases: "2" }))
+    const b = parseTsModuleStats(infoFields({ ts_index_db0: "series=3,terms=10", ts_index_databases: "1" }))
+    const total = aggregateTsModuleStats([a, b])
+    assert.deepStrictEqual(total.dbIndex, { 0: { series: 8, terms: 22 }, 2: { series: 1, terms: 4 } })
+    assert.strictEqual(total.index.databases, 2)
+  })
+
+  it("leaves the database lines unknown when any primary lacks them", () => {
+    const old = infoFields()
+    delete old.ts_index_db0
+    delete old.ts_index_memory_measured_timestamp_seconds
+    const total = aggregateTsModuleStats([parseTsModuleStats(infoFields()), parseTsModuleStats(old)])
+    assert.strictEqual(total.dbIndex, null)
+    assert.strictEqual(total.index.measuredAt, 1796539584)
+  })
+
+  it("dates the memory by the oldest primary's measurement", () => {
+    const a = parseTsModuleStats(infoFields({ ts_index_memory_measured_timestamp_seconds: "200" }))
+    const b = parseTsModuleStats(infoFields({ ts_index_memory_measured_timestamp_seconds: "100" }))
+    assert.strictEqual(aggregateTsModuleStats([a, b]).index.measuredAt, 100)
+  })
+})
+
+describe("dbIndexCounts", () => {
+  it("reads one database, zero when it has no index", () => {
+    const stats = parseTsModuleStats(infoFields())
+    assert.deepStrictEqual(dbIndexCounts(stats, 0), { series: 5, terms: 12 })
+    assert.deepStrictEqual(dbIndexCounts(stats, 1), { series: 0, terms: 0 })
+  })
+
+  it("is null when the build predates the database lines", () => {
+    const fields = infoFields()
+    delete fields.ts_index_db0
+    delete fields.ts_index_memory_measured_timestamp_seconds
+    assert.strictEqual(dbIndexCounts(parseTsModuleStats(fields), 0), null)
   })
 })
 
@@ -255,9 +324,33 @@ describe("parseTsInfoMetrics", () => {
     assert.deepStrictEqual(byName.get("blocked_read_blocked_clients"), { "10.0.0.1:6379": 2, "10.0.0.2:6379": 0 })
   })
 
+  it("reads the chunk and compaction sections", () => {
+    assert.ok(TS_METRICS_INFO_ARGS.includes("ts_chunk"))
+    assert.ok(TS_METRICS_INFO_ARGS.includes("ts_compaction"))
+  })
+
   it("ignores sections that do not mirror METRICS", () => {
     const other = "# Server\r\nredis_version:8.0.0\r\n# ts_index\r\nts_index_series:5\r\n"
     assert.deepStrictEqual(parseTsInfoMetrics([["c1", other]], false), [])
+  })
+})
+
+describe("compactionInfoMetrics", () => {
+  const info = (failures: number) =>
+    `# ts_index\r\nts_index_series:5\r\n# ts_compaction\r\nts_compaction_failures_total:${failures}\r\n` +
+    "ts_compaction_state_rebuilds_total:0\r\nts_compaction_policy_skipped_total:1\r\n"
+
+  it("is polled with the dashboard's INFO sections", () => {
+    assert.ok(TS_DASHBOARD_INFO_ARGS.includes("ts_compaction"))
+  })
+
+  it("sums the compaction counters over the primaries", () => {
+    const metrics = compactionInfoMetrics([["a", info(2)], ["b", info(3)]], true)
+    assert.deepStrictEqual(metrics.map((m) => [m.name, m.section, m.value]), [
+      ["compaction_failures_total", "compaction", 5],
+      ["compaction_policy_skipped_total", "compaction", 2],
+      ["compaction_state_rebuilds_total", "compaction", 0],
+    ])
   })
 })
 

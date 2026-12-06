@@ -40,7 +40,7 @@ describe("TsMetrics", () => {
   it("leaves out the cluster map, fan-out and slot migration metrics on a standalone server, but lists the TS.MRANGE lane", () => {
     renderMetrics(false)
 
-    for (const section of ["asm", "clustermap", "Cluster Fan-out"]) {
+    for (const section of ["asm", "Cluster Map", "Cluster Fan-out"]) {
       expect(queryGroupToggle(section)).not.toBeInTheDocument()
     }
     fireEvent.click(groupToggle("Queued Commands"))
@@ -53,7 +53,7 @@ describe("TsMetrics", () => {
   it("lists the cluster map, fan-out and slot migration metrics in a cluster, but not the TS.MRANGE lane", () => {
     renderMetrics(true)
 
-    for (const section of ["asm", "clustermap", "Cluster Fan-out"]) {
+    for (const section of ["asm", "Cluster Map", "Cluster Fan-out"]) {
       expect(groupToggle(section)).toBeInTheDocument()
     }
     fireEvent.click(groupToggle("Queued Commands"))
@@ -64,7 +64,7 @@ describe("TsMetrics", () => {
   it("shows one closed group per section, with its metric count, in the module's order", () => {
     renderMetrics(true)
 
-    const toggles = ["asm", "clustermap", "Background Tasks", "Queued Commands", "Cluster Fan-out"].map(groupToggle)
+    const toggles = ["asm", "Cluster Map", "Background Tasks", "Queued Commands", "Cluster Fan-out"].map(groupToggle)
     expect(screen.getAllByRole("button", { expanded: false }).slice(-toggles.length)).toEqual(toggles)
     expect(groupToggle("Queued Commands")).toHaveTextContent("2 metrics")
     expect(groupToggle("Background Tasks")).toHaveTextContent("1 metric")
