@@ -90,7 +90,7 @@ Events inside commands and background work that `INFO commandstats` cannot see, 
 | Blocked Reads (`blocked_read`) | Blocking reads (`TS.READ ... BLOCK`): reads blocked, served at once, refused, timed out, or released by a deletion |
 | Chunks (`chunk`) | Stored chunks that could not be read back, a sign of corrupted data |
 | Cluster Map (`clustermap`) | Cluster only: rebuilds of the cluster map that fan-outs choose their targets from, and its age and refresh interval |
-| Compaction (`compaction`) | Compaction rule applications that failed (the destination may be missing a bucket), rule state rebuilt from the source, and `ts-compaction-policy` destinations skipped in a cluster because they would hash to another slot. Read from `INFO ts_compaction`, since `TS._DEBUG METRICS` does not report them. |
+| Compaction (`compaction`) | Compaction rule applications that failed (the destination may be missing a bucket), rule state rebuilt from the source, and `ts-compaction-policy` destinations skipped in a cluster because they would hash to another slot. Read from `INFO ts_compaction`, since `TS._DEBUG METRICS` does not report them; in a cluster, from every node, replicas included, as the other counters are. |
 | Queued Commands (`exec`) | Jobs queued, running, and rejected on the worker lanes: analysis, fan-out (cluster only), and `TS.MRANGE` (standalone only) |
 | Cluster Fan-out (`fanout`) | Cluster only: fan-out operations as coordinator, requests served as a peer, errors by kind, timeouts, and bytes sent |
 | Index Reconciliation (`index_reconciliation`) | The pass that checks a preloaded label index against the keys after an RDB load |
@@ -100,17 +100,17 @@ Events inside commands and background work that `INFO commandstats` cannot see, 
 
 Each row shows the metric's OpenMetrics name (hover the help icon for its description) and its value, which depends on its kind:
 
-- **Counters** show their total.
-- **Gauges** show their current value. In a cluster, each node's value is listed separately. A timestamp, such as when a task last completed, shows how long ago it was, or `never`.
+- **Counters** show their total since startup or the last `TS._DEBUG METRICS RESET`, then their rate over the last refresh interval (`1,200 · 2.5/s`; byte counters in bytes per second). The rate appears from the second refresh on, and is left out for an interval in which the counter went backwards or the nodes changed.
+- **Gauges** show their current value. In a cluster, a gauge shows `all N nodes` and the value when every node reports the same, or else the highest value and its node (`highest, 10.0.0.2:6379`; for a timestamp, `latest`). The highest is the busiest queue, the stalest cluster map, or the most recent run. **Show N nodes** lists every node's value, with replicas marked `(replica)`. A timestamp, such as when a task last completed, shows how long ago it was, or `never`.
 - **Histograms** show the average, p50, and p99 for the last interval (or since startup or the last `TS._DEBUG METRICS RESET` when the interval had none), followed by their observation count in parentheses, abbreviated (`11.8K`). Percentiles are bucket bounds, so they are accurate to within a factor of two.
 
 Each section is a collapsible group, closed by default, whose header shows how many metrics it lists. Open a group to see its metrics. Groups stay open or closed across refreshes.
 
 **Search metrics** narrows the groups to metrics whose name contains the search text (ignoring case), as the search on the main Dashboard does. Groups with a match open and show how many of their metrics match, and the rest are hidden. Clearing the search closes the groups again.
 
-**Hide idle** (on by default) hides counters and histograms that are still at zero. A section whose metrics are all idle has no group, and a note below the groups counts the hidden metrics.
+**Hide unused** (on by default) hides counters and histograms that have not moved since startup or the last reset. A counter that has moved stays listed while it is still, so rows don't come and go between refreshes; its rate says whether it is moving now. A section whose metrics are all unused has no group, and a note below the groups counts the hidden metrics.
 
-In a cluster, the dashboard reads with `CLUSTER`: counters and histograms are summed over every node, replicas included, and every node must have debug mode enabled. That read is itself a fan-out, so each refresh adds a little to the `fanout` counters. On a standalone server, the cluster map, fan-out, and slot migration metrics (the `asm`, `clustermap`, and `fanout` sections and the `exec_fanout_*` lane metrics) are not listed, since a standalone server has no cluster map, never fans out, and owns every slot. In a cluster, the `TS.MRANGE` lane metrics (`exec_mrange_*`) are not listed, since a cluster's `TS.MRANGE` fans out and runs on the fan-out lane instead.
+In a cluster, the dashboard reads with `CLUSTER`: counters and histograms are summed over every node, replicas included, and every node must have debug mode enabled. That read is itself a fan-out, so each refresh adds a little to the `fanout` counters and shows as one running fan-out (`exec_fanout_running`) on every node. On a standalone server, the cluster map, fan-out, and slot migration metrics (the `asm`, `clustermap`, and `fanout` sections and the `exec_fanout_*` lane metrics) are not listed, since a standalone server has no cluster map, never fans out, and owns every slot. In a cluster, the `TS.MRANGE` lane metrics (`exec_mrange_*`) are not listed, since a cluster's `TS.MRANGE` fans out and runs on the fan-out lane instead.
 
 ### Without TS._DEBUG
 
@@ -118,7 +118,7 @@ When `TS._DEBUG METRICS` is refused (debug mode off, no `admin` ACL permission, 
 
 - No histograms (durations), no descriptions, and no `exec` (worker lanes) or `clustermap` sections, which `INFO` does not carry.
 - Counters run since startup: `INFO` ignores `TS._DEBUG METRICS RESET`.
-- In a cluster, the primaries are read (not the replicas). Counters are summed over them, and gauges are listed per primary.
+- In a cluster, the primaries are read (not the replicas). Counters are summed over them, and gauges show the highest primary, with every primary's value under **Show N nodes**.
 
 ## In-flight Fan-outs
 

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 import { TsMetrics } from "./ts-metrics"
 import type { TsMetric, TsMetricsSource } from "@common/src/timeseries-dashboard"
+import type { TsMetricRate } from "@/state/valkey-features/timeseries-dashboard/timeSeriesDashboardSlice"
 
 const metric = (section: string, name: string): TsMetric =>
   ({ name, section, description: "", kind: "gauge", value: 1 })
@@ -24,8 +25,9 @@ function renderMetrics(
   source: TsMetricsSource = "debug",
   error: string | null = null,
   listed: TsMetric[] = metrics,
+  extra: { rates?: Record<string, TsMetricRate>; primaries?: string[] } = {},
 ) {
-  const props = { cluster, error, rates: null, source }
+  const props = { cluster, error, rates: extra.rates ?? null, source, primaries: extra.primaries }
   const view = render(<TsMetrics {...props} metrics={listed} />)
   // Re-renders with new metrics, as a refresh does.
   return (next: TsMetric[]) => view.rerender(<TsMetrics {...props} metrics={next} />)
@@ -72,7 +74,7 @@ describe("TsMetrics", () => {
     expect(screen.queryByRole("tab")).not.toBeInTheDocument()
   })
 
-  it("lists a metric's name and value without its kind or rate", () => {
+  it("lists a metric's name and value in two cells, with no kind or rate column", () => {
     renderMetrics(false)
 
     fireEvent.click(groupToggle("Queued Commands"))
@@ -136,7 +138,7 @@ describe("TsMetrics", () => {
     expect(screen.getByText("No metrics match \"nothing_like_this\"")).toBeInTheDocument()
   })
 
-  it("hides a group whose metrics are all idle, and counts only the metrics shown", () => {
+  it("hides a group whose metrics are all unused, and counts only the metrics shown", () => {
     renderMetrics(false, "debug", null, [
       counter("rdb", "rdb_save_series_total", 0),
       counter("task", "task_runs_total", 4),
@@ -145,11 +147,86 @@ describe("TsMetrics", () => {
 
     expect(queryGroupToggle("Replication & Persistence Metrics")).not.toBeInTheDocument()
     expect(groupToggle("Background Tasks")).toHaveTextContent("1 metric")
-    expect(screen.getByText("2 idle metrics hidden")).toBeInTheDocument()
+    expect(screen.getByText("2 unused metrics hidden")).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole("switch"))
     expect(groupToggle("Replication & Persistence Metrics")).toBeInTheDocument()
     expect(groupToggle("Background Tasks")).toHaveTextContent("2 metrics")
+  })
+
+  it("follows a counter's total with its rate over the last refresh interval, in the counter's unit", () => {
+    renderMetrics(false, "debug", null, [
+      counter("task", "task_runs_total", 1200),
+      counter("task", "task_skipped_total", 4),
+      counter("fanout", "fanout_request_sent_bytes_total", 4096),
+    ], { rates: { task_runs_total: { perSec: 2.5, interval: null } } })
+
+    fireEvent.click(groupToggle("Background Tasks"))
+    const value = (name: string) => within(screen.getByRole("row", { name: new RegExp(name) })).getAllByRole("cell").at(-1)
+    expect(value("task_runs_total")).toHaveTextContent(/^1,200 · 2\.5\/s$/)
+    // No rate until a second refresh.
+    expect(value("task_skipped_total")).toHaveTextContent(/^4$/)
+  })
+
+  it("keeps a counter that has moved listed while it is still", () => {
+    renderMetrics(false, "debug", null, [counter("task", "task_runs_total", 3)], {
+      rates: { task_runs_total: { perSec: 0, interval: null } },
+    })
+
+    fireEvent.click(groupToggle("Background Tasks"))
+    expect(screen.getByRole("row", { name: /task_runs_total/ })).toHaveTextContent("3 · 0/s")
+  })
+
+  describe("a gauge in a cluster", () => {
+    const gauge = (value: Record<string, number>): TsMetric =>
+      ({ name: "exec_fanout_queued", section: "exec", description: "", kind: "gauge", value })
+    const valueCell = () => within(screen.getByRole("row", { name: /exec_fanout_queued/ })).getAllByRole("cell").at(-1)!
+
+    it("leads with the value every node shares", () => {
+      renderMetrics(true, "debug", null, [gauge({ "10.0.0.1:6379": 0, "10.0.0.2:6379": 0 })])
+
+      fireEvent.click(groupToggle("Queued Commands"))
+      expect(valueCell()).toHaveTextContent(/^all 2 nodes0Show 2 nodes$/)
+    })
+
+    it("leads with the highest node, and lists every node, replicas marked, on request", () => {
+      renderMetrics(true, "debug", null, [gauge({ "10.0.0.1:6379": 1, "10.0.0.2:6379": 7, "10.0.0.9:6379": 0 })], {
+        primaries: ["10.0.0.1:6379", "10.0.0.2:6379"],
+      })
+
+      fireEvent.click(groupToggle("Queued Commands"))
+      expect(valueCell()).toHaveTextContent(/^highest, 10\.0\.0\.2:63797/)
+      expect(screen.queryByText("10.0.0.9:6379 (replica)")).not.toBeInTheDocument()
+
+      fireEvent.click(within(valueCell()).getByRole("button", { name: "Show 3 nodes" }))
+      expect(screen.getByText("10.0.0.9:6379 (replica)")).toBeInTheDocument()
+      expect(screen.getByText("10.0.0.1:6379")).toBeInTheDocument()
+      expect(within(valueCell()).getByRole("button", { name: "Hide nodes" })).toHaveAttribute("aria-expanded", "true")
+    })
+
+    it("marks no replicas when no node address matches a primary's", () => {
+      renderMetrics(true, "debug", null, [gauge({ "node-a:6379": 1, "node-b:6379": 2 })], {
+        primaries: ["10.0.0.1:6379"],
+      })
+
+      fireEvent.click(groupToggle("Queued Commands"))
+      fireEvent.click(within(valueCell()).getByRole("button", { name: "Show 2 nodes" }))
+      expect(screen.queryByText(/\(replica\)/)).not.toBeInTheDocument()
+    })
+
+    it("calls the latest of a timestamp gauge the latest", () => {
+      const now = Math.floor(Date.now() / 1000)
+      renderMetrics(true, "debug", null, [{
+        name: "task_retention_trim_last_completed_timestamp_seconds",
+        section: "task",
+        description: "",
+        kind: "gauge",
+        value: { "10.0.0.1:6379": now - 60, "10.0.0.2:6379": 0 },
+      }])
+
+      fireEvent.click(groupToggle("Background Tasks"))
+      expect(screen.getByText("latest, 10.0.0.1:6379")).toBeInTheDocument()
+    })
   })
 
   it("keeps an opened group open across a refresh", () => {
