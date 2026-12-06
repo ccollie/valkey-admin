@@ -4,7 +4,7 @@ import { TS_CONFIG, type TsPromqlPool } from "@common/src/timeseries-dashboard"
 import { Typography } from "../ui/typography"
 import { Badge } from "../ui/badge"
 import { TsSection } from "./ts-section"
-import { configNumber, formatCount, formatRate } from "./ts-dashboard-utils"
+import { configNumber, describeFailureReasons, formatCount, formatRate } from "./ts-dashboard-utils"
 import type { ReactNode } from "react"
 
 interface MeterProps {
@@ -51,20 +51,27 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 interface TsPromqlPoolProps {
+  // Summed over the primaries.
   pool: TsPromqlPool
+  // Each primary's own pool: the limits apply per node.
+  nodes: TsPromqlPool[]
   rejectedPerSec: number | null
   cancelledPerSec: number | null
   config: Record<string, string>
-  nodeCount: number
 }
 
-export function TsPromqlPool({ pool, rejectedPerSec, cancelledPerSec, config, nodeCount }: TsPromqlPoolProps) {
-  // The limits are per node, so a cluster's capacity is the limit times its primaries. Some limits
-  // read 0 for unlimited, which has no meter to fill.
+export function TsPromqlPool({ pool, nodes, rejectedPerSec, cancelledPerSec, config }: TsPromqlPoolProps) {
+  // Every limit is per node and every node runs its own pool, so a sum against the limit times the
+  // primaries would hide one saturated shard. A cluster shows its busiest primary against one
+  // node's limit, read from one node's CONFIG. Some limits read 0 for unlimited, which has no meter.
+  const cluster = nodes.length > 1
+  const busiest = (pick: (node: TsPromqlPool) => number) => Math.max(0, ...nodes.map(pick))
+  const perNode = (label: string) => (cluster ? `${label}, busiest primary` : label)
   const limit = (name: string, zeroIsUnlimited = false) => {
     const n = configNumber(config, name)
-    return n == null || (zeroIsUnlimited && n === 0) ? null : n * Math.max(nodeCount, 1)
+    return n == null || (zeroIsUnlimited && n === 0) ? null : n
   }
+  const failureReasons = describeFailureReasons(pool.outcomes)
   const overrun = (rejectedPerSec ?? 0) > 0
   const { cache } = pool
   const lookups = cache.hits + cache.misses
@@ -87,23 +94,34 @@ export function TsPromqlPool({ pool, rejectedPerSec, cancelledPerSec, config, no
   return (
     <TsSection
       description={
-        "Worker pool for TS.QUERY and TS.QUERYRANGE, from INFO ts_promql. A growing queue with rejections " +
-        "climbing means queries are too slow or there are too few workers (ts.ts-promql-max-concurrent-queries)."
+        "Worker pool for TS.QUERY and TS.QUERYRANGE, from INFO ts_promql, for every database. A growing queue " +
+        "with rejections climbing means queries are too slow or there are too few workers " +
+        "(ts.ts-promql-max-concurrent-queries). Limits apply to each node."
       }
       title="PromQL query pool"
     >
       <div className="flex flex-col gap-4 p-4">
-        <Meter label="Running" max={limit(TS_CONFIG.PROMQL_MAX_CONCURRENT)} value={pool.running} />
-        <Meter label="Queued" max={limit(TS_CONFIG.PROMQL_MAX_QUEUED)} value={pool.queued} />
+        <Meter label={perNode("Running")} max={limit(TS_CONFIG.PROMQL_MAX_CONCURRENT)} value={busiest((n) => n.running)} />
+        <Meter label={perNode("Queued")} max={limit(TS_CONFIG.PROMQL_MAX_QUEUED)} value={busiest((n) => n.queued)} />
         <Row label="Rejected">{formatRate(rejectedPerSec)} · {formatCount(pool.rejected)} since startup</Row>
         <Meter
-          label="Samples in flight"
+          label={perNode("Samples in flight")}
           max={limit(TS_CONFIG.PROMQL_MAX_SAMPLES_IN_FLIGHT, true)}
-          value={pool.samplesInFlight}
+          value={busiest((n) => n.samplesInFlight)}
         />
         <Row label="Cancelled by disconnect">
           {formatRate(cancelledPerSec)} · {formatCount(pool.cancelled)} since startup
         </Row>
+        <div className="flex flex-col gap-0.5">
+          <Row label="Finished">
+            {formatCount(pool.outcomes.succeeded)} succeeded · {formatCount(pool.outcomes.failed)} failed since startup
+          </Row>
+          {failureReasons && (
+            <Typography className="self-end text-muted-foreground tabular-nums" variant="bodyXs">
+              {failureReasons}
+            </Typography>
+          )}
+        </div>
         {overrun && (
           <Badge className="self-start" icon={<TriangleAlert size={14} />} variant="warning">
             Queries are being rejected: the queue is full
@@ -118,7 +136,11 @@ export function TsPromqlPool({ pool, rejectedPerSec, cancelledPerSec, config, no
           </Typography>
         ) : (
           <>
-            <Meter label="Entries" max={limit(TS_CONFIG.PROMQL_QUERY_CACHE_MAX_ENTRIES)} value={cache.entries} />
+            <Meter
+              label={perNode("Entries")}
+              max={limit(TS_CONFIG.PROMQL_QUERY_CACHE_MAX_ENTRIES)}
+              value={busiest((n) => n.cache.entries)}
+            />
             <Row label="Hit ratio">
               {lookups > 0 ? `${((cache.hits / lookups) * 100).toFixed(1)}%` : "—"} · {formatCount(lookups)} lookups
               since startup

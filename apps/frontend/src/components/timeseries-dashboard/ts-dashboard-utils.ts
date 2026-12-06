@@ -5,7 +5,8 @@ import {
   type StringPoolBucketBy,
   type TsConfigParam,
   type TsHistogram,
-  type TsModuleStats
+  type TsModuleStats,
+  type TsPromqlOutcomes
 } from "@common/src/timeseries-dashboard"
 
 const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 })
@@ -37,10 +38,41 @@ export const formatMicros = (usec: number | null | undefined) => {
   return `${usec.toFixed(usec < 10 ? 1 : 0)} µs`
 }
 
+// Why a database's own figures are missing: INFO ts_index gained one line per database in the
+// same valkey-timeseries change that stopped it walking the index on every call.
+export const DB_LINES_UNAVAILABLE =
+  "This version of valkey-timeseries does not report each database in INFO ts_index, so the figure for one " +
+  "database is unknown. Upgrade the module to see it."
+
 // Memory the module holds outside any key: the label index, the string pool, and the PromQL query
 // cache (zero on a build without PromQL).
 export const moduleHeapBytes = (totals: TsModuleStats) =>
   totals.index.totalBytes + totals.internedStringsBytes + totals.promql.cache.bytes
+
+// The module measures the index in the background, so INFO costs no walk. Null on older builds,
+// which measure on every INFO and so are always current.
+export function describeMeasuredAt(measuredAt: number | null, now = Date.now()): string | null {
+  if (measuredAt == null) return null
+  if (measuredAt <= 0) return "Index not measured yet"
+  return `Index measured ${timeAgo(Math.min(measuredAt * 1000, now))} ago`
+}
+
+// The PromQL failure reasons that occurred, most frequent first: "4 timed out · 2 overloaded".
+const FAILURE_REASONS: [keyof TsPromqlOutcomes, string][] = [
+  ["timeout", "timed out"],
+  ["overloaded", "overloaded"],
+  ["invalid", "invalid"],
+  ["samplesLimit", "over the samples limit"],
+  ["seriesLimit", "over the series limit"],
+  ["replyLimit", "over the reply limit"],
+]
+
+export const describeFailureReasons = (outcomes: TsPromqlOutcomes): string =>
+  FAILURE_REASONS
+    .filter(([key]) => outcomes[key] > 0)
+    .sort(([a], [b]) => outcomes[b] - outcomes[a])
+    .map(([key, label]) => `${formatCount(outcomes[key])} ${label}`)
+    .join(" · ")
 
 export interface MemoryRow {
   id: string
@@ -65,7 +97,7 @@ export function buildMemoryRows(totals: TsModuleStats): MemoryRow[] {
       label: "Term dictionary",
       description:
         "One key per label name and per label=value pair. Grows with label cardinality. Excludes tree node overhead, " +
-        "so it is a floor.",
+        "so it reads low.",
       bytes: totals.index.termsBytes,
     },
     {
@@ -73,7 +105,7 @@ export function buildMemoryRows(totals: TsModuleStats): MemoryRow[] {
       label: "Series ID → key",
       description:
         "Maps internal series IDs back to key names. Grows with series count and key length. Excludes map node " +
-        "overhead, so it is a floor.",
+        "overhead, so it reads low.",
       bytes: totals.index.idToKeyBytes,
     },
     {
@@ -192,8 +224,12 @@ export function describeDebugError(message: string, subcommand: string): string 
 // Display names for the module's metric sections. A section missing here shows its own name.
 const METRIC_SECTION_LABELS: Record<string, string> = {
   blocked_read: "Blocked Reads",
+  chunk: "Chunks",
+  clustermap: "Cluster Map",
+  compaction: "Compaction",
   exec: "Queued Commands",
   fanout: "Cluster Fan-out",
+  promql: "PromQL Queries",
   index_reconciliation: "Index Reconciliation",
   rdb: "Replication & Persistence Metrics",
   string_interning: "String Interning",

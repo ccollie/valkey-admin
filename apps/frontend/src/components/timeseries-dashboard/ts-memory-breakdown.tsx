@@ -2,7 +2,7 @@ import { formatBytes } from "@common/src/bytes-conversion"
 import { Typography } from "../ui/typography"
 import { TooltipIcon } from "../ui/tooltip-icon"
 import { ShareBar, TsSection, TsTable, type TsColumn } from "./ts-section"
-import { buildMemoryRows, formatCount, moduleHeapBytes, type MemoryRow } from "./ts-dashboard-utils"
+import { buildMemoryRows, describeMeasuredAt, formatCount, moduleHeapBytes, type MemoryRow } from "./ts-dashboard-utils"
 import type { TsModuleStats } from "@common/src/timeseries-dashboard"
 
 const columns: TsColumn<MemoryRow>[] = [
@@ -20,25 +20,48 @@ const columns: TsColumn<MemoryRow>[] = [
   { id: "share", header: "Share of heap", className: "w-[35%]", cell: (row) => <ShareBar share={row.share} /> },
 ]
 
-export function TsMemoryBreakdown({ totals }: { totals: TsModuleStats }) {
-  const { series, terms } = totals.index
+interface TsMemoryBreakdownProps {
+  totals: TsModuleStats
+  cluster: boolean
+}
+
+export function TsMemoryBreakdown({ totals, cluster }: TsMemoryBreakdownProps) {
+  const { series, terms, roaringBytes, measuredAt } = totals.index
   const perSeries = series > 0 ? moduleHeapBytes(totals) / series : 0
+  const measured = describeMeasuredAt(measuredAt)
   return (
     <TsSection
       description={
-        "Memory held by the module itself rather than by keys. Everything here is in addition to the keys' " +
-        "own MEMORY USAGE, except the string pool."
+        "Memory held by the module itself rather than by keys, for every database together: one heap serves them " +
+        "all. Everything here is in addition to the keys' own MEMORY USAGE, except the string pool. The index " +
+        "figures are estimates, measured in the background."
       }
-      title="Module memory"
+      title="Module memory, all databases"
     >
       <TsTable caption="Module memory by component" columns={columns} rowKey={(row) => row.id} rows={buildMemoryRows(totals)} />
       <div className="flex flex-wrap gap-x-6 gap-y-1 px-4 py-3">
+        {measured && <Typography variant="bodyXs">{measured}</Typography>}
+        {roaringBytes > 0 && (
+          <Typography className="flex items-center gap-1" variant="bodyXs">
+            Bitmap allocator heap: <span className="tabular-nums">{formatBytes(roaringBytes)}</span>
+            <TooltipIcon
+              description={
+                "CRoaring's whole heap, counted by its allocator: exact, process-wide, and including bitmaps that " +
+                "running queries hold. Compare it with Postings, which is estimated from each bitmap's shape."
+              }
+              size={12}
+            />
+          </Typography>
+        )}
         <Typography variant="bodyXs">
           Heap per series: <span className="tabular-nums">{formatBytes(Math.round(perSeries))}</span>
         </Typography>
-        <Typography variant="bodyXs">
-          Unique terms per series: <span className="tabular-nums">{series > 0 ? (terms / series).toFixed(1) : "—"}</span>
-        </Typography>
+        {/* In a cluster a term stored on several shards counts once on each, which would inflate this. */}
+        {!cluster && (
+          <Typography variant="bodyXs">
+            Unique terms per series: <span className="tabular-nums">{series > 0 ? (terms / series).toFixed(1) : "—"}</span>
+          </Typography>
+        )}
         <Typography variant="bodyXs">
           Databases indexed: <span className="tabular-nums">{formatCount(totals.index.databases)}</span>
         </Typography>

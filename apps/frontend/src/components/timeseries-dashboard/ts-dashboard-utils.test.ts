@@ -15,6 +15,8 @@ import {
   histogramQuantile,
   isConfigDefault,
   metricAppliesTo,
+  describeFailureReasons,
+  describeMeasuredAt,
   metricSectionLabel,
   metricUnit,
   moduleHeapBytes
@@ -188,6 +190,26 @@ describe("metricAppliesTo", () => {
   })
 })
 
+describe("describeMeasuredAt", () => {
+  it("says how long ago the index was measured, or nothing on a build that measures on every INFO", () => {
+    expect(describeMeasuredAt(null)).toBeNull()
+    expect(describeMeasuredAt(0)).toBe("Index not measured yet")
+    expect(describeMeasuredAt(100, 130_000)).toMatch(/^Index measured .+ ago$/)
+  })
+})
+
+describe("describeFailureReasons", () => {
+  const none = { succeeded: 5, failed: 0, invalid: 0, timeout: 0, samplesLimit: 0, seriesLimit: 0, replyLimit: 0, overloaded: 0 }
+
+  it("lists the reasons that occurred, most frequent first", () => {
+    expect(describeFailureReasons({ ...none, failed: 6, invalid: 1, replyLimit: 5 })).toBe("5 over the reply limit · 1 invalid")
+  })
+
+  it("is empty when no failure had a reason", () => {
+    expect(describeFailureReasons(none)).toBe("")
+  })
+})
+
 describe("metricSectionLabel", () => {
   it("gives known sections a display name and leaves the rest as they are", () => {
     expect(metricSectionLabel("task")).toBe("Background Tasks")
@@ -197,6 +219,10 @@ describe("metricSectionLabel", () => {
     expect(metricSectionLabel("fanout")).toBe("Cluster Fan-out")
     expect(metricSectionLabel("index_reconciliation")).toBe("Index Reconciliation")
     expect(metricSectionLabel("rdb")).toBe("Replication & Persistence Metrics")
+    expect(metricSectionLabel("chunk")).toBe("Chunks")
+    expect(metricSectionLabel("clustermap")).toBe("Cluster Map")
+    expect(metricSectionLabel("compaction")).toBe("Compaction")
+    expect(metricSectionLabel("promql")).toBe("PromQL Queries")
     expect(metricSectionLabel("asm")).toBe("asm")
   })
 })

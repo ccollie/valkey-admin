@@ -19,10 +19,19 @@ import reducer, {
   stringPoolRequested
 } from "./timeSeriesDashboardSlice"
 
-const node = (nodeId: string, { adds = 0, ranges = 0, rejected = 0, cancelled = 0, series = 1 } = {}) => ({
+const node = (
+  nodeId: string,
+  { adds = 0, ranges = 0, rejected = 0, cancelled = 0, series = 1, dbLines = { 0: series } as Record<number, number> | null } = {},
+) => ({
   nodeId,
   ...parseTsModuleStats({
     ts_index_series: String(series),
+    ...(dbLines
+      ? {
+        ts_index_memory_measured_timestamp_seconds: "1",
+        ...Object.fromEntries(Object.entries(dbLines).map(([db, n]) => [`ts_index_db${db}`, `series=${n},terms=0`])),
+      }
+      : {}),
     ts_promql_queries_rejected_total: String(rejected),
     ts_promql_queries_cancelled_total: String(cancelled),
     "cmdstat_ts.add": `calls=${adds},usec=${adds * 10},failed_calls=0`,
@@ -35,8 +44,10 @@ const snapshot = (
   nodes = [node("n1")],
   metrics: TsMetric[] | null = null,
   metricsSource: TsMetricsSource | null = metrics && "debug",
+  db = 0,
 ): TsDashboardSnapshot => ({
   cluster: false,
+  db,
   nodes,
   config: {},
   debug: { metrics, metricsSource, inflight: null, configParams: null, error: null },
@@ -146,6 +157,18 @@ describe("timeSeriesDashboardSlice", () => {
     state = reducer(state, statsFulfilled({ connectionId: "c1", snapshot: snapshot(5000, [node("a", { adds: 60 }), node("b", { series: 4 })]) }))
     expect(state["c1"].rates?.ingestCallsPerSec).toBe(10)
     expect(state["c1"].history.map((p) => p.ingestCallsPerSec)).toEqual([null, 10])
+  })
+
+  it("charts the series of the connection's database, not of the whole server", () => {
+    const nodes = [node("a", { series: 9, dbLines: { 0: 6, 2: 3 } }), node("b", { series: 1, dbLines: { 2: 1 } })]
+    let state = reducer({}, statsFulfilled({ connectionId: "c1", snapshot: snapshot(0, nodes, null, null, 2) }))
+    state = reducer(state, statsFulfilled({ connectionId: "c1", snapshot: snapshot(1000, nodes, null, null, 1) }))
+    expect(state["c1"].history.map((p) => p.series)).toEqual([4, 0])
+  })
+
+  it("has no series history on a module without the database lines", () => {
+    const state = reducer({}, statsFulfilled({ connectionId: "c1", snapshot: snapshot(0, [node("a", { dbLines: null })]) }))
+    expect(state["c1"].history[0].series).toBeNull()
   })
 
   it("caps the history", () => {

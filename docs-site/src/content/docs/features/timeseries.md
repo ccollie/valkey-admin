@@ -1,14 +1,15 @@
 ---
 title: TimeSeries
-description: Series count, module memory, ingestion, and query load for the valkey-timeseries module
+description: Series in the connection's database, plus module memory, ingestion, and query load for the valkey-timeseries module
 ---
 
-The TimeSeries page is a dashboard for the valkey-timeseries module as a whole: how many series it holds, how much memory it uses outside your keys, how fast data is arriving, and whether the PromQL query pool is keeping up. To see which metrics and labels create the series, open the [Cardinality Explorer](/features/cardinality-explorer/) with the button at the top of the page; to chart particular keys, open [Range](/features/range/); to find anomalies in one key, open [Anomalies](/features/anomalies/); to compare several sets of series on one chart, open [MRANGE](/features/mrange/); to run PromQL expressions against the series, open [PromQL](/features/promql-query/).
+The TimeSeries page is a dashboard for the valkey-timeseries module: how many series the connection's database holds, and, for the module as a whole, how much memory it uses outside your keys, how fast data is arriving, and whether the PromQL query pool is keeping up. To see which metrics and labels create the series, open the [Cardinality Explorer](/features/cardinality-explorer/) with the button at the top of the page; to chart particular keys, open [Range](/features/range/); to find anomalies in one key, open [Anomalies](/features/anomalies/); to compare several sets of series on one chart, open [MRANGE](/features/mrange/); to run PromQL expressions against the series, open [PromQL](/features/promql-query/).
 
 ## Requirements
 
-- The [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) module must be loaded. Figures come from the module's `INFO ts_index`, `INFO ts_string_interning`, and `INFO ts_promql` sections, plus the `ts.*` entries of `INFO commandstats`.
-- In a cluster, every primary is queried and the figures are summed. A **Primaries** table shows each node's share.
+- The [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) module must be loaded. Figures come from the module's `INFO ts_index`, `INFO ts_string_interning`, `INFO ts_promql`, and `INFO ts_compaction` sections, plus the `ts.*` entries of `INFO commandstats`.
+- The figures for the connection's database come from the `ts_index_db<N>` lines of `INFO ts_index`, which a recent valkey-timeseries writes. An older module shows them as `—`, with a note to upgrade; the rest of the page works as before.
+- In a cluster, every primary is queried and the figures are summed. A **Primaries** table shows each node's share of the database's series, with its index size, string pool, and PromQL load for every database.
 - The **Configuration** section uses `CONFIG GET ts.*`. If `CONFIG` is disabled or not permitted, the rest of the page still works.
 - **Module metrics**, **In-flight fan-outs**, **String interning**, and the descriptions in **Configuration** use `TS._DEBUG`, which is in the `admin` ACL category and is disabled until `ts.debug-mode` is enabled. See [Enabling TS._DEBUG](#enabling-ts_debug). Without it, those sections explain what is missing and the rest of the page works as before. **Module metrics** still lists most metrics, read from `INFO` instead (see [Without TS._DEBUG](#without-ts_debug)).
 
@@ -32,17 +33,21 @@ or at startup with the module load argument `debug-mode yes`. When `CONFIG GET` 
 
 ## Overview
 
+A connection is bound to one database. The series figures describe that database; everything else on the page covers every database on the server, because the module keeps one heap, one string pool, one PromQL pool, and one set of command counters for all of them. Labels that cover every database say so ("all databases", "all dbs").
+
 | Figure | What it shows |
 | --- | --- |
-| Series | Series in the label index |
-| Label terms | Distinct label names and label=value pairs in the index |
-| Module heap | Label index, string pool, and PromQL query cache: memory the module holds outside any key |
+| Series in db N | Series in the connection's database, as `TS.CARD` counts them. In a cluster, summed over the primaries, which is exact: each series lives on one shard. |
+| Label=value pairs in db N | label=value pairs in the database's label index. In a cluster each shard keeps its own dictionary, so a pair stored on several shards counts once on each; the figure is shown as an upper bound (`≤`). The [Cardinality Explorer](/features/cardinality-explorer/) counts distinct pairs. |
+| Module heap, all databases | Label index, string pool, and PromQL query cache: memory the module holds outside any key |
 
-Trend charts show series, module heap, ingest calls per second, and read calls per second over the retained history. The ingest chart counts `TS.ADD`, `TS.MADD`, `TS.INCRBY`, `TS.DECRBY`, and `TS.ADDBULK` calls, not samples: one `TS.MADD` can carry many samples.
+A database that holds no series shows `0`. The figures need no `TS._DEBUG` and no read permission on keys: `INFO` reads them in constant time.
+
+Trend charts show the database's series, and for all databases the module heap, ingest calls per second, and read calls per second, over the retained history. The history belongs to the connection, so connections to different databases of one server each keep their own. The ingest chart counts `TS.ADD`, `TS.MADD`, `TS.INCRBY`, `TS.DECRBY`, and `TS.ADDBULK` calls, not samples: one `TS.MADD` can carry many samples.
 
 ## Module Memory
 
-`MEMORY USAGE` on a key and `TS.INFO`'s `memoryUsage` cover a single series: its chunks, its share of the string pool, and its own structure. The label index is not attached to any key, so neither can show it, and on a high-cardinality keyspace it is often the larger part of what the module holds. This table breaks it down:
+`MEMORY USAGE` on a key and `TS.INFO`'s `memoryUsage` cover a single series: its chunks, its share of the string pool, and its own structure. The label index is not attached to any key, so neither can show it, and on a high-cardinality keyspace it is often the larger part of what the module holds. This table breaks it down for every database together:
 
 | Component | What it holds |
 | --- | --- |
@@ -53,9 +58,16 @@ Trend charts show series, module heap, ingest calls per second, and read calls p
 | String pool | Interned label names and values |
 | PromQL query cache | Parsed `TS.QUERY` / `TS.QUERYRANGE` expressions kept for reuse (only on a build with PromQL) |
 
-The term dictionary and series ID map exclude their internal node overhead, so the totals are a lower bound. Every row except the string pool is *in addition to* your keys' `MEMORY USAGE`. Each series' `MEMORY USAGE` already includes its share of the string pool, so adding the pool to summed key memory counts it twice.
+The index figures are estimates. The term dictionary and series ID map exclude their internal node overhead, which reads low; the postings are estimated from each bitmap's shape. Every row except the string pool is *in addition to* your keys' `MEMORY USAGE`. Each series' `MEMORY USAGE` already includes its share of the string pool, so adding the pool to summed key memory counts it twice.
 
-**Unique terms per series** close to 1 means nearly every series adds a new label value, usually an unbounded label such as an ID or path.
+A recent valkey-timeseries measures the index in the background every 30 seconds, so reading it costs the server nothing on each refresh; **Index measured … ago** says how old the figures are (in a cluster, the oldest primary's). Older modules measure on every `INFO ts_index`, walking every database's index while the node runs no other command, and show no time.
+
+Below the table:
+
+- **Bitmap allocator heap**: CRoaring's whole heap, counted by its allocator. It is exact and process-wide, and includes bitmaps that running queries hold, so compare it with **Postings** to check that estimate.
+- **Heap per series**: the module heap divided by the series in every database.
+- **Unique terms per series** (standalone only): close to 1 means nearly every series adds a new label value, usually an unbounded label such as an ID or path. In a cluster a term stored on several shards counts once on each, so the ratio is not shown.
+- **Databases indexed**: databases holding at least one series. In a cluster, the databases that hold series on any primary.
 
 ## PromQL Query Pool
 
@@ -64,16 +76,19 @@ The term dictionary and series ID map exclude their internal node overhead, so t
 - **Rejected**: queries refused because the queue was full, per second and since startup.
 - **Samples in flight** compared with `ts.ts-promql-max-samples-in-flight`: what running queries, and the shard reads served for them, have charged against the limit. These are running totals, not samples held in memory now. With the limit at `0` (unlimited) there is no meter.
 - **Cancelled by disconnect**: queries abandoned, queued or running, because their client disconnected, per second and since startup.
+- **Finished**: queries that succeeded and failed since startup. Below it, the failure reasons that occurred, most frequent first: timed out, overloaded (a node refused PromQL work for memory or samples in flight), invalid (did not parse, or refused before evaluation), and over the samples, series, or reply limit. A failure without one of these reasons counts only in the failed total.
 
 **Query Cache** shows the cache of parsed expressions: entries compared with `ts.ts-promql-query-cache-max-entries`, the hit ratio and number of lookups since startup, evictions that kept the cache within its limits, and its estimated memory. When `ts.ts-promql-query-cache-max-entries` is `0`, the cache is disabled and the section says so.
 
 A build of the module without PromQL leaves `INFO ts_promql` empty. The section then says the build has no query pool.
 
-In a cluster, the limits shown are the per-node configuration multiplied by the number of primaries, and the counts are summed. A growing queue with rejections climbing means the pool is overrun: the queries are too slow, or there are too few workers for the load.
+Each node runs its own pool against its own limits, so in a cluster the meters show the busiest primary ("busiest primary") against one node's limit, read from one node's `CONFIG GET`. Rejections, cancellations, outcomes, and the cache's hits and memory are summed over the primaries. The pool serves every database. A growing queue with rejections climbing means the pool is overrun: the queries are too slow, or there are too few workers for the load.
 
 ## Commands
 
 Every `ts.*` command from `INFO commandstats`, with calls per second, average latency, and failures per second for the last interval, plus total calls. Filter by ingest, read, or other write commands. For a command not called during the last interval, latency shows the lifetime average.
+
+The counts cover every database and every client, including this app: the Cardinality Explorer, PromQL, Range, and MRANGE pages send `TS.LABELSTATS`, `TS.QUERYRANGE`, `TS.RANGE`, and `TS.MRANGE`, which add to the read calls while you use them.
 
 ## Module Metrics
 
@@ -83,9 +98,12 @@ Events inside commands and background work that `INFO commandstats` cannot see, 
 | --- | --- |
 | `asm` | Cluster only: work around atomic slot migration (Valkey 9.0+), indexing imported keys and cleaning up after exported slots |
 | Blocked Reads (`blocked_read`) | Blocking reads (`TS.READ ... BLOCK`): reads blocked, served at once, refused, timed out, or released by a deletion |
-| `clustermap` | Cluster only: rebuilds of the cluster map that fan-outs choose their targets from, and its age and refresh interval |
+| Chunks (`chunk`) | Stored chunks that could not be read back, a sign of corrupted data |
+| Cluster Map (`clustermap`) | Cluster only: rebuilds of the cluster map that fan-outs choose their targets from, and its age and refresh interval |
+| Compaction (`compaction`) | Compaction rule applications that failed (the destination may be missing a bucket), rule state rebuilt from the source, and `ts-compaction-policy` destinations skipped in a cluster because they would hash to another slot. Read from `INFO ts_compaction`, since `TS._DEBUG METRICS` does not report them. |
 | Queued Commands (`exec`) | Jobs queued, running, and rejected on the worker lanes: analysis, fan-out (cluster only), and `TS.MRANGE` (standalone only) |
 | Cluster Fan-out (`fanout`) | Cluster only: fan-out operations as coordinator, requests served as a peer, errors by kind, timeouts, and bytes sent |
+| PromQL Queries (`promql`) | How `TS.QUERY` and `TS.QUERYRANGE` queries ended, and how long they waited, parsed, and evaluated |
 | Index Reconciliation (`index_reconciliation`) | The pass that checks a preloaded label index against the keys after an RDB load |
 | Replication & Persistence Metrics (`rdb`) | Saves and loads of the label index carried in the RDB, and their failures |
 | String Interning (`string_interning`) | Size and string count of the label string pool |
@@ -107,9 +125,9 @@ In a cluster, the dashboard reads with `CLUSTER`: counters and histograms are su
 
 ### Without TS._DEBUG
 
-When `TS._DEBUG METRICS` is refused (debug mode off, no `admin` ACL permission, or an older module), the section reads the `INFO` sections that mirror it instead: `ts_asm`, `ts_blocked_read`, `ts_fanout`, `ts_index_reconciliation`, `ts_rdb`, `ts_string_interning`, and `ts_task`. These need neither debug mode nor the `admin` category. A note at the top of the section says why `TS._DEBUG` was refused and what is missing:
+When `TS._DEBUG METRICS` is refused (debug mode off, no `admin` ACL permission, or an older module), the section reads the `INFO` sections that mirror it instead: `ts_asm`, `ts_blocked_read`, `ts_chunk`, `ts_compaction`, `ts_fanout`, `ts_index_reconciliation`, `ts_rdb`, `ts_string_interning`, and `ts_task`. These need neither debug mode nor the `admin` category. A note at the top of the section says why `TS._DEBUG` was refused and what is missing:
 
-- No histograms (durations), no descriptions, and no `exec` (worker lanes) or `clustermap` sections, which `INFO` does not carry.
+- No histograms (durations), no descriptions, and no `exec` (worker lanes), `clustermap`, or `promql` sections, which `INFO` does not carry as metrics. The PromQL Query Pool section still shows how queries ended, from `INFO ts_promql`.
 - Counters run since startup: `INFO` ignores `TS._DEBUG METRICS RESET`.
 - In a cluster, the primaries are read (not the replicas). Counters are summed over them, and gauges are listed per primary.
 

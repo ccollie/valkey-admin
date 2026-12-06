@@ -38,6 +38,12 @@ export const buildConnectionId = (
 export const toNodeId = (id: string): string => id.replace(/-db\d+$/, "")
 
 /**
+ * The Database_Index a Connection_Identifier names: its `-db<N>` suffix, or
+ * `0` for an id without one (`buildConnectionId`'s default).
+ */
+export const databaseIndexOf = (id: string): number => Number(/-db(\d+)$/.exec(id)?.[1] ?? 0)
+
+/**
  * Type guard for the Database_Index. Returns true only for non-negative
  * integers; rejects negatives, non-integers, NaN, and non-numbers.
  */

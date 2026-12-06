@@ -1,6 +1,17 @@
 import { describe, it } from "node:test"
 import assert from "node:assert"
-import { EndpointError, buildNormalizedConnectionId, isNodeId, normalizeEndpoint, toNodeId } from "../connection-id"
+import { EndpointError, buildNormalizedConnectionId, databaseIndexOf, isNodeId, normalizeEndpoint, toNodeId } from "../connection-id"
+
+describe("databaseIndexOf", () => {
+  it("reads the database from the -db<N> suffix", () => {
+    assert.strictEqual(databaseIndexOf("127-0-0-1-6379-db0"), 0)
+    assert.strictEqual(databaseIndexOf("127-0-0-1-6379-db12"), 12)
+  })
+
+  it("reads an id without the suffix as database 0", () => {
+    assert.strictEqual(databaseIndexOf("127-0-0-1-6379"), 0)
+  })
+})
 
 describe("toNodeId", () => {
   // The shared db-strip helper that turns a Connection_Identifier

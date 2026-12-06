@@ -11,6 +11,7 @@ const pool: Pool = {
   cancelled: 3,
   samplesInFlight: 250,
   cache: { entries: 6, bytes: 2048, hits: 75, misses: 25, evictions: 2 },
+  outcomes: { succeeded: 90, failed: 7, invalid: 1, timeout: 4, samplesLimit: 0, seriesLimit: 0, replyLimit: 0, overloaded: 2 },
 }
 
 const config = {
@@ -20,23 +21,37 @@ const config = {
   "ts.ts-promql-query-cache-max-entries": "1024",
 }
 
-const renderPool = (overrides: Record<string, string> = {}, nodeCount = 1) =>
+const renderPool = (overrides: Record<string, string> = {}, nodes: Pool[] = [pool]) =>
   render(
     <TsPromqlPool
       cancelledPerSec={0.5}
       config={{ ...config, ...overrides }}
-      nodeCount={nodeCount}
+      nodes={nodes}
       pool={pool}
       rejectedPerSec={0}
     />,
   )
 
 describe("TsPromqlPool", () => {
-  it("meters samples in flight against the limit times the primaries", () => {
-    renderPool({}, 2)
+  it("meters samples in flight against the node's limit", () => {
+    renderPool()
 
-    expect(screen.getByRole("meter", { name: "Samples in flight: 250 of 2000" })).toBeInTheDocument()
+    expect(screen.getByRole("meter", { name: "Samples in flight: 250 of 1000" })).toBeInTheDocument()
     expect(screen.getByText(/3 since startup/)).toBeInTheDocument()
+  })
+
+  it("meters a cluster's busiest primary against one node's limit", () => {
+    renderPool({}, [{ ...pool, running: 4, samplesInFlight: 100 }, { ...pool, running: 0, samplesInFlight: 900 }])
+
+    expect(screen.getByRole("meter", { name: "Running, busiest primary: 4 of 4" })).toBeInTheDocument()
+    expect(screen.getByRole("meter", { name: "Samples in flight, busiest primary: 900 of 1000" })).toBeInTheDocument()
+  })
+
+  it("shows how queries ended, with the reasons that occurred", () => {
+    renderPool()
+
+    expect(screen.getByText(/90 succeeded · 7 failed/)).toBeInTheDocument()
+    expect(screen.getByText("4 timed out · 2 overloaded · 1 invalid")).toBeInTheDocument()
   })
 
   it("has no samples meter when the limit is 0 (unlimited)", () => {
