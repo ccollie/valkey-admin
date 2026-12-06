@@ -174,6 +174,18 @@ describe("RangeQueryRow", () => {
     expect(suggestKeys).toHaveBeenCalledWith("cpu")
   })
 
+  it("looks up no keys until three characters are typed", async () => {
+    const suggestKeys = vi.fn(async () => ["cpu:1"])
+    const { user, view } = renderRow(query({ key: "cp" }), undefined, { suggestKeys })
+    const input = screen.getByRole("combobox", { name: "Key for query A" })
+    await user.click(input)
+    fireEvent.change(input, { target: { value: "ab" } })
+    // Past the delay a lookup would wait for.
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(suggestKeys).not.toHaveBeenCalled()
+    expect(view.container.querySelector("datalist option")).toBeNull()
+  })
+
   it("runs on Mod-Enter in the key field but not on Enter", () => {
     const { onRun } = renderRow(query())
     const input = screen.getByRole("combobox", { name: "Key for query A" })
