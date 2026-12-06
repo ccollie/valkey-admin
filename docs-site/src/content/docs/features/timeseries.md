@@ -38,12 +38,18 @@ A connection is bound to one database. The series figures describe that database
 | Figure | What it shows |
 | --- | --- |
 | Series in db N | Series in the connection's database, as `TS.CARD` counts them. In a cluster, summed over the primaries, which is exact: each series lives on one shard. |
-| Label=value pairs in db N | label=value pairs in the database's label index. In a cluster each shard keeps its own dictionary, so a pair stored on several shards counts once on each; the figure is shown as an upper bound (`≤`). The [Cardinality Explorer](/features/cardinality-explorer/) counts distinct pairs. |
+| Label=value pairs in db N | label=value pairs in the database's label index. In a cluster each shard keeps its own dictionary, so a pair stored on several shards counts once on each; the figure is shown as an upper bound (`≤`). See [Distinct label counts in a cluster](#distinct-label-counts-in-a-cluster). |
 | Module heap, all databases | Label index, string pool, and PromQL query cache: memory the module holds outside any key |
 
-A database that holds no series shows `0`. The figures need no `TS._DEBUG` and no read permission on keys: `INFO` reads them in constant time.
+A database that holds no series shows `0`. The figures need no `TS._DEBUG` and no read permission on keys: `INFO` reads them in constant time. Only **Count distinct** (below) needs more.
 
 Trend charts show the database's series, and for all databases the module heap, ingest calls per second, and read calls per second, over the retained history. The history belongs to the connection, so connections to different databases of one server each keep their own. The ingest chart counts `TS.ADD`, `TS.MADD`, `TS.INCRBY`, `TS.DECRBY`, and `TS.ADDBULK` calls, not samples: one `TS.MADD` can carry many samples.
+
+### Distinct label counts in a cluster
+
+In a cluster, **Count distinct** under the label pairs runs `TS.LABELSTATS` on the database. The module merges every shard's labels before counting, so the card then shows the exact number of distinct label=value pairs, with the number of distinct label names, the time of the count, and the live upper bound beside it. The exact count does not refresh with the page; **Recount** runs it again. Switching to another connection clears it.
+
+The count costs time in proportion to the database's label=value pairs, and every shard sends its labels to the node that merges them, so it runs only when you ask. It needs read permission on every key; without it, the card says so and keeps the upper bound. A standalone server's count is already exact, so the button is not shown there.
 
 ## Module Memory
 

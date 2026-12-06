@@ -1,6 +1,7 @@
-import { render, screen } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { fireEvent, render, screen } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
 import { TsKpis } from "./ts-kpis"
+import type { DistinctLabels } from "./use-distinct-labels"
 import type { TsModuleStats } from "@common/src/timeseries-dashboard"
 
 const totals = (dbIndex: TsModuleStats["dbIndex"] = { 0: { series: 10, terms: 20 }, 1: { series: 3, terms: 4 } }): TsModuleStats => ({
@@ -53,6 +54,50 @@ describe("TsKpis", () => {
     render(<TsKpis cluster db={0} nodeCount={3} totals={totals()} />)
 
     expect(screen.getByText("≤ 20")).toBeInTheDocument()
+  })
+
+  describe("distinct count in a cluster", () => {
+    const renderCluster = (state: DistinctLabels, count = vi.fn()) => {
+      render(<TsKpis cluster db={0} distinct={{ state, count }} nodeCount={3} totals={totals()} />)
+      return count
+    }
+
+    it("offers to count the distinct pairs", () => {
+      const count = renderCluster({ status: "idle" })
+
+      fireEvent.click(screen.getByRole("button", { name: "Count distinct" }))
+      expect(count).toHaveBeenCalledOnce()
+      expect(screen.getByText("≤ 20")).toBeInTheDocument()
+    })
+
+    it("says it is counting", () => {
+      renderCluster({ status: "pending" })
+
+      expect(screen.getByRole("button", { name: "Counting…" })).toBeDisabled()
+    })
+
+    it("shows the exact count with the label names, the time and the live bound", () => {
+      renderCluster({ status: "done", pairs: 12, labels: 3, at: new Date(2026, 11, 6, 9, 5, 7).getTime() })
+
+      expect(screen.getByText("12")).toBeInTheDocument()
+      expect(screen.queryByText("≤ 20")).not.toBeInTheDocument()
+      expect(screen.getByText(/3 label names · counted at .*9:05:07.* · ≤ 20 now/)).toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Recount" })).toBeInTheDocument()
+    })
+
+    it("explains a failure and offers to retry", () => {
+      const count = renderCluster({ status: "error", message: "Counting needs read permission on every key." })
+
+      expect(screen.getByText("Counting needs read permission on every key.")).toBeInTheDocument()
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }))
+      expect(count).toHaveBeenCalledOnce()
+    })
+
+    it("is not offered on a standalone server, whose count is already exact", () => {
+      render(<TsKpis cluster={false} db={0} distinct={{ state: { status: "idle" }, count: vi.fn() }} nodeCount={1} totals={totals()} />)
+
+      expect(screen.queryByRole("button", { name: "Count distinct" })).not.toBeInTheDocument()
+    })
   })
 
   it("shows the database figures as unknown on a module without the database lines", () => {
