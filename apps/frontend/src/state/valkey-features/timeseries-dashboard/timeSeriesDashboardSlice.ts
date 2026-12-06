@@ -115,6 +115,15 @@ const emptyEntry = (): TsDashboardEntry => ({
 const sameNodes = (a: TsDashboardSnapshot, b: TsDashboardSnapshot) =>
   R.equals(a.nodes.map((n) => n.nodeId).sort(), b.nodes.map((n) => n.nodeId).sort())
 
+// The nodes TS._DEBUG METRICS CLUSTER summed, replicas included, as its per-node gauges list them;
+// empty on a standalone server and for the INFO fallback's primaries, which `sameNodes` covers.
+const metricNodes = (snapshot: TsDashboardSnapshot): string[] => {
+  for (const metric of snapshot.debug?.metrics ?? []) {
+    if (metric.kind === "gauge" && typeof metric.value === "object") return Object.keys(metric.value).sort()
+  }
+  return []
+}
+
 // One node's counter increases over an interval. A counter that went backwards means its family
 // restarted from zero: commandstats after a restart or CONFIG RESETSTAT, the PromQL pool's counters
 // after a restart. That family then counts from zero, as Prometheus' rate() does, so the node still
@@ -203,9 +212,10 @@ function intervalHistogram(prev: TsHistogram, next: TsHistogram): TsHistogram | 
   return { count, sum: next.sum - prev.sum, buckets }
 }
 
-// Per-second rates for TS._DEBUG METRICS between two snapshots, which also need the same nodes and
-// some time between them. Counters are compared one by one: METRICS RESET rebases them without
-// touching commandstats, so only the metrics lose their rate for that interval. Nothing compares
+// Per-second rates for TS._DEBUG METRICS between two snapshots, which also need the same nodes
+// (replicas included, since METRICS CLUSTER sums them) and some time between them. Counters are
+// compared one by one: METRICS RESET rebases them without touching commandstats, so only the
+// metrics lose their rate for that interval. Nothing compares
 // across a switch between METRICS and its INFO fallback, whose counters ignore the reset baseline.
 export function computeTsMetricRates(
   prev: TsDashboardSnapshot,
@@ -215,6 +225,7 @@ export function computeTsMetricRates(
   const before = new Map(prev.debug?.metrics?.map((metric) => [metric.name, metric]))
   if (seconds <= 0 || before.size === 0 || !next.debug?.metrics || !sameNodes(prev, next)) return null
   if (prev.debug.metricsSource !== next.debug.metricsSource) return null
+  if (!R.equals(metricNodes(prev), metricNodes(next))) return null
 
   const rates: Record<string, TsMetricRate> = {}
   for (const metric of next.debug.metrics) {

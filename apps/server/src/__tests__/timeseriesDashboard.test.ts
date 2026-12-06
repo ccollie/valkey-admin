@@ -210,10 +210,37 @@ describe("getTimeSeriesDashboardStats", () => {
       "TS._DEBUG METRICS VERBOSE CLUSTER", { route: "randomNode" },
     ])
     assert.deepStrictEqual(calls.find(([cmd]: any) => cmd === "TS._DEBUG INFLIGHT")[1], { route: "allNodes" })
+    assert.deepStrictEqual(calls.find(([cmd]: any) => cmd === "INFO ts_compaction")[1], { route: "allNodes" })
     const { snapshot } = parse(messages)[0].payload
     assert.strictEqual(snapshot.cluster, true)
     // Oldest first, across nodes.
     assert.deepStrictEqual(snapshot.debug.inflight.map((r: any) => [r.nodeId, r.ageMs]), [["10.0.0.2:6379", 50], ["10.0.0.1:6379", 5]])
+  })
+
+  it("in a cluster, sums the compaction counters over every node, as METRICS CLUSTER sums the rest", async () => {
+    const compaction = (failures: number) => `# ts_compaction\r\nts_compaction_failures_total:${failures}\r\n`
+    const metricsReply = [["name", "rdb_loads_total", "section", "rdb", "kind", "counter", "value", 7, "description", ""]]
+    const respond = (compactionReply: any) => ({
+      INFO: [{ key: "10.0.0.1:6379", value: info(1) }],
+      "INFO ts_compaction": compactionReply,
+      CONFIG: [],
+      "TS._DEBUG METRICS": metricsReply,
+      "TS._DEBUG INFLIGHT": [],
+      "TS._DEBUG LIST_CONFIGS": [],
+    })
+    const failuresFrom = async (compactionReply: any) => {
+      const { mockWs, messages } = createMockWs()
+      await getTimeSeriesDashboardStats(createMockClusterClient(respond(compactionReply)), mockWs as any, { connectionId: "c1" })
+      return parse(messages)[0].payload.snapshot.debug.metrics.find((m: any) => m.name === "compaction_failures_total").value
+    }
+
+    // A primary and its replica.
+    assert.strictEqual(await failuresFrom([
+      { key: "10.0.0.1:6379", value: compaction(2) },
+      { key: "10.0.0.9:6379", value: compaction(3) },
+    ]), 5)
+    // The primaries' INFO when the all-nodes read fails.
+    assert.strictEqual(await failuresFrom(new Error("connection lost")), 2)
   })
 
   it("still reports stats when CONFIG is unavailable", async () => {

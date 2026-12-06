@@ -1,6 +1,7 @@
 import { useId, useState } from "react"
 import { CircleChevronDown, CircleChevronUp, Dot, Search } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert"
+import { Button } from "../ui/button"
 import { Input } from "../ui/input"
 import { Label } from "../ui/label"
 import { Switch } from "../ui/switch"
@@ -10,10 +11,13 @@ import { TsSection, type TsColumn } from "./ts-section"
 import {
   describeDebugError,
   formatCompact,
+  formatCounterRate,
   formatMetricValue,
   formatQuantile,
   metricAppliesTo,
-  metricSectionLabel
+  metricSectionLabel,
+  metricUnit,
+  summarizeGauge
 } from "./ts-dashboard-utils"
 import type { TsHistogram, TsMetric, TsMetricsSource } from "@common/src/timeseries-dashboard"
 import { type TsMetricRate } from "@/state/valkey-features/timeseries-dashboard/timeSeriesDashboardSlice"
@@ -21,20 +25,67 @@ import { cn } from "@/lib/utils"
 
 type MetricRow = TsMetric & { rate: TsMetricRate | null }
 
-const isIdle = (row: TsMetric) =>
+// Never moved since startup or the last reset. A counter that moved once stays listed, so rows
+// don't come and go between refreshes; its rate says whether it is moving now.
+const isUnused = (row: TsMetric) =>
   row.kind === "counter" ? row.value === 0 : row.kind === "histogram" ? row.value.count === 0 : false
 
-function GaugeValue({ name, value }: { name: string; value: number | Record<string, number> }) {
+// Primary addresses, for marking the replicas among a gauge's nodes. Empty when they can't be
+// told apart: on a standalone server, or when no node address matches a primary's.
+type Replicas = (nodes: string[]) => ReadonlySet<string>
+
+const muted = (text: string) => <Typography as="span" className="text-muted-foreground" variant="bodyXs">{text}</Typography>
+
+// A per-node gauge leads with one value, as a standalone gauge does: the highest, which is the
+// busiest queue, the stalest cluster map or the latest completed run. Every node's value, replicas
+// marked, is a click away.
+function GaugeValue({ name, value, replicas }: { name: string; value: number | Record<string, number>; replicas: Replicas }) {
+  const [open, setOpen] = useState(false)
+  const listId = useId()
   if (typeof value === "number") return <>{formatMetricValue(name, value)}</>
+  const summary = summarizeGauge(value)
+  if (summary == null) return <>—</>
+  const nodes = Object.keys(value)
+  const replicaSet = replicas(nodes)
+  const highest = metricUnit(name) === "timestamp" ? "latest" : "highest"
   return (
-    <dl className="flex flex-col items-end gap-0.5">
-      {Object.entries(value).map(([node, v]) => (
-        <div className="flex gap-2" key={node}>
-          <dt><Typography className="text-muted-foreground" variant="bodyXs">{node}</Typography></dt>
-          <dd>{formatMetricValue(name, v)}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className="flex flex-col items-end gap-0.5">
+      <span className="flex items-baseline gap-2">
+        {muted(summary.node == null ? `all ${nodes.length} nodes` : `${highest}, ${summary.node}`)}
+        <span>{formatMetricValue(name, summary.value)}</span>
+      </span>
+      <Button
+        aria-controls={listId}
+        aria-expanded={open}
+        className="h-auto p-0 text-xs"
+        onClick={() => setOpen(!open)}
+        size="sm"
+        variant="link"
+      >
+        {open ? "Hide nodes" : `Show ${nodes.length} nodes`}
+      </Button>
+      {open && (
+        <dl className="flex flex-col items-end gap-0.5" id={listId}>
+          {Object.entries(value).map(([node, v]) => (
+            <div className="flex gap-2" key={node}>
+              <dt>{muted(replicaSet.has(node) ? `${node} (replica)` : node)}</dt>
+              <dd>{formatMetricValue(name, v)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  )
+}
+
+// A counter's total since startup or the last reset, then its rate over the last refresh
+// interval, which reads the same on a standalone server and summed over a cluster's nodes.
+function CounterValue({ name, value, rate }: { name: string; value: number; rate: TsMetricRate | null }) {
+  return (
+    <>
+      {formatMetricValue(name, value)}
+      {rate && <> {muted("·")} {formatCounterRate(name, rate.perSec)}</>}
+    </>
   )
 }
 
@@ -50,7 +101,7 @@ function Distribution({ name, histogram, interval }: { name: string; histogram: 
   )
 }
 
-const columns: TsColumn<MetricRow>[] = [
+const metricColumns = (replicas: Replicas): TsColumn<MetricRow>[] => [
   {
     id: "name",
     header: "Metric",
@@ -77,14 +128,14 @@ const columns: TsColumn<MetricRow>[] = [
         </>
       )
       : row.kind === "gauge"
-        ? <GaugeValue name={row.name} value={row.value} />
-        : formatMetricValue(row.name, row.value),
+        ? <GaugeValue name={row.name} replicas={replicas} value={row.value} />
+        : <CounterValue name={row.name} rate={row.rate} value={row.value} />,
   },
 ]
 
 // A group's metrics, styled like the rows of the main Dashboard's accordions. The column headers are for screen
 // readers only, as the group's header already says what it lists.
-function MetricTable({ caption, rows }: { caption: string; rows: MetricRow[] }) {
+function MetricTable({ caption, rows, columns }: { caption: string; rows: MetricRow[]; columns: TsColumn<MetricRow>[] }) {
   const align = (column: TsColumn<MetricRow>) => (column.align === "right" ? "text-right" : "text-left")
   return (
     <table className="w-full">
@@ -113,6 +164,7 @@ const matchesSearch = (row: MetricRow, needle: string) => row.name.toLowerCase()
 
 interface MetricGroupProps {
   section: string
+  columns: TsColumn<MetricRow>[]
   rows: MetricRow[]
   // The section's metrics before the search narrows them.
   total: number
@@ -120,7 +172,7 @@ interface MetricGroupProps {
   onToggle: () => void
 }
 
-function MetricGroup({ section, rows, total, open, onToggle }: MetricGroupProps) {
+function MetricGroup({ section, columns, rows, total, open, onToggle }: MetricGroupProps) {
   const bodyId = useId()
   const count = rows.length === total ? `${total}` : `${rows.length} of ${total}`
   const ToggleIcon = open ? CircleChevronUp : CircleChevronDown
@@ -144,7 +196,7 @@ function MetricGroup({ section, rows, total, open, onToggle }: MetricGroupProps)
       </button>
       {open && (
         <div className="rounded-b border bg-gray-50 px-2 py-3 text-sm dark:border-tw-dark-border dark:bg-gray-800" id={bodyId}>
-          <MetricTable caption={`Timeseries module metrics: ${label}`} rows={rows} />
+          <MetricTable caption={`Timeseries module metrics: ${label}`} columns={columns} rows={rows} />
         </div>
       )}
     </li>
@@ -159,6 +211,8 @@ interface TsMetricsProps {
   source: TsMetricsSource | null
   rates: Record<string, TsMetricRate> | null
   error: string | null
+  // The primaries' addresses, for marking the replicas among a gauge's nodes.
+  primaries?: string[]
 }
 
 const CLUSTER_UNLISTED =
@@ -168,24 +222,27 @@ const CLUSTER_UNLISTED =
 function describeSource(source: TsMetricsSource | null, cluster: boolean): string {
   if (source === "info") {
     return "From the module's INFO sections, which mirror most of TS._DEBUG METRICS without needing debug mode. " +
-      "Counters run since startup. " +
+      "Counters show their total since startup, then their rate over the last refresh interval. " +
       (cluster
-        ? "Counters are summed over the primaries (replicas are not read), and gauges are listed per primary. " +
+        ? "Counters are summed over the primaries (replicas are not read). Gauges show the highest primary, with " +
+          "every primary's value a click away. " +
           CLUSTER_UNLISTED
         : "Fan-out and slot migration metrics apply only to a cluster, so they are not listed on a standalone server.")
   }
   return "From TS._DEBUG METRICS: events inside commands and background work (maintenance tasks, RDB saves and " +
     "loads, blocking reads, worker lanes, the cluster map, fan-out) that INFO commandstats cannot see. " +
-    "Counters run since startup or the last reset; percentiles cover the last refresh interval. " +
+    "Counters show their total since startup or the last reset, then their rate over the last refresh interval; " +
+    "percentiles cover the last refresh interval. " +
     (cluster
-      ? "Counters and histograms are summed over every node, replicas included, and gauges are listed per node. " +
-        "Reading them is itself a fan-out, so each refresh adds to the fan-out counters. " + CLUSTER_UNLISTED
+      ? "Counters and histograms are summed over every node, replicas included. Gauges show the highest node, " +
+        "with every node's value, replicas marked, a click away. Reading them is itself a fan-out, so each " +
+        "refresh adds to the fan-out counters and shows as one running fan-out on every node. " + CLUSTER_UNLISTED
       : "Cluster map, fan-out and slot migration metrics apply only to a cluster, so they are not listed on a " +
         "standalone server.")
 }
 
-export function TsMetrics({ cluster, metrics, source, rates, error }: TsMetricsProps) {
-  const [hideIdle, setHideIdle] = useState(true)
+export function TsMetrics({ cluster, metrics, source, rates, error, primaries = [] }: TsMetricsProps) {
+  const [hideUnused, setHideUnused] = useState(true)
   const [query, setQuery] = useState("")
   // By section name, so groups stay open across refreshes.
   const [openSections, setOpenSections] = useState<ReadonlySet<string>>(new Set())
@@ -193,10 +250,14 @@ export function TsMetrics({ cluster, metrics, source, rates, error }: TsMetricsP
   const listed = (metrics ?? [])
     .filter((metric) => metricAppliesTo(metric.name, cluster))
     .map((metric) => ({ ...metric, rate: rates?.[metric.name] ?? null }) as MetricRow)
-  const shown = hideIdle ? listed.filter((row) => !isIdle(row)) : listed
+  const shown = hideUnused ? listed.filter((row) => !isUnused(row)) : listed
   const hidden = listed.length - shown.length
   const needle = query.trim().toLowerCase()
   // In the module's order. A section with nothing shown or matched has no group.
+  // Only when some node address matches a primary's, so a naming mismatch marks nothing.
+  const primarySet = new Set(primaries)
+  const columns = metricColumns((nodes) =>
+    nodes.some((node) => primarySet.has(node)) ? new Set(nodes.filter((node) => !primarySet.has(node))) : new Set())
   const groups = [...new Set(shown.map((row) => row.section))]
     .map((section) => {
       const inSection = shown.filter((row) => row.section === section)
@@ -219,9 +280,9 @@ export function TsMetrics({ cluster, metrics, source, rates, error }: TsMetricsP
   return (
     <TsSection
       actions={metrics && (
-        <Label className="cursor-pointer font-normal" title="Hide counters and histograms that are still at zero">
-          <Switch checked={hideIdle} onCheckedChange={setHideIdle} />
-          Hide idle
+        <Label className="cursor-pointer font-normal" title="Hide counters and histograms that have not moved since startup or the last reset">
+          <Switch checked={hideUnused} onCheckedChange={setHideUnused} />
+          Hide unused
         </Label>
       )}
       description={describeSource(source, cluster)}
@@ -266,12 +327,13 @@ export function TsMetrics({ cluster, metrics, source, rates, error }: TsMetricsP
             <Typography className="py-6 text-center text-muted-foreground" variant="bodySm">
               {needle
                 ? `No metrics match "${query.trim()}"`
-                : hidden > 0 ? `All ${hidden} metrics are idle` : "The module reported no metrics"}
+                : hidden > 0 ? `All ${hidden} metrics are unused` : "The module reported no metrics"}
             </Typography>
           ) : (
             <ul className="flex flex-col gap-2">
               {groups.map((group) => (
                 <MetricGroup
+                  columns={columns}
                   key={group.section}
                   onToggle={() => toggleSection(group.section)}
                   open={openSections.has(group.section)}
@@ -284,7 +346,7 @@ export function TsMetrics({ cluster, metrics, source, rates, error }: TsMetricsP
           )}
           {hidden > 0 && (
             <Typography className="text-muted-foreground" variant="bodyXs">
-              {hidden} idle {hidden === 1 ? "metric" : "metrics"} hidden
+              {hidden} unused {hidden === 1 ? "metric" : "metrics"} hidden
             </Typography>
           )}
         </div>

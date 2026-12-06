@@ -161,6 +161,7 @@ export const TimeSeriesDashboard = () => {
           cluster={snapshot.cluster}
           error={debug.error}
           metrics={debug.metrics}
+          primaries={snapshot.nodes.map((node) => node.nodeId)}
           rates={metricRates}
           source={debug.metricsSource}
         />

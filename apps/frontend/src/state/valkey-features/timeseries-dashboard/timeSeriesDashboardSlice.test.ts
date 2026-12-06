@@ -139,6 +139,28 @@ describe("computeTsMetricRates", () => {
     )).toBeNull()
   })
 
+  it("does not compare a cluster's metrics across a change in the nodes METRICS summed, replicas included", () => {
+    const withNodes = (ops: number, nodes: string[]): TsMetric[] => [
+      { name: "fanout_operations_total", section: "fanout", description: "", kind: "counter", value: ops },
+      {
+        name: "exec_fanout_queued",
+        section: "exec",
+        description: "",
+        kind: "gauge",
+        value: Object.fromEntries(nodes.map((n) => [n, 0])),
+      },
+    ]
+    // The primary n1 stays; a replica joins.
+    expect(computeTsMetricRates(
+      snapshot(0, undefined, withNodes(10, ["n1", "r1"])),
+      snapshot(1000, undefined, withNodes(30, ["n1", "r1", "r2"])),
+    )).toBeNull()
+    expect(computeTsMetricRates(
+      snapshot(0, undefined, withNodes(10, ["r1", "n1"])),
+      snapshot(1000, undefined, withNodes(30, ["n1", "r1"])),
+    )?.fanout_operations_total.perSec).toBe(20)
+  })
+
   it("has nothing to compare without metrics on both sides", () => {
     expect(computeTsMetricRates(snapshot(0), snapshot(1000, undefined, metrics(1, 1)))).toBeNull()
   })

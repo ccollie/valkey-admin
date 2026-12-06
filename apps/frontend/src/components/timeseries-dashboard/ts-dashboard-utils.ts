@@ -272,6 +272,25 @@ export function formatMetricValue(name: string, value: number): string {
   }
 }
 
+// A counter's rate over the last refresh interval, in the counter's own unit.
+export const formatCounterRate = (name: string, perSec: number): string =>
+  metricUnit(name) === "bytes" ? `${formatBytes(perSec)}/s` : formatRate(perSec)
+
+export interface GaugeSummary {
+  value: number
+  // The node holding `value`; null when every node reports it.
+  node: string | null
+}
+
+// The value a per-node gauge's row leads with: the highest, which is the busiest queue, the
+// stalest cluster map or the latest completed run, or the one value every node shares.
+export function summarizeGauge(values: Record<string, number>): GaugeSummary | null {
+  const entries = Object.entries(values)
+  if (entries.length === 0) return null
+  const [node, value] = entries.reduce((top, entry) => (entry[1] > top[1] ? entry : top))
+  return { value, node: entries.every(([, v]) => v === value) ? null : node }
+}
+
 // The bucket bound at or below which the q-th observation falls; Infinity when it falls past the
 // last finite bound, null without observations. Bounds double, so this is within a factor of two.
 export function histogramQuantile(histogram: TsHistogram, q: number): number | null {
