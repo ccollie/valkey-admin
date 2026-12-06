@@ -108,18 +108,21 @@ export function SeriesFilterInput({
   }
 
   return (
+    // The editor fills the field and the icons sit over its scroller's padding, so the completion
+    // list, which is sized against the editor, can span the whole field.
     <div
       className={cn(
-        "flex min-w-0 items-start gap-2 rounded-md border border-input bg-white px-3 shadow-xs dark:bg-input/30",
+        "relative min-w-0 rounded-md border border-input bg-white shadow-xs dark:bg-input/30",
         "transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50",
         className,
       )}
     >
-      <Filter className="mt-2.5 shrink-0 text-muted-foreground" size={16} />
+      <Filter aria-hidden className="pointer-events-none absolute left-3 top-2.5 text-muted-foreground" size={16} />
       <CodeMirror
         aria-label={ariaLabel}
         basicSetup={false}
-        className="min-w-0 flex-1 text-sm"
+        // Left: the padding, the filter icon and a gap. Right: the explorer button and a gap, or the padding.
+        className={cn("w-full text-sm [&_.cm-scroller]:pl-9", labelStats ? "[&_.cm-scroller]:pr-10" : "[&_.cm-scroller]:pr-3")}
         extensions={extensions}
         onChange={onChange}
         onCreateEditor={(view) => (viewRef.current = view)}
@@ -130,7 +133,7 @@ export function SeriesFilterInput({
         <>
           <Button
             aria-label="Open metrics explorer"
-            className="-mr-1.5 mt-1.5 size-6 self-start text-muted-foreground hover:text-foreground"
+            className="absolute right-1.5 top-1.5 size-6 text-muted-foreground hover:text-foreground"
             onClick={openExplorer}
             size="icon"
             title="Open metrics explorer"
