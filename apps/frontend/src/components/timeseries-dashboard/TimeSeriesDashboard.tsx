@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useCallback, useEffect } from "react"
 import { useSelector } from "react-redux"
 import { Link, useParams } from "react-router"
 import { ChartBarDecreasing, ChartLine, ChartNoAxesCombined, ChartSpline, RefreshCcw, TriangleAlert } from "lucide-react"
@@ -21,6 +21,7 @@ import { TsNodeTable } from "./ts-node-table"
 import { TsConfigTable } from "./ts-config-table"
 import { TsMetrics } from "./ts-metrics"
 import { TsInflight } from "./ts-inflight"
+import { useDistinctLabels } from "./use-distinct-labels"
 import { useAnomaliesPath, useCardinalityPath, useMrangePath, useRangePath } from "./use-cardinality-path"
 import { formatBytesShort, formatCompact, formatCount, formatRate, moduleHeapBytes } from "./ts-dashboard-utils"
 import { useAppDispatch } from "@/hooks/hooks"
@@ -37,6 +38,7 @@ import {
   selectTsMetricRates,
   statsRequested
 } from "@/state/valkey-features/timeseries-dashboard/timeSeriesDashboardSlice"
+import { requestLabelStats } from "@/state/valkey-features/cardinality/cardinalityRequests"
 import { cn } from "@/lib/utils"
 
 const POLL_SECONDS = TS_DASHBOARD.POLL_INTERVAL_MS / 1000
@@ -61,6 +63,12 @@ export const TimeSeriesDashboard = () => {
   const mrangePath = useMrangePath()
   const rangePath = useRangePath()
   const anomaliesPath = useAnomaliesPath()
+  // TS.LABELSTATS on the connection's database; LIMIT 1, since only its totals are shown.
+  const fetchLabelTotals = useCallback(
+    () => requestLabelStats(dispatch, connectionId, { match: "", focusLabel: "", topN: 1 }),
+    [connectionId, dispatch],
+  )
+  const distinct = useDistinctLabels(connectionId, fetchLabelTotals)
 
   // Refreshes while the page is open; history survives navigating away and back.
   useEffect(() => {
@@ -105,7 +113,7 @@ export const TimeSeriesDashboard = () => {
             <AlertDescription>{error.message}</AlertDescription>
           </Alert>
         )}
-        <TsKpis cluster={snapshot.cluster} db={db} nodeCount={nodeCount} totals={totals} />
+        <TsKpis cluster={snapshot.cluster} db={db} distinct={distinct} nodeCount={nodeCount} totals={totals} />
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <TsTrendChart
             current={dbCounts ? formatCount(dbCounts.series) : "—"}

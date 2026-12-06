@@ -7,6 +7,8 @@ interface StatCardProps extends React.ComponentProps<"div"> {
   label: string
   icon?: React.ReactNode
   tooltip?: React.ReactNode
+  // A line under the label, such as an action or a note on the value.
+  footer?: React.ReactNode
 }
 
 function StatCard({
@@ -14,6 +16,7 @@ function StatCard({
   label,
   icon,
   tooltip,
+  footer,
   className,
   ...props
 }: StatCardProps) {
@@ -35,6 +38,7 @@ function StatCard({
         {label}
         {tooltip}
       </Typography>
+      {footer}
     </div>
   )
 }
