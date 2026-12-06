@@ -11,7 +11,7 @@ interface RangeKeyInputProps {
   onChange: (value: string) => void
   // Mod-Enter: run the query.
   onSubmit: () => void
-  // Time-series keys matching the typed text.
+  // Time-series keys matching the typed text, asked for once it is SUGGEST_MIN_CHARS long.
   suggest: (prefix: string) => Promise<string[]>
   // Opens the key picker, which finds a key by its labels.
   keyPicker: KeyPickerSource
@@ -21,10 +21,12 @@ interface RangeKeyInputProps {
 }
 
 const SUGGEST_DELAY_MS = 250
+// A shorter text matches too much of a large keyspace for its suggestions to help.
+const SUGGEST_MIN_CHARS = 3
 
-// The key of a RANGE query, with suggestions of time-series keys matching what is typed, and a
-// button that picks one by its labels. Plain Enter does nothing, so picking a suggestion never runs
-// the query by accident.
+// The key of a RANGE query, with suggestions of time-series keys matching what is typed (from its
+// third character), and a button that picks one by its labels. Plain Enter does nothing, so picking
+// a suggestion never runs the query by accident.
 export function RangeKeyInput({ id, label, value, onChange, onSubmit, suggest, keyPicker, pickerLabel, autoFocus }: RangeKeyInputProps) {
   const [suggestions, setSuggestions] = useState<string[]>([])
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -33,9 +35,14 @@ export function RangeKeyInput({ id, label, value, onChange, onSubmit, suggest, k
   const latest = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
-  // Only the latest lookup's answer is shown; a failed lookup leaves the list empty.
+  // Only the latest lookup's answer is shown; a failed lookup leaves the list empty, and so does a
+  // text too short to look up.
   const lookUp = (prefix: string) => {
     const request = ++latest.current
+    if (prefix.length < SUGGEST_MIN_CHARS) {
+      setSuggestions([])
+      return
+    }
     suggest(prefix).then(
       (keys) => { if (request === latest.current) setSuggestions(keys) },
       () => { if (request === latest.current) setSuggestions([]) },
@@ -63,7 +70,9 @@ export function RangeKeyInput({ id, label, value, onChange, onSubmit, suggest, k
           const next = e.currentTarget.value
           onChange(next)
           clearTimeout(timer.current)
-          timer.current = setTimeout(() => lookUp(next), SUGGEST_DELAY_MS)
+          // A text too short to look up clears the list at once.
+          if (next.length < SUGGEST_MIN_CHARS) lookUp(next)
+          else timer.current = setTimeout(() => lookUp(next), SUGGEST_DELAY_MS)
         }}
         onFocus={() => lookUp(value)}
         onKeyDown={(e) => {

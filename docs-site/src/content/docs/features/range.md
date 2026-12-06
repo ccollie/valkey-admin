@@ -20,7 +20,7 @@ Queries are listed below the chart and named A, B, C, and so on. Add one with **
 
 | Field | What it does |
 | --- | --- |
-| Key | The time-series key to read, exactly as typed (spaces included). As you type, the field suggests up to 50 time-series keys containing the text; type `*`, `?`, or `[` to use your own glob pattern instead, as in the [Key Browser](/features/key-browser/). **Cmd/Ctrl+Enter** runs the query. The filter button at the right of the field opens the [key picker](#pick-a-key-by-labels). |
+| Key | The time-series key to read, exactly as typed (spaces included). Once you have typed three characters, the field suggests up to 50 time-series keys containing the text; type `*`, `?`, or `[` to use your own glob pattern instead, as in the [Key Browser](/features/key-browser/). **Cmd/Ctrl+Enter** runs the query. The filter button at the right of the field opens the [key picker](#pick-a-key-by-labels). |
 | Legend | The name of the query's line. Empty names it after the query and key, e.g. `A: cpu:host1`. |
 | Aggregation | An aggregator (`avg`, `sum`, `max`, `rate`, `increase`, `irate`, `countif`, …) and a bucket such as `1m`, `30s`, or milliseconds. `countif`, `sumif`, `share`, `all`, `any`, and `none` need a condition such as `> 5`; `count` and `sum` accept one. **Fill missing** also reports empty buckets (`EMPTY`). |
 
@@ -60,6 +60,6 @@ Once a query has run, its header shows how many samples it returned and how long
 ## Limits
 
 - Each query returns at most 100,000 samples; the footer says when there were more. Aggregate or shorten the range to see the rest. A **Count** you set yourself is sent as is when it is lower.
-- Key completion lists at most 50 keys and stops after examining 20,000 keys, across all primaries in a cluster. A key it does not suggest can still be typed in full.
+- Key completion starts at the third character, lists at most 50 keys, and stops after examining 20,000 keys, across all primaries in a cluster. A key it does not suggest can still be typed in full.
 - The key picker lists at most 1,000 series and says how many matched in all. The search box filters only the series listed; narrow the selector to find the rest.
 - Queries are kept while the app is open and reset when it reloads.
