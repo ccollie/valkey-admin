@@ -1,9 +1,16 @@
 import { formatBytes } from "@common/src/bytes-conversion"
+import { dbIndexCounts, type TsModuleStats } from "@common/src/timeseries-dashboard"
 import { Typography } from "../ui/typography"
 import { TooltipIcon } from "../ui/tooltip-icon"
 import { ShareBar, TsSection, TsTable, type TsColumn } from "./ts-section"
-import { buildMemoryRows, describeMeasuredAt, formatCount, moduleHeapBytes, type MemoryRow } from "./ts-dashboard-utils"
-import type { TsModuleStats } from "@common/src/timeseries-dashboard"
+import {
+  buildMemoryRows,
+  describeDbIndexBytes,
+  describeMeasuredAt,
+  formatCount,
+  moduleHeapBytes,
+  type MemoryRow
+} from "./ts-dashboard-utils"
 
 const columns: TsColumn<MemoryRow>[] = [
   {
@@ -22,13 +29,16 @@ const columns: TsColumn<MemoryRow>[] = [
 
 interface TsMemoryBreakdownProps {
   totals: TsModuleStats
+  // The connection's database.
+  db: number
   cluster: boolean
 }
 
-export function TsMemoryBreakdown({ totals, cluster }: TsMemoryBreakdownProps) {
+export function TsMemoryBreakdown({ totals, db, cluster }: TsMemoryBreakdownProps) {
   const { series, terms, roaringBytes, measuredAt } = totals.index
   const perSeries = series > 0 ? moduleHeapBytes(totals) / series : 0
   const measured = describeMeasuredAt(measuredAt)
+  const dbBytes = describeDbIndexBytes(dbIndexCounts(totals, db), totals.index.totalBytes)
   return (
     <TsSection
       description={
@@ -41,6 +51,20 @@ export function TsMemoryBreakdown({ totals, cluster }: TsMemoryBreakdownProps) {
       <TsTable caption="Module memory by component" columns={columns} rowKey={(row) => row.id} rows={buildMemoryRows(totals)} />
       <div className="flex flex-wrap gap-x-6 gap-y-1 px-4 py-3">
         {measured && <Typography variant="bodyXs">{measured}</Typography>}
+        {dbBytes && (
+          <Typography className="flex items-center gap-1" variant="bodyXs">
+            Database {db} index: <span className="tabular-nums">{dbBytes}</span>
+            <TooltipIcon
+              description={
+                `Database ${db}'s part of the index rows above, from the same background measurement, so it is as ` +
+                "old as they are." +
+                (cluster ? " Summed over the primaries: each shard measures its own index." : "") +
+                " The string pool and query cache are shared by every database and are not split."
+              }
+              size={12}
+            />
+          </Typography>
+        )}
         {roaringBytes > 0 && (
           <Typography className="flex items-center gap-1" variant="bodyXs">
             Bitmap allocator heap: <span className="tabular-nums">{formatBytes(roaringBytes)}</span>

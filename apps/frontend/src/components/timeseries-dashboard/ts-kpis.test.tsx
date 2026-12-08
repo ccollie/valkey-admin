@@ -4,7 +4,9 @@ import { TsKpis } from "./ts-kpis"
 import type { DistinctLabels } from "./use-distinct-labels"
 import type { TsModuleStats } from "@common/src/timeseries-dashboard"
 
-const totals = (dbIndex: TsModuleStats["dbIndex"] = { 0: { series: 10, terms: 20 }, 1: { series: 3, terms: 4 } }): TsModuleStats => ({
+const dbLines: TsModuleStats["dbIndex"] = { 0: { series: 10, terms: 20, bytes: 700 }, 1: { series: 3, terms: 4, bytes: 300 } }
+
+const totals = (dbIndex: TsModuleStats["dbIndex"] = dbLines): TsModuleStats => ({
   index: {
     totalBytes: 1024,
     termsBytes: 1,
@@ -66,13 +68,24 @@ describe("TsKpis", () => {
       expect(screen.getByRole("button", { name: "Counting…" })).toBeDisabled()
     })
 
-    it("shows the exact count with the label names, the time and the live bound", () => {
-      renderCluster({ status: "done", pairs: 12, labels: 3, at: new Date(2026, 11, 6, 9, 5, 7).getTime() })
+    it("shows an exact count with the label names, the time and the live bound", () => {
+      renderCluster({
+        status: "done", pairs: 12, labels: 3, approximate: false, at: new Date(2026, 11, 6, 9, 5, 7).getTime(),
+      })
 
       expect(screen.getByText("12")).toBeInTheDocument()
       expect(screen.queryByText("≤ 20")).not.toBeInTheDocument()
       expect(screen.getByText(/3 label names · counted at .*9:05:07.* · ≤ 20 now/)).toBeInTheDocument()
       expect(screen.getByRole("button", { name: "Recount" })).toBeInTheDocument()
+    })
+
+    it("marks a sketch estimate as approximate", () => {
+      renderCluster({
+        status: "done", pairs: 12, labels: 3, approximate: true, at: new Date(2026, 11, 6, 9, 5, 7).getTime(),
+      })
+
+      expect(screen.getByText("≈ 12")).toBeInTheDocument()
+      expect(screen.getByText(/3 label names · estimated at .*9:05:07.* · ≤ 20 now/)).toBeInTheDocument()
     })
 
     it("explains a failure and offers to retry", () => {

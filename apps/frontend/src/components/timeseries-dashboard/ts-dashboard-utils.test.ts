@@ -14,6 +14,7 @@ import {
   histogramQuantile,
   isConfigDefault,
   metricAppliesTo,
+  describeDbIndexBytes,
   describeMeasuredAt,
   metricSectionLabel,
   metricUnit,
@@ -172,6 +173,23 @@ describe("describeMeasuredAt", () => {
     expect(describeMeasuredAt(null)).toBeNull()
     expect(describeMeasuredAt(0)).toBe("Index not measured yet")
     expect(describeMeasuredAt(100, 130_000)).toMatch(/^Index measured .+ ago$/)
+  })
+})
+
+describe("describeDbIndexBytes", () => {
+  it("gives the database's bytes and share of the index", () => {
+    expect(describeDbIndexBytes({ series: 5, terms: 2, bytes: 250 }, 1000)).toBe("250 B (25% of the index)")
+    expect(describeDbIndexBytes({ series: 5, terms: 2, bytes: 1 }, 1000)).toBe("1 B (< 1% of the index)")
+  })
+
+  it("tells an unmeasured database from an empty one", () => {
+    expect(describeDbIndexBytes({ series: 5, terms: 2, bytes: 0 }, 1000)).toBe("not measured yet")
+    expect(describeDbIndexBytes({ series: 0, terms: 0, bytes: 0 }, 1000)).toBe("0 B")
+  })
+
+  it("is null when the module does not report the database's bytes", () => {
+    expect(describeDbIndexBytes(null, 1000)).toBeNull()
+    expect(describeDbIndexBytes({ series: 5, terms: 2, bytes: null }, 1000)).toBeNull()
   })
 })
 

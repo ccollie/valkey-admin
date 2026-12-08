@@ -16,6 +16,10 @@ export interface CardinalityQuery {
   // Label whose values are broken down by series count; empty means none.
   focusLabel: string
   topN: number
+  // Only the three totals (TS.LABELSTATS TOTALS), without the ranked lists; `focusLabel` and `topN`
+  // are then ignored. In a cluster each shard sends a fixed-size sketch of its label=value pairs
+  // instead of every pair, so the pair total is an estimate.
+  totals?: boolean
 }
 
 export const DEFAULT_CARDINALITY_QUERY: CardinalityQuery = {
@@ -39,6 +43,12 @@ export interface CardinalityStats {
   seriesCountByLabelValuePair: CardinalityStat[]
   // Present only when the query names a focus label.
   seriesCountByFocusLabelValue?: CardinalityStat[]
+  // TOTALS only: true when totalLabelValuePairs is a cluster estimate (typical error about 1%, never
+  // below the largest shard's count or above the sum of the shards'), false when it is exact.
+  approximate?: boolean
+  // TOTALS only: the caller lacks read access to every key, so the module sent totalSeries alone;
+  // totalLabels and totalLabelValuePairs then read 0 and mean nothing.
+  labelTotalsWithheld?: boolean
 }
 
 export type CardinalitySection =
@@ -52,11 +62,15 @@ export const clampCardinalityTopN = (topN: number): number =>
     ? Math.min(Math.max(Math.trunc(topN), 1), CARDINALITY.MAX_TOP_N)
     : CARDINALITY.DEFAULT_TOP_N
 
-// FILTER consumes the rest of the arguments, so it has to come last.
+// FILTER consumes the rest of the arguments, so it has to come last. TOTALS refuses LABEL and LIMIT.
 export function buildLabelStatsArgs(query: CardinalityQuery): string[] {
   const args = ["TS.LABELSTATS"]
-  if (query.focusLabel) args.push("LABEL", query.focusLabel)
-  args.push("LIMIT", String(clampCardinalityTopN(query.topN)))
+  if (query.totals) {
+    args.push("TOTALS")
+  } else {
+    if (query.focusLabel) args.push("LABEL", query.focusLabel)
+    args.push("LIMIT", String(clampCardinalityTopN(query.topN)))
+  }
   if (query.match) args.push("FILTER", query.match)
   return args
 }
@@ -95,6 +109,12 @@ export function parseLabelStats(reply: unknown): CardinalityStats {
   }
   if (fields.has("seriesCountByFocusLabelValue")) {
     stats.seriesCountByFocusLabelValue = parseStatList(fields.get("seriesCountByFocusLabelValue"))
+  }
+  // Only a TOTALS reply carries `approximate`: a boolean in RESP3, 1 or 0 in RESP2.
+  if (fields.has("approximate")) {
+    const approximate = fields.get("approximate")
+    stats.approximate = approximate === true || Number(approximate) === 1
+    stats.labelTotalsWithheld = !fields.has("totalLabelValuePairs")
   }
   return stats
 }

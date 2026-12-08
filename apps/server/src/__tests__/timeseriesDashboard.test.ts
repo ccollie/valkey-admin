@@ -57,7 +57,7 @@ describe("getTimeSeriesDashboardStats", () => {
     await getTimeSeriesDashboardStats(client as any, mockWs as any, { connectionId: "c1" })
 
     const commands = client.customCommand.mock.calls.map((c: any) => c.arguments[0])
-    assert.deepStrictEqual(commands[0], ["INFO", "ts_index", "ts_string_interning", "ts_compaction", "commandstats"])
+    assert.deepStrictEqual(commands[0], ["INFO", "ts_index", "ts_string_interning", "commandstats"])
     assert.deepStrictEqual(commands[1], ["CONFIG", "GET", "ts.*"])
     const [msg] = parse(messages)
     assert.strictEqual(msg.type, VALKEY.TIMESERIES_DASHBOARD.statsFulfilled)
@@ -79,22 +79,27 @@ describe("getTimeSeriesDashboardStats", () => {
     assert.strictEqual(parse(messages)[0].payload.snapshot.db, 3)
   })
 
-  it("adds the INFO compaction counters that TS._DEBUG METRICS lacks", async () => {
+  it("takes the compaction counters from TS._DEBUG METRICS, with no INFO ts_compaction", async () => {
     const { mockWs, messages } = createMockWs()
     const client = createMockClient({
       INFO: info(1),
       CONFIG: ["ts.debug-mode", "yes"],
-      "TS._DEBUG METRICS": [["name", "rdb_loads_total", "section", "rdb", "kind", "counter", "value", 7, "description", ""]],
+      "TS._DEBUG METRICS": [
+        ["name", "compaction_failures_total", "section", "compaction", "kind", "counter", "value", 4, "description", ""],
+        ["name", "rdb_loads_total", "section", "rdb", "kind", "counter", "value", 7, "description", ""],
+      ],
       "TS._DEBUG LIST_CONFIGS": [],
     })
 
     await getTimeSeriesDashboardStats(client as any, mockWs as any, { connectionId: "c1" })
 
+    const commands = client.customCommand.mock.calls.map((c: any) => c.arguments[0].join(" "))
+    assert.ok(!commands.some((c: string) => c.includes("ts_compaction")))
     const { metrics, metricsSource } = parse(messages)[0].payload.snapshot.debug
     assert.strictEqual(metricsSource, "debug")
     assert.deepStrictEqual(metrics.map((m: any) => [m.name, m.value]), [
+      ["compaction_failures_total", 4],
       ["rdb_loads_total", 7],
-      ["compaction_failures_total", 2],
     ])
   })
 
@@ -113,10 +118,7 @@ describe("getTimeSeriesDashboardStats", () => {
     assert.ok(commands.includes("TS._DEBUG METRICS VERBOSE"))
     assert.ok(!commands.some((c: string) => c.includes("INFLIGHT")))
     const { debug } = parse(messages)[0].payload.snapshot
-    assert.deepStrictEqual(debug.metrics.map((m: any) => [m.name, m.value]), [
-      ["rdb_loads_total", 7],
-      ["compaction_failures_total", 2],
-    ])
+    assert.deepStrictEqual(debug.metrics.map((m: any) => [m.name, m.value]), [["rdb_loads_total", 7]])
     assert.strictEqual(debug.metricsSource, "debug")
     assert.ok(!commands.some((c: string) => c.startsWith("INFO ts_asm")))
     assert.strictEqual(debug.configParams[0].name, "debug-mode")
@@ -192,7 +194,8 @@ describe("getTimeSeriesDashboardStats", () => {
 
   it("reads cluster-wide metrics and every node's in-flight requests", async () => {
     const { mockWs, messages } = createMockWs()
-    const inflight = (age: number) => [["id", String(age), "command", "mrange", "ageMs", age, "remoteTargets", 2, "outstanding", 1]]
+    const inflight = (age: number) =>
+      [["id", String(age), "command", "mrange", "db", 0, "ageMs", age, "remoteTargets", 2, "outstanding", 1]]
     const client = createMockClusterClient({
       INFO: [{ key: "10.0.0.1:6379", value: info(1) }],
       CONFIG: [],
@@ -208,37 +211,13 @@ describe("getTimeSeriesDashboardStats", () => {
       "TS._DEBUG METRICS VERBOSE CLUSTER", { route: "randomNode" },
     ])
     assert.deepStrictEqual(calls.find(([cmd]: any) => cmd === "TS._DEBUG INFLIGHT")[1], { route: "allNodes" })
-    assert.deepStrictEqual(calls.find(([cmd]: any) => cmd === "INFO ts_compaction")[1], { route: "allNodes" })
     const { snapshot } = parse(messages)[0].payload
     assert.strictEqual(snapshot.cluster, true)
     // Oldest first, across nodes.
-    assert.deepStrictEqual(snapshot.debug.inflight.map((r: any) => [r.nodeId, r.ageMs]), [["10.0.0.2:6379", 50], ["10.0.0.1:6379", 5]])
-  })
-
-  it("in a cluster, sums the compaction counters over every node, as METRICS CLUSTER sums the rest", async () => {
-    const compaction = (failures: number) => `# ts_compaction\r\nts_compaction_failures_total:${failures}\r\n`
-    const metricsReply = [["name", "rdb_loads_total", "section", "rdb", "kind", "counter", "value", 7, "description", ""]]
-    const respond = (compactionReply: any) => ({
-      INFO: [{ key: "10.0.0.1:6379", value: info(1) }],
-      "INFO ts_compaction": compactionReply,
-      CONFIG: [],
-      "TS._DEBUG METRICS": metricsReply,
-      "TS._DEBUG INFLIGHT": [],
-      "TS._DEBUG LIST_CONFIGS": [],
-    })
-    const failuresFrom = async (compactionReply: any) => {
-      const { mockWs, messages } = createMockWs()
-      await getTimeSeriesDashboardStats(createMockClusterClient(respond(compactionReply)), mockWs as any, { connectionId: "c1" })
-      return parse(messages)[0].payload.snapshot.debug.metrics.find((m: any) => m.name === "compaction_failures_total").value
-    }
-
-    // A primary and its replica.
-    assert.strictEqual(await failuresFrom([
-      { key: "10.0.0.1:6379", value: compaction(2) },
-      { key: "10.0.0.9:6379", value: compaction(3) },
-    ]), 5)
-    // The primaries' INFO when the all-nodes read fails.
-    assert.strictEqual(await failuresFrom(new Error("connection lost")), 2)
+    assert.deepStrictEqual(
+      snapshot.debug.inflight.map((r: any) => [r.nodeId, r.db, r.ageMs]),
+      [["10.0.0.2:6379", 0, 50], ["10.0.0.1:6379", 0, 5]],
+    )
   })
 
   it("still reports stats when CONFIG is unavailable", async () => {

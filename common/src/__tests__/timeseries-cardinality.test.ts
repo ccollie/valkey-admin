@@ -33,6 +33,14 @@ describe("buildLabelStatsArgs", () => {
     assert.deepStrictEqual(buildLabelStatsArgs(query({ topN: 0 })).slice(1), ["LIMIT", "1"])
     assert.deepStrictEqual(buildLabelStatsArgs(query({ topN: 50000 })).slice(1), ["LIMIT", String(CARDINALITY.MAX_TOP_N)])
   })
+
+  it("asks for the totals alone, without LABEL or LIMIT, which TOTALS refuses", () => {
+    assert.deepStrictEqual(buildLabelStatsArgs(query({ totals: true, focusLabel: "instance" })), ["TS.LABELSTATS", "TOTALS"])
+    assert.deepStrictEqual(
+      buildLabelStatsArgs(query({ totals: true, match: "{job=\"api\"}" })),
+      ["TS.LABELSTATS", "TOTALS", "FILTER", "{job=\"api\"}"],
+    )
+  })
 })
 
 describe("clampCardinalityTopN", () => {
@@ -83,6 +91,33 @@ describe("parseLabelStats", () => {
     assert.deepStrictEqual(stats.seriesCountByLabelName, [{ name: "host", count: 3 }])
     assert.deepStrictEqual(stats.seriesCountByFocusLabelValue, [{ name: "b", count: 2 }, { name: "a", count: 1 }])
     assert.deepStrictEqual(stats.seriesCountByLabelValuePair, [])
+  })
+
+  it("parses a TOTALS reply and whether its pair count is an estimate", () => {
+    const resp3 = parseLabelStats([
+      { key: "totalSeries", value: 10 },
+      { key: "totalLabels", value: 3 },
+      { key: "totalLabelValuePairs", value: 12 },
+      { key: "approximate", value: true },
+    ])
+    assert.strictEqual(resp3.totalLabelValuePairs, 12)
+    assert.strictEqual(resp3.approximate, true)
+    assert.strictEqual(resp3.labelTotalsWithheld, false)
+
+    const resp2 = parseLabelStats(["totalSeries", 10, "totalLabels", 3, "totalLabelValuePairs", 12, "approximate", 0])
+    assert.strictEqual(resp2.approximate, false)
+  })
+
+  it("marks label totals withheld when TOTALS sends the series count alone", () => {
+    const stats = parseLabelStats([{ key: "totalSeries", value: 10 }, { key: "approximate", value: false }])
+    assert.strictEqual(stats.totalSeries, 10)
+    assert.strictEqual(stats.labelTotalsWithheld, true)
+  })
+
+  it("leaves the TOTALS fields out of a full report", () => {
+    const stats = parseLabelStats(["totalSeries", 1, "totalLabels", 1, "totalLabelValuePairs", 1])
+    assert.strictEqual(stats.approximate, undefined)
+    assert.strictEqual(stats.labelTotalsWithheld, undefined)
   })
 
   it("parses RESP3 lists of single-entry maps as Glide returns them", () => {

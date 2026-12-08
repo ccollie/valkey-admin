@@ -18,7 +18,6 @@ import {
   buildDebugMetricsArgs,
   buildStringPoolStatsArgs,
   clampStringPoolTopK,
-  compactionInfoMetrics,
   databaseIndexOf,
   hasTsModuleInfo,
   isUnknownCommandError,
@@ -121,33 +120,6 @@ async function withInfoMetrics(client: Client, connectionId: string, debug: TsDe
   }
 }
 
-const TS_COMPACTION_INFO_ARGS = ["INFO", "ts_compaction"]
-
-// TS._DEBUG METRICS has no compaction section yet, so its counters come from INFO ts_compaction.
-// A METRICS reply that gains the section keeps its own. On a standalone server that is the INFO
-// the snapshot already read. In a cluster, METRICS CLUSTER sums every node, replicas included, and
-// replicas apply compaction rules as they replay writes, so the counters are read from every node
-// too; the primaries' INFO stands in only if that read fails.
-async function withCompactionMetrics(
-  client: Client,
-  debug: TsDebugSnapshot,
-  primariesInfo: [string, string][],
-): Promise<TsDebugSnapshot> {
-  if (debug.metricsSource !== "debug" || !debug.metrics) return debug
-  if (debug.metrics.some((metric) => metric.section === "compaction")) return debug
-  const cluster = client instanceof GlideClusterClient
-  let replies = primariesInfo
-  if (cluster) {
-    try {
-      replies = toReplyEntries(await client.customCommand(TS_COMPACTION_INFO_ARGS, { route: "allNodes" }))
-        .map(([nodeId, reply]) => [nodeId, String(reply ?? "")])
-    } catch {
-      // Keep the primaries' counters.
-    }
-  }
-  return { ...debug, metrics: [...debug.metrics, ...compactionInfoMetrics(replies, cluster)] }
-}
-
 const isUnsupported = (error: string) => error === MODULE_MISSING || isUnknownCommandError(error)
 
 function reportConnectionError(ws: WebSocket, connectionId: string, err: unknown) {
@@ -171,14 +143,10 @@ export async function getTimeSeriesDashboardStats(client: Client, ws: WebSocket,
       readConfig(client),
     ])
     const cluster = client instanceof GlideClusterClient
-    const infoText = infoReplies.map(([nodeId, reply]) => [nodeId, String(reply ?? "")] as [string, string])
-    const parsed = infoText.map(([nodeId, text]) => [nodeId, parseInfo(text)] as const)
+    const parsed = infoReplies.map(([nodeId, reply]) => [nodeId, parseInfo(String(reply ?? ""))] as const)
     if (!parsed.some(([, fields]) => hasTsModuleInfo(fields))) throw new Error(MODULE_MISSING)
-    const debug = await withCompactionMetrics(
-      client,
-      await withInfoMetrics(client, connectionId, await readDebug(client, config)),
-      infoText,
-    )
+    // TS._DEBUG METRICS carries the compaction section itself, so no INFO ts_compaction is needed.
+    const debug = await withInfoMetrics(client, connectionId, await readDebug(client, config))
 
     const snapshot: TsDashboardSnapshot = {
       cluster,
