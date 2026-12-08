@@ -28,7 +28,28 @@ describe("useDistinctLabels", () => {
 
     act(() => result.current.count())
     expect(result.current.state).toEqual({ status: "pending" })
-    await waitFor(() => expect(result.current.state).toEqual({ status: "done", pairs: 12, labels: 3, at: 1234 }))
+    await waitFor(() => expect(result.current.state).toEqual({
+      status: "done", pairs: 12, labels: 3, approximate: false, at: 1234,
+    }))
+  })
+
+  it("keeps whether the pair count is a cluster estimate", async () => {
+    const fetchStats = vi.fn(() => Promise.resolve({ ...stats(12, 3), approximate: true, labelTotalsWithheld: false }))
+    const { result } = renderHook(() => useDistinctLabels("c1", fetchStats, () => 1234))
+
+    act(() => result.current.count())
+    await waitFor(() => expect(result.current.state).toMatchObject({ status: "done", pairs: 12, approximate: true }))
+  })
+
+  it("explains totals withheld for a user without read access to every key", async () => {
+    const fetchStats = vi.fn(() => Promise.resolve({ ...stats(0, 0), approximate: false, labelTotalsWithheld: true }))
+    const { result } = renderHook(() => useDistinctLabels("c1", fetchStats))
+
+    act(() => result.current.count())
+    await waitFor(() => expect(result.current.state).toEqual({
+      status: "error",
+      message: "Counting needs read permission on every key.",
+    }))
   })
 
   it("explains a refusal", async () => {

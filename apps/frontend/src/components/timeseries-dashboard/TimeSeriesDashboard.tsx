@@ -65,9 +65,9 @@ export const TimeSeriesDashboard = () => {
   const mrangePath = useMrangePath()
   const rangePath = useRangePath()
   const anomaliesPath = useAnomaliesPath()
-  // TS.LABELSTATS on the connection's database; LIMIT 1, since only its totals are shown.
+  // TS.LABELSTATS TOTALS on the connection's database: the totals without the ranked lists.
   const fetchLabelTotals = useCallback(
-    () => requestLabelStats(dispatch, connectionId, { match: "", focusLabel: "", topN: 1 }),
+    () => requestLabelStats(dispatch, connectionId, { match: "", focusLabel: "", topN: 1, totals: true }),
     [connectionId, dispatch],
   )
   const distinct = useDistinctLabels(connectionId, fetchLabelTotals)
@@ -147,7 +147,7 @@ export const TimeSeriesDashboard = () => {
           />
         </div>
         <div className="grid gap-4 xl:grid-cols-2">
-          <TsMemoryBreakdown cluster={snapshot.cluster} totals={totals} />
+          <TsMemoryBreakdown cluster={snapshot.cluster} db={db} totals={totals} />
           <TsPromqlPool
             cancelledPerSec={rates?.promqlCancelledPerSec ?? null}
             config={snapshot.config}
@@ -165,7 +165,7 @@ export const TimeSeriesDashboard = () => {
           rates={metricRates}
           source={debug.metricsSource}
         />
-        {snapshot.cluster && <TsInflight error={debug.error} requests={debug.inflight} />}
+        {snapshot.cluster && <TsInflight db={db} error={debug.error} requests={debug.inflight} />}
         <TsStringPool
           cluster={snapshot.cluster}
           connectionId={connectionId}

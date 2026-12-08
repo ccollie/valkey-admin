@@ -14,13 +14,13 @@ interface TsKpisProps {
   db: number
   cluster: boolean
   nodeCount: number
-  // Cluster only: the on-request exact count that replaces the label pairs' upper bound.
+  // Cluster only: the on-request distinct count that replaces the label pairs' upper bound.
   distinct?: DistinctLabelsControl
 }
 
 const formatClock = (t: number) => new Date(t).toLocaleTimeString()
 
-// The exact count's state under the label-pairs card: an action, progress, the result's context,
+// The distinct count's state under the label-pairs card: an action, progress, the result's context,
 // or why it failed. `bound` is the live upper bound from INFO, which keeps updating.
 function DistinctFooter({ distinct, bound }: { distinct: DistinctLabelsControl; bound: number }) {
   const { state, count } = distinct
@@ -38,7 +38,8 @@ function DistinctFooter({ distinct, bound }: { distinct: DistinctLabelsControl; 
       return (
         <div className="flex flex-wrap items-center justify-center gap-x-2">
           <Typography className="text-muted-foreground tabular-nums" variant="bodyXs">
-            {formatCount(state.labels)} label names · counted at {formatClock(state.at)} · ≤ {formatCount(bound)} now
+            {formatCount(state.labels)} label names · {state.approximate ? "estimated" : "counted"} at{" "}
+            {formatClock(state.at)} · ≤ {formatCount(bound)} now
           </Typography>
           {action("Recount")}
         </div>
@@ -61,21 +62,26 @@ export function TsKpis({ totals, db, cluster, nodeCount, distinct }: TsKpisProps
       (cluster ? ` Summed over ${nodeCount} primaries: each series lives on one.` : "")
     : DB_LINES_UNAVAILABLE
   // Each shard keeps its own dictionary, so a pair stored on several shards counts once on each.
-  const exact = cluster && distinct?.state.status === "done" ? distinct.state : null
+  const counted = cluster && distinct?.state.status === "done" ? distinct.state : null
   const termsHelp = !counts
     ? DB_LINES_UNAVAILABLE
-    : exact
-      ? `Distinct label=value pairs in database ${db} across the cluster, counted by TS.LABELSTATS at ` +
-        `${formatClock(exact.at)}. It does not refresh; the upper bound below it does.`
+    : counted
+      ? `Distinct label=value pairs in database ${db} across the cluster, from TS.LABELSTATS TOTALS at ` +
+        `${formatClock(counted.at)}` +
+        (counted.approximate
+          ? ", estimated from each shard's sketch of its pairs: typically within 1%, and never below the largest " +
+            "shard's count or above the upper bound. The Cardinality Explorer counts them exactly."
+          : ": exact, since no pair could be on more than one shard.") +
+        " It does not refresh; the upper bound below it does."
       : cluster
         ? `label=value pairs in database ${db}, summed over ${nodeCount} primaries. A pair stored on several ` +
-          "shards counts once on each, so this is an upper bound. Count distinct runs TS.LABELSTATS, which " +
-          "merges the shards: O(label=value pairs), with every shard sending its labels."
+          "shards counts once on each, so this is an upper bound. Count distinct runs TS.LABELSTATS TOTALS, " +
+          "which merges the shards: each scans its own index and sends a small sketch of its pairs."
         : `Distinct label=value pairs in database ${db}, from INFO ts_index.`
   const termsValue = !counts
     ? "—"
-    : exact
-      ? formatCount(exact.pairs)
+    : counted
+      ? `${counted.approximate ? "≈ " : ""}${formatCount(counted.pairs)}`
       : `${cluster ? "≤ " : ""}${formatCount(counts.terms)}`
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-3">

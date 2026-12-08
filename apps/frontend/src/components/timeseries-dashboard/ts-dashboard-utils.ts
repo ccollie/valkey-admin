@@ -4,6 +4,7 @@ import {
   isUnknownCommandError,
   type StringPoolBucketBy,
   type TsConfigParam,
+  type TsDbIndexCounts,
   type TsHistogram,
   type TsModuleStats,
   type TsPromqlOutcomes
@@ -55,6 +56,16 @@ export function describeMeasuredAt(measuredAt: number | null, now = Date.now()):
   if (measuredAt == null) return null
   if (measuredAt <= 0) return "Index not measured yet"
   return `Index measured ${timeAgo(Math.min(measuredAt * 1000, now))} ago`
+}
+
+// The connection's database's share of the index, from the `bytes` on its ts_index_db line. Null
+// when the line lacks it. The module reads 0 until it first measures the database, and again after
+// a flush or SWAPDB, so a database holding series at 0 bytes has not been measured yet.
+export function describeDbIndexBytes(counts: TsDbIndexCounts | null, indexBytes: number): string | null {
+  if (counts?.bytes == null) return null
+  if (counts.bytes === 0) return counts.series > 0 ? "not measured yet" : formatBytes(0)
+  const share = indexBytes > 0 ? (counts.bytes / indexBytes) * 100 : 0
+  return `${formatBytes(counts.bytes)} (${share < 1 && share > 0 ? "< 1" : Math.round(share)}% of the index)`
 }
 
 // The PromQL failure reasons that occurred, most frequent first: "4 timed out · 2 overloaded".

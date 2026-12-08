@@ -7,7 +7,7 @@ The TimeSeries page is a dashboard for the valkey-timeseries module: how many se
 
 ## Requirements
 
-- The [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) module must be loaded. Figures come from the module's `INFO ts_index`, `INFO ts_string_interning`, `INFO ts_promql`, and `INFO ts_compaction` sections, plus the `ts.*` entries of `INFO commandstats`.
+- The [valkey-timeseries](https://github.com/valkey-io/valkey-timeseries) module must be loaded. Figures come from the module's `INFO ts_index`, `INFO ts_string_interning`, and `INFO ts_promql` sections, plus the `ts.*` entries of `INFO commandstats`.
 - The figures for the connection's database come from the `ts_index_db<N>` lines of `INFO ts_index`, which a recent valkey-timeseries writes. An older module shows them as `—`, with a note to upgrade; the rest of the page works as before.
 - In a cluster, every primary is queried and the figures are summed. A **Primaries** table shows each node's share of the database's series, with its index size, string pool, and PromQL load for every database.
 - The **Configuration** section uses `CONFIG GET ts.*`. If `CONFIG` is disabled or not permitted, the rest of the page still works.
@@ -47,9 +47,11 @@ Trend charts show the database's series, and for all databases the module heap, 
 
 ### Distinct label counts in a cluster
 
-In a cluster, **Count distinct** under the label pairs runs `TS.LABELSTATS` on the database. The module merges every shard's labels before counting, so the card then shows the exact number of distinct label=value pairs, with the number of distinct label names, the time of the count, and the live upper bound beside it. The exact count does not refresh with the page; **Recount** runs it again. Switching to another connection clears it.
+In a cluster, **Count distinct** under the label pairs runs `TS.LABELSTATS TOTALS` on the database. The module merges every shard's labels before counting, so a pair stored on several shards counts once. The card then shows the number of distinct label=value pairs, with the number of distinct label names, the time of the count, and the live upper bound beside it. The count does not refresh with the page; **Recount** runs it again. Switching to another connection clears it.
 
-The count costs time in proportion to the database's label=value pairs, and every shard sends its labels to the node that merges them, so it runs only when you ask. It needs read permission on every key; without it, the card says so and keeps the upper bound. A standalone server's count is already exact, so the button is not shown there.
+Each shard sends its label names and a small fixed-size sketch of its label=value pairs (about 1.3 KiB) rather than every pair. The label names are exact. The pair count is exact when no pair could be on more than one shard; otherwise it is an estimate, shown with `≈` ("estimated at"), typically within 1% and never below the largest shard's count or above the upper bound. For an exact count across the cluster, open the [Cardinality Explorer](/features/cardinality-explorer/), whose full `TS.LABELSTATS` report merges every pair.
+
+Every shard still reads its whole label index to build the sketch, so the count runs only when you ask. It needs read permission on every key; without it, the module reports only the series count, and the card says counting needs that permission and keeps the upper bound. A standalone server's count is already exact, so the button is not shown there.
 
 ## Module Memory
 
@@ -70,6 +72,7 @@ A recent valkey-timeseries measures the index in the background every 30 seconds
 
 Below the table:
 
+- **Database N index**: the connection's database's part of the index rows, and its share of the index, from the same background measurement (the `bytes` on its `ts_index_db<N>` line). In a cluster, summed over the primaries, which is exact: each shard measures its own index. It reads **not measured yet** for a database that holds series but has not been measured since it was created, flushed, or swapped; the next measurement fills it in. The string pool and query cache serve every database and are not split.
 - **Bitmap allocator heap**: CRoaring's whole heap, counted by its allocator. It is exact and process-wide, and includes bitmaps that running queries hold, so compare it with **Postings** to check that estimate.
 - **Heap per series**: the module heap divided by the series in every database.
 - **Unique terms per series** (standalone only): close to 1 means nearly every series adds a new label value, usually an unbounded label such as an ID or path. In a cluster a term stored on several shards counts once on each, so the ratio is not shown.
@@ -106,7 +109,7 @@ Events inside commands and background work that `INFO commandstats` cannot see, 
 | Blocked Reads (`blocked_read`) | Blocking reads (`TS.READ ... BLOCK`): reads blocked, served at once, refused, timed out, or released by a deletion |
 | Chunks (`chunk`) | Stored chunks that could not be read back, a sign of corrupted data |
 | Cluster Map (`clustermap`) | Cluster only: rebuilds of the cluster map that fan-outs choose their targets from, and its age and refresh interval |
-| Compaction (`compaction`) | Compaction rule applications that failed (the destination may be missing a bucket), rule state rebuilt from the source, and `ts-compaction-policy` destinations skipped in a cluster because they would hash to another slot. Read from `INFO ts_compaction`, since `TS._DEBUG METRICS` does not report them; in a cluster, from every node, replicas included, as the other counters are. |
+| Compaction (`compaction`) | Compaction rule applications that failed (the destination may be missing a bucket), rule state rebuilt from the source, and `ts-compaction-policy` destinations skipped in a cluster because they would hash to another slot. |
 | Queued Commands (`exec`) | Jobs queued, running, and rejected on the worker lanes: analysis, fan-out (cluster only), and `TS.MRANGE` (standalone only) |
 | Cluster Fan-out (`fanout`) | Cluster only: fan-out operations as coordinator, requests served as a peer, errors by kind, timeouts, and bytes sent |
 | PromQL Queries (`promql`) | How `TS.QUERY` and `TS.QUERYRANGE` queries ended, and how long they waited, parsed, and evaluated |
@@ -139,7 +142,7 @@ When `TS._DEBUG METRICS` is refused (debug mode off, no `admin` ACL permission, 
 
 ## In-flight Fan-outs
 
-Cluster only. `TS._DEBUG INFLIGHT` from every node lists the fan-out requests each node is coordinating that still wait on peers, oldest first: the operation, its age, and how many peers have yet to answer. Requests normally finish within one refresh, so an entry that stays points at a slow or unreachable peer. A request leaves the list once its timeout fires.
+Cluster only. `TS._DEBUG INFLIGHT` from every node lists the fan-out requests each node is coordinating that still wait on peers, oldest first: the operation, the database it was issued in, its age, and how many peers have yet to answer. The list covers every database; requests in the connection's database are marked **this connection**. Requests normally finish within one refresh, so an entry that stays points at a slow or unreachable peer. A request leaves the list once its timeout fires.
 
 ## String Interning
 
