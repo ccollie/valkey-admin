@@ -23,7 +23,7 @@ import { TsMetrics } from "./ts-metrics"
 import { TsInflight } from "./ts-inflight"
 import { useDistinctLabels } from "./use-distinct-labels"
 import { useAnomaliesPath, useCardinalityPath, useMrangePath, useRangePath } from "./use-cardinality-path"
-import { formatBytesShort, formatCompact, formatCount, formatRate, moduleHeapBytes } from "./ts-dashboard-utils"
+import { formatBytesShort, formatCompact, formatCount, moduleHeapBytes } from "./ts-dashboard-utils"
 import { useAppDispatch } from "@/hooks/hooks"
 import {
   pollingStarted,
@@ -42,7 +42,6 @@ import { requestLabelStats } from "@/state/valkey-features/cardinality/cardinali
 import { cn } from "@/lib/utils"
 
 const POLL_SECONDS = TS_DASHBOARD.POLL_INTERVAL_MS / 1000
-const formatRateTick = (perSec: number) => formatCompact(perSec)
 const debugModeOf = (config: Record<string, string>) =>
   TS_CONFIG.DEBUG_MODE in config ? config[TS_CONFIG.DEBUG_MODE] === "yes" : null
 
@@ -114,7 +113,7 @@ export const TimeSeriesDashboard = () => {
           </Alert>
         )}
         <TsKpis cluster={snapshot.cluster} db={db} distinct={distinct} nodeCount={nodeCount} totals={totals} />
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2">
           <TsTrendChart
             current={dbCounts ? formatCount(dbCounts.series) : "—"}
             dataKey="series"
@@ -128,13 +127,6 @@ export const TimeSeriesDashboard = () => {
             format={formatBytesShort}
             history={history}
             title="Module heap, all dbs"
-          />
-          <TsTrendChart
-            current={formatRate(rates?.readCallsPerSec)}
-            dataKey="readCallsPerSec"
-            format={formatRateTick}
-            history={history}
-            title="Read calls/s, all dbs"
           />
         </div>
         <TsMemoryBreakdown cluster={snapshot.cluster} db={db} totals={totals} />
