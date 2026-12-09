@@ -114,7 +114,7 @@ export const TimeSeriesDashboard = () => {
           </Alert>
         )}
         <TsKpis cluster={snapshot.cluster} db={db} distinct={distinct} nodeCount={nodeCount} totals={totals} />
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           <TsTrendChart
             current={dbCounts ? formatCount(dbCounts.series) : "—"}
             dataKey="series"
@@ -128,13 +128,6 @@ export const TimeSeriesDashboard = () => {
             format={formatBytesShort}
             history={history}
             title="Module heap, all dbs"
-          />
-          <TsTrendChart
-            current={formatRate(rates?.ingestCallsPerSec)}
-            dataKey="ingestCallsPerSec"
-            format={formatRateTick}
-            history={history}
-            title="Ingest calls/s, all dbs"
           />
           <TsTrendChart
             current={formatRate(rates?.readCallsPerSec)}
