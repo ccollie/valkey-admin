@@ -43,7 +43,7 @@ A connection is bound to one database. The series figures describe that database
 
 A database that holds no series shows `0`. The figures need no `TS._DEBUG` and no read permission on keys: `INFO` reads them in constant time. Only **Count distinct** (below) needs more.
 
-Trend charts show the database's series, and for all databases the module heap, ingest calls per second, and read calls per second, over the retained history. The history belongs to the connection, so connections to different databases of one server each keep their own. The ingest chart counts `TS.ADD`, `TS.MADD`, `TS.INCRBY`, `TS.DECRBY`, and `TS.ADDBULK` calls, not samples: one `TS.MADD` can carry many samples.
+Trend charts show the database's series, and for all databases the module heap and read calls per second, over the retained history. The history belongs to the connection, so connections to different databases of one server each keep their own. For ingest rates, filter the [Commands](#commands) table to ingest commands.
 
 ### Distinct label counts in a cluster
 
