@@ -17,6 +17,7 @@ import {
   type VectorSelector
 } from "./ast"
 import { functionSignatures } from "./functionSignatures"
+import { durationLiteral, unsupportedSyntax } from "./unsupported"
 import { aggregatorsWithParam, humanizedValueType, isComparisonOperator, isSetOperator, nodeValueType } from "./utils"
 import type { SyntaxNode } from "@lezer/common"
 
@@ -188,6 +189,14 @@ class Converter {
     const seconds = parseNumber(body)
     if (seconds === null || !Number.isFinite(seconds)) this.fail(node, `invalid duration "${text}"`)
     return Math.round(sign * seconds * 1000)
+  }
+
+  // A DurationExpr or OffsetDurationExpr holding one duration, maybe signed. Returns ms.
+  private durationExpr(node: SyntaxNode): number {
+    const d = durationLiteral(node, this.src)
+    if (!d) return this.fail(node, "duration expressions are not supported; use a single duration such as 5m")
+    const ms = this.duration(d.literal)
+    return ms === 0 ? 0 : d.sign * ms
   }
 
   private labelName(node: SyntaxNode): string {
@@ -432,8 +441,8 @@ class Converter {
       this.fail(exprNode, "no offset or @ modifiers allowed before range")
     }
     if (inner.anchored || inner.smoothed) this.fail(exprNode, "no anchored or smoothed modifiers allowed before range")
-    const rangeNode = this.child(node, "NumberDurationLiteralInDurationContext")!
-    const range = this.duration(rangeNode)
+    const rangeNode = this.child(node, "DurationExpr")!
+    const range = this.durationExpr(rangeNode)
     if (range <= 0) this.fail(rangeNode, "range must be greater than 0")
     return { ...inner, type: nodeType.matrixSelector, range }
   }
@@ -445,10 +454,10 @@ class Converter {
     if (t !== null && t !== valueType.vector) {
       this.fail(exprNode, `subquery is only allowed on instant vector, got ${humanizedValueType[t]} instead`)
     }
-    const [rangeNode, stepNode] = this.children(node).filter((c) => c.name === "NumberDurationLiteralInDurationContext")
-    const range = this.duration(rangeNode)
+    const [rangeNode, stepNode] = this.children(node).filter((c) => c.name === "DurationExpr")
+    const range = this.durationExpr(rangeNode)
     if (range <= 0) this.fail(rangeNode, "range must be greater than 0")
-    const step = stepNode ? this.duration(stepNode) : 0
+    const step = stepNode ? this.durationExpr(stepNode) : 0
     if (step < 0) this.fail(stepNode!, "step must not be negative")
     return { type: nodeType.subquery, expr, range, step, offset: 0, timestamp: null, startOrEnd: null }
   }
@@ -466,7 +475,7 @@ class Converter {
   private offset(node: SyntaxNode): ASTNode {
     const target = this.modifierTarget(node, "offset")
     if (target.offset !== 0) this.fail(node, "offset may not be set multiple times")
-    return { ...target, offset: this.duration(this.child(node, "NumberDurationLiteralInDurationContext")!) }
+    return { ...target, offset: this.durationExpr(this.child(node, "OffsetDurationExpr")!) }
   }
 
   private at(node: SyntaxNode): ASTNode {
@@ -544,6 +553,8 @@ export function parsePromql(expr: string): ASTNode {
     if (expr.replace(/#[^\n]*/g, "").trim() === "") throw new PromqlParseError("no expression found in input", 0, expr.length)
     throw syntaxError(expr, errorNode)
   }
+  const [unsupported] = unsupportedSyntax(tree, expr)
+  if (unsupported) throw new PromqlParseError(unsupported.message, unsupported.from, unsupported.to)
 
   const top = tree.topNode.firstChild
   let root = top

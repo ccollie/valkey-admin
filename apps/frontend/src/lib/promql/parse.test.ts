@@ -205,6 +205,23 @@ describe("parsePromql errors", () => {
   it("ignores comments", () => {
     expect(parsePromql("# requests\nfoo # trailing")).toEqual(selector("foo"))
   })
+
+  it("rejects what valkey-timeseries does not take, though the grammar does", () => {
+    expect(parseError("sum by (job, a:b) (foo)")).toMatchObject({ message: "label name with \":\" must be quoted: \"a:b\"", from: 13, to: 16 })
+    expect(parseError("a + on(x:y) b").message).toMatch(/must be quoted: "x:y"/)
+    expect(parsePromql("sum by (\"a:b\") (foo)")).toMatchObject({ grouping: ["a:b"] })
+
+    for (const expr of ["rate(foo[5m+1m])", "foo[step()]", "foo offset (1m*2)", "foo[1h:min_of(1m, 2m)]"]) {
+      expect(parseError(expr).message, expr).toMatch(/duration expressions are not supported/)
+    }
+    expect(parseError("foo offset (1m*2)")).toMatchObject({ from: 11, to: 17 })
+  })
+
+  it("reads signed durations", () => {
+    expect(parsePromql("foo offset +5m")).toMatchObject({ offset: 300_000 })
+    expect(parsePromql("foo offset -0s")).toMatchObject({ offset: 0 })
+    expect(parseError("foo[-5m]").message).toMatch(/range must be greater than 0/)
+  })
 })
 
 describe("serializing parsed expressions", () => {

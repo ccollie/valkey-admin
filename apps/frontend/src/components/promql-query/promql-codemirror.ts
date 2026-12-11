@@ -1,9 +1,11 @@
 import { HighlightStyle, syntaxTree } from "@codemirror/language"
+import { linter } from "@codemirror/lint"
 import { EditorView } from "@codemirror/view"
 import { tags } from "@lezer/highlight"
 import type { CompletionContext, CompletionResult } from "@codemirror/autocomplete"
 import type { CompleteStrategy, PrometheusClient } from "@prometheus-io/codemirror-promql"
 import type { PromqlNameLookup } from "@common/src/timeseries-promql"
+import { unsupportedSyntax } from "@/lib/promql/unsupported"
 
 // Tailwind's @theme inline may not emit the font variables, hence the fallbacks.
 const MONO = "var(--font-mono, ui-monospace, monospace)"
@@ -172,3 +174,8 @@ export class HistoryCompleteStrategy implements CompleteStrategy {
     return history
   }
 }
+
+// Flags what the grammar accepts but valkey-timeseries does not, next to codemirror-promql's own linter.
+export const unsupportedSyntaxLinter = linter((view) =>
+  unsupportedSyntax(syntaxTree(view.state), view.state.doc.toString()).map((u) => ({ ...u, severity: "error" as const })),
+)

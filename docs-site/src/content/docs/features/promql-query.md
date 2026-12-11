@@ -22,6 +22,11 @@ The editor highlights PromQL syntax, flags syntax errors, and completes:
 - metric names, label names, and label values from the connected server,
 - past queries on this connection, offered when the cursor is at the start of the expression.
 
+The editor also flags two things that Prometheus accepts but valkey-timeseries rejects, so you see them before you run the query:
+
+- a grouping label that contains a colon without quotes, as in `sum by (a:b) (foo)`. Write `sum by ("a:b") (foo)` instead.
+- arithmetic in a duration, such as `foo[5m+1m]`, `foo[step()]` or `foo offset (1m*2)`. Use a single duration such as `6m`. A sign is fine, as in `offset -5m`.
+
 Press **Enter** (or click **Execute**) to run the expression and **Shift+Enter** for a new line. Each query is limited to 4.5 seconds on the server.
 
 The metrics explorer, history, favorite, and format buttons sit at the right edge of the editor; the tree view button and **Execute** follow it, and the **⋯** menu after **Execute** holds the actions for the query panel itself.
@@ -58,7 +63,7 @@ Range selectors are run as `last_over_time()` of themselves, which returns the s
 
 Click a node to show its subexpression in the Table, Graph, and JSON tabs; click it again, or the root, to go back to the whole expression. A range selector or subquery node can't be graphed (see [Graph](#graph)); use the Table tab to see its samples.
 
-Expressions are parsed in the browser with the official PromQL grammar ([@prometheus-io/lezer-promql](https://www.npmjs.com/package/@prometheus-io/lezer-promql)) and the checks Prometheus applies after parsing, such as function argument types and where `offset` and `@` may appear.
+Expressions are parsed in the browser with the official PromQL grammar ([@prometheus-io/lezer-promql](https://www.npmjs.com/package/@prometheus-io/lezer-promql)) and the checks Prometheus applies after parsing, such as function argument types and where `offset` and `@` may appear. The tree view and **Format expression** also refuse the two forms that valkey-timeseries rejects.
 
 ## Table
 

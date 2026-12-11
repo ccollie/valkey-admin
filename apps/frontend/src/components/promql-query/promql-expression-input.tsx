@@ -12,7 +12,13 @@ import { Button } from "../ui/button"
 import { MetricsExplorerDialog } from "../metrics-explorer/metrics-explorer-dialog"
 import { applyExplorerResult, type ExplorerTarget } from "../series-filter/explorer-target"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu"
-import { HistoryCompleteStrategy, ValkeyPrometheusClient, promqlEditorTheme, promqlHighlightStyle } from "./promql-codemirror"
+import {
+  HistoryCompleteStrategy,
+  ValkeyPrometheusClient,
+  promqlEditorTheme,
+  promqlHighlightStyle,
+  unsupportedSyntaxLinter
+} from "./promql-codemirror"
 import { PromqlFavoriteButton } from "./promql-favorite-button"
 import { PromqlQueryHistory } from "./promql-query-history"
 import { promqlExplorerTarget } from "./promql-explorer-target"
@@ -138,6 +144,7 @@ export function PromqlExpressionInput({
       placeholder("Enter a PromQL expression (Shift+Enter for newlines)"),
       syntaxHighlighting(promqlHighlightStyle),
       promqlExtension.asExtension(),
+      unsupportedSyntaxLinter,
       keymap.of([
         {
           key: "Escape",
