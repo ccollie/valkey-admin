@@ -41,6 +41,26 @@ describe("lookupSeriesNames", () => {
     assert.strictEqual(msg.payload.requestId, "n1")
     assert.deepStrictEqual(msg.payload.lookup, lookup)
     assert.deepStrictEqual(msg.payload.names, ["cpu", "up"])
+    assert.strictEqual(msg.payload.hasMore, false)
+  })
+
+  it("searches for the typed text and says when the module had more", async () => {
+    const { mockWs, messages } = createMockWs()
+    const client = createMockClient({ "TS.LABELVALUES": ["results", ["api"], "has_more", 1, "next_cursor", "c"] })
+
+    await lookupSeriesNames(client as any, mockWs as any, {
+      connectionId: "c1",
+      requestId: "n2",
+      lookup: { kind: "labelValues", label: "job", search: "a" },
+    })
+
+    const [msg] = parse(messages)
+    assert.deepStrictEqual(msg.payload.names, ["api"])
+    assert.strictEqual(msg.payload.hasMore, true)
+    assert.deepStrictEqual(
+      client.customCommand.mock.calls.at(-1)?.arguments[0],
+      ["TS.LABELVALUES", "job", "SEARCH", "a", "IGNORE_CASE", "SORTBY", "score", "DESC", "LIMIT", "1000"],
+    )
   })
 
   it("flags a server without the module as unsupported", async () => {

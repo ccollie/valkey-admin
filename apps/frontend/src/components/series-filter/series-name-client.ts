@@ -1,39 +1,53 @@
-import type { SeriesNameLookup } from "@common/src/timeseries-names"
+import type { SeriesNameLookup, SeriesNamePage } from "@common/src/timeseries-names"
 import type { FilterNameSource } from "@/lib/ts-filter"
+
+const NONE: SeriesNamePage = { names: [], hasMore: false }
 
 // Feeds the series filter editor's completion from the connected server, over the WebSocket.
 // Lookups are cached for the editor's life.
+//
+// Each list is first asked for whole. When the server has more names than it sends, the typed text
+// is sent as a search, so names past the first page can still be offered; otherwise the editor
+// narrows the whole list itself.
 export class SeriesNameClient implements FilterNameSource {
-  private readonly cache = new Map<string, Promise<string[]>>()
-  private readonly lookup: (lookup: SeriesNameLookup) => Promise<string[]>
+  private readonly cache = new Map<string, Promise<SeriesNamePage | null>>()
+  private readonly lookup: (lookup: SeriesNameLookup) => Promise<SeriesNamePage>
 
-  constructor(lookup: (lookup: SeriesNameLookup) => Promise<string[]>) {
+  constructor(lookup: (lookup: SeriesNameLookup) => Promise<SeriesNamePage>) {
     this.lookup = lookup
   }
 
-  private cached(lookup: SeriesNameLookup): Promise<string[]> {
+  // A failed lookup gives null now and is retried next time.
+  private cached(lookup: SeriesNameLookup): Promise<SeriesNamePage | null> {
     const key = JSON.stringify(lookup)
-    let names = this.cache.get(key)
-    if (!names) {
-      // A failed lookup offers nothing now and is retried next time.
-      names = this.lookup(lookup).catch(() => {
+    let page = this.cache.get(key)
+    if (!page) {
+      page = this.lookup(lookup).catch(() => {
         this.cache.delete(key)
-        return []
+        return null
       })
-      this.cache.set(key, names)
+      this.cache.set(key, page)
     }
-    return names
+    return page
   }
 
-  metricNames(): Promise<string[]> {
-    return this.cached({ kind: "metricNames" })
+  private async names(lookup: SeriesNameLookup, search?: string): Promise<SeriesNamePage> {
+    const all = await this.cached(lookup)
+    if (!all) return NONE
+    if (!all.hasMore || !search) return all
+    // A failed search (a module without SEARCH, say) falls back to the first page.
+    return (await this.cached({ ...lookup, search })) ?? all
   }
 
-  labelNames(metricName?: string): Promise<string[]> {
-    return this.cached({ kind: "labelNames", metric: metricName || undefined })
+  metricNames(search?: string): Promise<SeriesNamePage> {
+    return this.names({ kind: "metricNames" }, search)
   }
 
-  labelValues(labelName: string, metricName?: string): Promise<string[]> {
-    return this.cached({ kind: "labelValues", label: labelName, metric: metricName || undefined })
+  labelNames(metricName?: string, search?: string): Promise<SeriesNamePage> {
+    return this.names({ kind: "labelNames", metric: metricName || undefined }, search)
+  }
+
+  labelValues(labelName: string, metricName?: string, search?: string): Promise<SeriesNamePage> {
+    return this.names({ kind: "labelValues", label: labelName, metric: metricName || undefined }, search)
   }
 }

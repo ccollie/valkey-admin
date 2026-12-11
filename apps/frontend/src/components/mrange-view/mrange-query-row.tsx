@@ -9,7 +9,7 @@ import { copyToClipboard } from "../timeseries-chart/copy-matcher"
 import { MrangeQueryFields } from "./mrange-query-fields"
 import { MrangeSeriesTable } from "./mrange-series-table"
 import { countSeries, describeQuery, toMrangeCommand } from "./mrange-chart-data"
-import type { SeriesNameLookup } from "@common/src/timeseries-names"
+import type { SeriesNameLookup, SeriesNamePage } from "@common/src/timeseries-names"
 import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
 import { commandKey, type MrangeQuery, type MrangeQueryChanges, type MrangeRun } from "@/state/valkey-features/mrange/mrangeSlice"
 import { cn } from "@/lib/utils"
@@ -24,7 +24,7 @@ interface MrangeQueryRowProps {
   onDuplicate: () => void
   onRemove: () => void
   onIsolate: (key: string) => void
-  lookupNames: (lookup: SeriesNameLookup) => Promise<string[]>
+  lookupNames: (lookup: SeriesNameLookup) => Promise<SeriesNamePage>
   labelStats: LabelStatsFetcher
   // The color of each series shown on the chart, by key, for the series table.
   colors: ReadonlyMap<string, string>

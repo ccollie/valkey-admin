@@ -40,7 +40,8 @@ describe("seriesFilter", () => {
   it("registers completion only when given a name source", () => {
     const sources = (state: EditorState) => state.languageDataAt("autocomplete", 0)
     expect(sources(stateOf(""))).toEqual([])
-    const names = { metricNames: async () => [], labelNames: async () => [], labelValues: async () => [] }
+    const none = async () => ({ names: [], hasMore: false })
+    const names = { metricNames: none, labelNames: none, labelValues: none }
     expect(sources(EditorState.create({ extensions: seriesFilter({ names }) }))).toHaveLength(1)
     expect(sources(EditorState.create({ extensions: seriesFilter({ names, multiline: true }) }))).toHaveLength(1)
   })

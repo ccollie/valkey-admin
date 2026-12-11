@@ -40,9 +40,9 @@ describe("requestSeriesNames", () => {
       type: namesRequested.type,
       payload: { connectionId: "c1", requestId, lookup },
     })
-    dispatch(namesFulfilled({ connectionId: "c1", requestId: "other", lookup, names: ["x"] }))
-    dispatch(namesFulfilled({ connectionId: "c1", requestId, lookup, names: ["host", "job"] }))
-    await expect(pending).resolves.toEqual(["host", "job"])
+    dispatch(namesFulfilled({ connectionId: "c1", requestId: "other", lookup, names: ["x"], hasMore: false }))
+    dispatch(namesFulfilled({ connectionId: "c1", requestId, lookup, names: ["host", "job"], hasMore: true }))
+    await expect(pending).resolves.toEqual({ names: ["host", "job"], hasMore: true })
   })
 
   it("rejects with the server's error", async () => {

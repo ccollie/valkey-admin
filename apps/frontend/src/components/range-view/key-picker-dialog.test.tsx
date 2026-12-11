@@ -59,7 +59,7 @@ function Harness({ findSeries, initial = "", onPick = () => {}, onSelectorChange
   const [selector, setSelector] = useState(initial)
   const source: KeyPickerSource = {
     findSeries,
-    lookupNames: async () => [],
+    lookupNames: async () => ({ names: [], hasMore: false }),
     labelStats: vi.fn(),
     selector,
     onSelectorChange: (next) => {

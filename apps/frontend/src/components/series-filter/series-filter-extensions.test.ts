@@ -6,9 +6,9 @@ import { filterEditorExtensions } from "./series-filter-extensions"
 import type { FilterNameSource } from "@/lib/ts-filter"
 
 const names: FilterNameSource = {
-  metricNames: async () => [],
-  labelNames: async () => [],
-  labelValues: async () => ["prod"],
+  metricNames: async () => ({ names: [], hasMore: false }),
+  labelNames: async () => ({ names: [], hasMore: false }),
+  labelValues: async () => ({ names: ["prod"], hasMore: false }),
 }
 
 let view: EditorView | undefined

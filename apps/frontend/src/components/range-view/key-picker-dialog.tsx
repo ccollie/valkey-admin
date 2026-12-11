@@ -6,7 +6,7 @@ import { Input } from "../ui/input"
 import { Typography } from "../ui/typography"
 import { SeriesFilterInput } from "../series-filter/series-filter-input"
 import { matchesSearch, splitLabels } from "./key-picker-data"
-import type { SeriesNameLookup } from "@common/src/timeseries-names"
+import type { SeriesNameLookup, SeriesNamePage } from "@common/src/timeseries-names"
 import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
 import type { RangeSeriesResult } from "@/state/valkey-features/range/rangeRequests"
 import { cn } from "@/lib/utils"
@@ -15,7 +15,7 @@ export interface KeyPickerSource {
   // TS.MGET WITHLABELS for a selector.
   findSeries: (selector: string) => Promise<RangeSeriesResult>
   // Completion and the metrics explorer for the selector, as in the Cardinality Explorer.
-  lookupNames: (lookup: SeriesNameLookup) => Promise<string[]>
+  lookupNames: (lookup: SeriesNameLookup) => Promise<SeriesNamePage>
   labelStats: LabelStatsFetcher
   // The page's last selector, and where a new one is reported.
   selector: string

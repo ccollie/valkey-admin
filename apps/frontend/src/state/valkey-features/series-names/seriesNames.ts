@@ -1,7 +1,7 @@
 import { createAction, nanoid } from "@reduxjs/toolkit"
 import { filter, firstValueFrom, take, timeout } from "rxjs"
 import { VALKEY } from "@common/src/constants.ts"
-import type { SeriesNameLookup } from "@common/src/timeseries-names"
+import type { SeriesNameLookup, SeriesNamePage } from "@common/src/timeseries-names"
 import type { AppDispatch } from "@/store"
 import { action$, selectMany } from "@/state/middleware/rxjsMiddleware/rxjsMiddleware"
 
@@ -19,6 +19,7 @@ export const namesFulfilled = createAction<{
   requestId: string
   lookup: SeriesNameLookup
   names: string[]
+  hasMore: boolean
 }>(`${VALKEY.SERIES_NAMES.name}/namesFulfilled`)
 export const namesFailed = createAction<{
   connectionId: string
@@ -34,7 +35,7 @@ export async function requestSeriesNames(
   dispatch: AppDispatch,
   connectionId: string,
   lookup: SeriesNameLookup,
-): Promise<string[]> {
+): Promise<SeriesNamePage> {
   const action = namesRequested({ connectionId, lookup })
   const reply = firstValueFrom(
     action$.pipe(
@@ -47,5 +48,6 @@ export async function requestSeriesNames(
   dispatch(action)
   const result = await reply
   if (namesFailed.match(result)) throw new Error(result.payload.error)
-  return result.payload.names
+  const { names, hasMore } = result.payload
+  return { names, hasMore }
 }

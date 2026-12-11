@@ -35,7 +35,7 @@ const renderProps = (q: MrangeQuery, run?: MrangeRun) => ({
   onDuplicate: vi.fn(),
   onRemove: vi.fn(),
   onIsolate: vi.fn(),
-  lookupNames: async () => [],
+  lookupNames: async () => ({ names: [], hasMore: false }),
   labelStats: vi.fn(),
   colors: new Map([["A:cpu:1", "red"]]),
 })

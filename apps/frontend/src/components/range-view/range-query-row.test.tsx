@@ -49,7 +49,7 @@ const renderProps = (q: RangeQuery, run?: RangeRun) => ({
   suggestKeys: vi.fn(async () => [] as string[]),
   keyPicker: {
     findSeries: vi.fn(),
-    lookupNames: vi.fn(async () => [] as string[]),
+    lookupNames: vi.fn(async () => ({ names: [] as string[], hasMore: false })),
     labelStats: vi.fn(),
     selector: "",
     onSelectorChange: vi.fn(),
