@@ -8,7 +8,7 @@ import { connectPending, deleteConnection } from "@/state/valkey-features/connec
 
 type PromqlStatus = typeof PENDING | typeof FULFILLED | typeof ERROR
 
-export type PromqlTab = "table" | "graph" | "json"
+export type PromqlTab = "table" | "graph" | "json" | "explain"
 export type { GraphDisplayMode, GraphLegendSettings, GraphLegendView }
 export type QueryKind = PromqlQuery["kind"]
 // "auto" draws a histogram as a heatmap and anything else as lines; a heatmap of anything but a

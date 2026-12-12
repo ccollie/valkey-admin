@@ -210,3 +210,32 @@
   animation-timing-function: linear;
   animation-fill-mode: forwards;
 }
+/* Prometheus's function documentation, as the PromQL Explain tab renders it. */
+.promql-function-doc {
+  @apply flex flex-col gap-3 text-sm leading-relaxed;
+
+  & h3,
+  & h4 {
+    @apply mt-2 font-semibold;
+  }
+
+  & ul {
+    @apply flex list-disc flex-col gap-1 pl-5;
+  }
+
+  & a {
+    @apply text-primary underline-offset-2 hover:underline;
+  }
+
+  & code {
+    @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.85em];
+  }
+
+  & pre {
+    @apply overflow-x-auto rounded-md bg-muted p-3;
+  }
+
+  & pre code {
+    @apply bg-transparent p-0;
+  }
+}

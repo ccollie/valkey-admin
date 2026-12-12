@@ -1,6 +1,6 @@
-import { useCallback, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { useSelector } from "react-redux"
-import { Braces, ChartSpline, Table, X } from "lucide-react"
+import { BookOpenText, Braces, ChartSpline, Table, X } from "lucide-react"
 import { PENDING } from "@common/src/constants"
 import { CARDINALITY } from "@common/src/timeseries-cardinality"
 import { TabGroup } from "../ui/tab-group"
@@ -10,12 +10,14 @@ import { PromqlExpressionInput } from "./promql-expression-input"
 import { PromqlTableTab } from "./promql-table-tab"
 import { PromqlGraphTab } from "./promql-graph-tab"
 import { PromqlJsonTab } from "./promql-json-tab"
+import { PromqlExplainTab } from "./promql-explain-tab"
 import { PromqlTree } from "./promql-tree"
 import { PromqlCode } from "./promql-code"
 import type { PromqlNameLookup } from "@common/src/timeseries-promql"
 import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
 import type { ASTNode } from "@/lib/promql/ast"
 import { useAppDispatch } from "@/hooks/hooks"
+import { parsePromql } from "@/lib/promql/parse"
 import serializeNode from "@/lib/promql/serialize"
 import { requestPromqlNames } from "@/state/valkey-features/promql/promqlRequests"
 import { requestLabelStats } from "@/state/valkey-features/cardinality/cardinalityRequests"
@@ -33,6 +35,7 @@ const TABS = [
   { id: "table" as const, label: <span className="flex items-center gap-1.5"><Table size={14} />Table</span> },
   { id: "graph" as const, label: <span className="flex items-center gap-1.5"><ChartSpline size={14} />Graph</span> },
   { id: "json" as const, label: <span className="flex items-center gap-1.5"><Braces size={14} />JSON</span> },
+  { id: "explain" as const, label: <span className="flex items-center gap-1.5"><BookOpenText size={14} />Explain</span> },
 ]
 
 interface TreeSelection {
@@ -83,6 +86,17 @@ export function PromqlPanel({ connectionId, panel, metricNames, queryHistory }: 
     [panel.expr, panel.runCount],
   )
 
+  // The Explain tab explains the selected node, or the whole expression, as the tree shows it.
+  const explained = useMemo(() => {
+    if (!panel.showTree || panel.expr.trim() === "") return null
+    if (selected) return selected.node
+    try {
+      return parsePromql(panel.expr)
+    } catch {
+      return null
+    }
+  }, [panel.expr, panel.showTree, selected])
+
   const renderTab = () => {
     switch (panel.tab) {
       case "table":
@@ -91,6 +105,8 @@ export function PromqlPanel({ connectionId, panel, metricNames, queryHistory }: 
         return <PromqlGraphTab connectionId={connectionId} onChange={update} panel={shownPanel} />
       case "json":
         return <PromqlJsonTab connectionId={connectionId} onChangeTime={(endTime) => update({ endTime })} panel={shownPanel} />
+      case "explain":
+        return <PromqlExplainTab node={explained} showTree={() => update({ showTree: true })} treeShown={panel.showTree} />
     }
   }
 

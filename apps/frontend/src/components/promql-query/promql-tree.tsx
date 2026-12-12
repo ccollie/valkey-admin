@@ -355,7 +355,7 @@ export function PromqlTree({ connectionId, expr, time, selectedPath, onSelect, o
         </Alert>
       )}
       {parsed.ast && (
-        <Typography className="pb-1 text-muted-foreground" variant="bodyXs">
+        <Typography className="pb-1 text-xs text-muted-foreground" variant="bodyXs">
           Click a node to show its subexpression in the tabs below.
         </Typography>
       )}

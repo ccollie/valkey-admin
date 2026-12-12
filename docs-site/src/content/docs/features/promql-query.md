@@ -63,7 +63,7 @@ The tree button after the editor shows the executed expression as its syntax tre
 
 Range selectors are run as `last_over_time()` of themselves, which returns the same series without fetching every sample in the range.
 
-Click a node to show its subexpression in the Table, Graph, and JSON tabs; click it again, or the root, to go back to the whole expression. A range selector or subquery node can't be graphed (see [Graph](#graph)); use the Table tab to see its samples.
+Click a node to show its subexpression in the Table, Graph, and JSON tabs; click it again, or the root, to go back to the whole expression. A range selector or subquery node can't be graphed (see [Graph](#graph)); use the Table tab to see its samples. The [Explain](#explain) tab documents the selected node when it is a function call.
 
 Expressions are parsed in the browser with the official PromQL grammar ([@prometheus-io/lezer-promql](https://www.npmjs.com/package/@prometheus-io/lezer-promql)) and the checks Prometheus applies after parsing, such as function argument types and where `offset` and `@` may appear. The tree view and **Format expression** also refuse the two forms that valkey-timeseries rejects.
 
@@ -151,3 +151,11 @@ The legend settings belong to the panel, so they stay as you change the query or
 ## JSON
 
 The **JSON** tab shows the instant query's result in the Prometheus API's shape (`resultType` and `result`), with timestamps in milliseconds and values as strings.
+
+## Explain
+
+The **Explain** tab explains the node selected in the [tree view](#tree-view), or the whole expression when none is selected, as the Prometheus UI's Explain tab does. With the tree hidden, the tab offers to show it.
+
+For a function call, such as `rate(...)` or `histogram_quantile(...)`, the tab shows that function's section of the [Prometheus function documentation](https://prometheus.io/docs/prometheus/latest/querying/functions/), with a link to it. For other nodes it names the kind of node and leaves the explanation to function calls.
+
+The documentation comes from the Prometheus release whose PromQL grammar the editor uses, and is bundled with Valkey Admin, so the tab works offline. It describes Prometheus: valkey-timeseries may differ in places, for example in which experimental functions it accepts. To update it after upgrading the `@prometheus-io` packages, run `npm run gen:promql-docs -w apps/frontend -- <tag>` with the matching Prometheus tag, such as `v3.17.0`.
