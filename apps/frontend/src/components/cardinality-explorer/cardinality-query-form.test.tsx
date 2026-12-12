@@ -15,7 +15,7 @@ const renderForm = (onRun: (query: CardinalityQuery) => void, labelStats: LabelS
   render(
     <CardinalityQueryForm
       labelStats={labelStats}
-      lookupNames={async () => []}
+      lookupNames={async () => ({ names: [], hasMore: false })}
       onRun={onRun}
       pending={false}
       query={DEFAULT_CARDINALITY_QUERY}

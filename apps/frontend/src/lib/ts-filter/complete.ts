@@ -115,11 +115,18 @@ export function analyzeCompletion(tree: Tree, doc: string, pos: number): FilterC
   return null
 }
 
-// What completion asks the server for. The PromQL editor's ValkeyPrometheusClient fits.
+// Names the server sent, and whether it had more than it sent.
+export interface FilterNames {
+  names: string[]
+  hasMore: boolean
+}
+
+// What completion asks the server for; SeriesNameClient answers it over the WebSocket. `search` is
+// the text typed so far, for the server to match when the full list is too long to send.
 export interface FilterNameSource {
-  metricNames(): Promise<string[]>
-  labelNames(metric?: string): Promise<string[]>
-  labelValues(label: string, metric?: string): Promise<string[]>
+  metricNames(search?: string): Promise<FilterNames>
+  labelNames(metric?: string, search?: string): Promise<FilterNames>
+  labelValues(label: string, metric?: string, search?: string): Promise<FilterNames>
 }
 
 function valueLiteral(value: string, ctx: LabelValueContext): string {
@@ -133,19 +140,38 @@ function valueLiteral(value: string, ctx: LabelValueContext): string {
 const nameOptions = (names: string[], type: string, detail: string): Completion[] =>
   names.map((name) => ({ label: name, apply: nameLiteral(name), type, detail }))
 
-async function optionsFor(ctx: FilterCompletionContext, names: FilterNameSource): Promise<Completion[]> {
+// The typed text, if the server can match it: not an escape in a quoted value, nor a regex.
+function searchFor(ctx: FilterCompletionContext, typed: string): string | undefined {
+  if (typed.includes("\\")) return undefined
+  if (ctx.kind === "labelValue" && ctx.regex && /[.*+?()[\]{}|^$]/.test(typed)) return undefined
+  return typed || undefined
+}
+
+async function optionsFor(
+  ctx: FilterCompletionContext,
+  names: FilterNameSource,
+  search: string | undefined,
+): Promise<{ options: Completion[]; hasMore: boolean }> {
   switch (ctx.kind) {
     case "selector": {
-      const [metrics, labels] = await Promise.all([names.metricNames(), names.labelNames()])
-      return [...nameOptions(metrics, "constant", "metric"), ...nameOptions(labels, "property", "label")]
+      const [metrics, labels] = await Promise.all([names.metricNames(search), names.labelNames(undefined, search)])
+      return {
+        options: [...nameOptions(metrics.names, "constant", "metric"), ...nameOptions(labels.names, "property", "label")],
+        hasMore: metrics.hasMore || labels.hasMore,
+      }
     }
-    case "labelName":
-      return nameOptions(await names.labelNames(ctx.metric), "property", "label")
+    case "labelName": {
+      const labels = await names.labelNames(ctx.metric, search)
+      return { options: nameOptions(labels.names, "property", "label"), hasMore: labels.hasMore }
+    }
     case "labelValue": {
-      const values = await names.labelValues(ctx.label, ctx.metric)
-      return values
-        .filter((v) => ctx.quote !== "`" || !v.includes("`"))
-        .map((v) => ({ label: v, apply: valueLiteral(v, ctx), type: "text" }))
+      const values = await names.labelValues(ctx.label, ctx.metric, search)
+      return {
+        options: values.names
+          .filter((v) => ctx.quote !== "`" || !v.includes("`"))
+          .map((v) => ({ label: v, apply: valueLiteral(v, ctx), type: "text" })),
+        hasMore: values.hasMore,
+      }
     }
   }
 }
@@ -159,9 +185,9 @@ export function filterCompletionSource(names: FilterNameSource): CompletionSourc
     // A fresh line or `or` only offers names when asked (Ctrl-Space) or once a word is started.
     if (ctx.kind === "selector" && ctx.from === ctx.to && !explicit) return null
 
-    let options: Completion[]
+    let found: { options: Completion[]; hasMore: boolean }
     try {
-      options = await optionsFor(ctx, names)
+      found = await optionsFor(ctx, names, searchFor(ctx, state.sliceDoc(ctx.from, pos)))
     } catch {
       // A failed lookup (no connection, an older module) just offers nothing.
       return null
@@ -169,8 +195,11 @@ export function filterCompletionSource(names: FilterNameSource): CompletionSourc
     return {
       from: ctx.from,
       to: ctx.to,
-      options,
-      validFor: ctx.kind === "labelValue" && ctx.quote ? /^[^"'`\\]*$/ : /^[_a-zA-Z0-9:.-]*$/,
+      options: found.options,
+      // A list the server cut short may lack names that match what is typed next, so each keystroke
+      // asks again. A full one is narrowed here; backspacing past where it was asked asks again.
+      validFor: found.hasMore ? undefined
+        : ctx.kind === "labelValue" && ctx.quote ? /^[^"'`\\]*$/ : /^[_a-zA-Z0-9:.-]*$/,
     }
   }
 }

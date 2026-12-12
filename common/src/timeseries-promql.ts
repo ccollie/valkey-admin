@@ -58,10 +58,19 @@ export interface PromqlRangeQuery {
 
 export type PromqlQuery = PromqlInstantQuery | PromqlRangeQuery
 
+// `search` is the text typed so far. The module matches it as one SEARCH term, case-insensitively,
+// and returns the best matches first, so a list cut at the limit still holds the names that start
+// with it.
 export type PromqlNameLookup =
-  | { kind: "metricNames" }
-  | { kind: "labelNames"; metric?: string }
-  | { kind: "labelValues"; label: string; metric?: string }
+  | { kind: "metricNames"; search?: string }
+  | { kind: "labelNames"; metric?: string; search?: string }
+  | { kind: "labelValues"; label: string; metric?: string; search?: string }
+
+// One page of names. hasMore is true when the module had more than the limit to give.
+export interface PromqlNamePage {
+  names: string[]
+  hasMore: boolean
+}
 
 // Bare integers are milliseconds for START/END. TIME reads values below 2^32 as seconds,
 // which no millisecond timestamp after 1970-02-19 is.
@@ -92,19 +101,31 @@ export function buildPromqlQueryArgs(query: PromqlQuery): string[] {
 
 const selectorFor = (metric: string) => `{__name__=${JSON.stringify(metric)}}`
 
+// A SEARCH argument is a boolean expression: a word that spells an operator, or text the expression
+// lexer splits, is quoted, with `"` and `\` escaped. Other terms go bare, which a module from before
+// expressions also reads as the one term.
+const BARE_TERM = /^[A-Za-z0-9_:.-]+$/
+const OPERATORS = new Set(["and", "or", "not"])
+export const searchTerm = (text: string) =>
+  BARE_TERM.test(text) && !OPERATORS.has(text.toLowerCase()) ? text : `"${text.replace(/([\\"])/g, "\\$1")}"`
+
+const searchArgs = (search?: string) =>
+  search ? ["SEARCH", searchTerm(search), "IGNORE_CASE", "SORTBY", "score", "DESC"] : []
+
 // FILTER consumes the rest of the arguments, so it has to come last.
 export function buildNameLookupArgs(lookup: PromqlNameLookup, limit: number = PROMQL.MAX_NAMES): string[] {
   const filter = (metric?: string) => (metric ? ["FILTER", selectorFor(metric)] : [])
+  const options = [...searchArgs(lookup.search), "LIMIT", String(limit)]
   switch (lookup.kind) {
     case "metricNames":
-      return ["TS.METRICNAMES", "LIMIT", String(limit)]
+      return ["TS.METRICNAMES", ...options]
     case "labelNames":
-      return ["TS.LABELNAMES", "LIMIT", String(limit), ...filter(lookup.metric)]
+      return ["TS.LABELNAMES", ...options, ...filter(lookup.metric)]
     case "labelValues":
       // The module keeps metric names apart from other label values.
       return lookup.label === "__name__"
-        ? ["TS.METRICNAMES", "LIMIT", String(limit), ...filter(lookup.metric)]
-        : ["TS.LABELVALUES", lookup.label, "LIMIT", String(limit), ...filter(lookup.metric)]
+        ? ["TS.METRICNAMES", ...options, ...filter(lookup.metric)]
+        : ["TS.LABELVALUES", lookup.label, ...options, ...filter(lookup.metric)]
   }
 }
 
@@ -201,14 +222,19 @@ export function parsePromqlReply(reply: unknown): PromqlResult {
 }
 
 // TS.METRICNAMES / TS.LABELNAMES / TS.LABELVALUES → names. The reply is a `{ results, has_more }`
-// map whose results are names, or records with a `name` field under INCLUDE_METADATA.
-export function parseNameLookupReply(reply: unknown): string[] {
+// map whose results are names, or records with a `name` field under INCLUDE_METADATA. A page that
+// has more also carries next_cursor, which completion does not follow: it narrows with SEARCH instead.
+export function parseNameLookupReply(reply: unknown): PromqlNamePage {
   const items = Array.isArray(reply) && reply.every((x) => typeof x === "string")
     ? reply
     : asArray(field(reply, "results"))
-  return items
-    .map((item) => (typeof item === "string" ? item : field(item, "name")))
-    .filter((name): name is string => typeof name === "string")
+  const hasMore = field(reply, "has_more")
+  return {
+    names: items
+      .map((item) => (typeof item === "string" ? item : field(item, "name")))
+      .filter((name): name is string => typeof name === "string"),
+    hasMore: hasMore === true || hasMore === 1 || hasMore === "1",
+  }
 }
 
 export const promqlResultCount = (result: PromqlResult): number =>

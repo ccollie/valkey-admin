@@ -7,7 +7,7 @@ import {
   queryFulfilled,
   subexpressionQueryRequested
 } from "./promqlSlice"
-import type { PromqlNameLookup, PromqlQuery, PromqlResult } from "@common/src/timeseries-promql"
+import type { PromqlNameLookup, PromqlNamePage, PromqlQuery, PromqlResult } from "@common/src/timeseries-promql"
 import type { AppDispatch } from "@/store"
 import { action$, selectMany } from "@/state/middleware/rxjsMiddleware/rxjsMiddleware"
 
@@ -23,7 +23,7 @@ export async function requestPromqlNames(
   dispatch: AppDispatch,
   connectionId: string,
   lookup: PromqlNameLookup,
-): Promise<string[]> {
+): Promise<PromqlNamePage> {
   const action = namesRequested({ connectionId, lookup })
   const reply = firstValueFrom(
     action$.pipe(
@@ -36,7 +36,8 @@ export async function requestPromqlNames(
   dispatch(action)
   const result = await reply
   if (namesFailed.match(result)) throw new Error(result.payload.error)
-  return result.payload.names
+  const { names, hasMore } = result.payload
+  return { names, hasMore }
 }
 
 // Runs a query outside any panel.

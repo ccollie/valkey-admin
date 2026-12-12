@@ -356,12 +356,12 @@ const promqlSlice = createSlice({
       target.error = { message: error, unsupported, missingCommand }
     },
     // Only the page-wide metric name list is kept here; autocompletion lookups wait for
-    // their reply directly (see promqlRequests.ts).
+    // their reply directly (see promqlRequests.ts). A search is completion's, not the list's.
     namesRequested: {
       reducer: (state, action: ConnectionPayload<{ lookup: PromqlNameLookup; requestId: string }>) => {
         const { connectionId, lookup, requestId } = action.payload
         const metricNames = state.connections[connectionId]?.metricNames
-        if (!metricNames || lookup.kind !== "metricNames") return
+        if (!metricNames || lookup.kind !== "metricNames" || lookup.search) return
         metricNames.requestId = requestId
         metricNames.status = PENDING
         metricNames.error = null
@@ -369,7 +369,7 @@ const promqlSlice = createSlice({
       prepare: (payload: { connectionId: string; lookup: PromqlNameLookup }) =>
         ({ payload: { ...payload, requestId: nanoid() } }),
     },
-    namesFulfilled: (state, action: ConnectionPayload<{ requestId: string; names: string[] }>) => {
+    namesFulfilled: (state, action: ConnectionPayload<{ requestId: string; names: string[]; hasMore: boolean }>) => {
       const { connectionId, requestId, names } = action.payload
       const metricNames = state.connections[connectionId]?.metricNames
       if (!metricNames || metricNames.requestId !== requestId) return

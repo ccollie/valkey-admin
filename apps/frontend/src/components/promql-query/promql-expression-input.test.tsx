@@ -55,7 +55,7 @@ const renderInput = (overrides: { initialExpr?: string; labelStats?: () => Promi
     metricNames: [],
     queryHistory: [],
     pending: false,
-    lookupNames: async () => [],
+    lookupNames: async () => ({ names: [], hasMore: false }),
     executeQuery: vi.fn(),
     treeShown: false,
     toggleTree: vi.fn(),

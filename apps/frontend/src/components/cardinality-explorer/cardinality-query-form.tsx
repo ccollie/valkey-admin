@@ -8,7 +8,7 @@ import { NumberInput } from "../ui/number-input"
 import { Button } from "../ui/button"
 import { TooltipIcon } from "../ui/tooltip-icon"
 import { SeriesFilterInput } from "../series-filter/series-filter-input"
-import type { PromqlNameLookup } from "@common/src/timeseries-promql"
+import type { PromqlNameLookup, PromqlNamePage } from "@common/src/timeseries-promql"
 import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
 
 interface CardinalityQueryFormProps {
@@ -18,7 +18,7 @@ interface CardinalityQueryFormProps {
   pending: boolean
   onRun: (query: CardinalityQuery) => void
   // Completion lookups for the series selector.
-  lookupNames: (lookup: PromqlNameLookup) => Promise<string[]>
+  lookupNames: (lookup: PromqlNameLookup) => Promise<PromqlNamePage>
   // Label statistics for the metrics explorer.
   labelStats: LabelStatsFetcher
 }

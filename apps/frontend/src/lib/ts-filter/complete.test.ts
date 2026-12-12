@@ -64,9 +64,9 @@ describe("analyzeCompletion", () => {
 
 describe("filterCompletionSource", () => {
   const names: FilterNameSource = {
-    metricNames: vi.fn(async () => ["cpu", "my metric"]),
-    labelNames: vi.fn(async () => ["env", "host.name"]),
-    labelValues: vi.fn(async () => ["prod", "us east", "a.b", "say \"hi\""]),
+    metricNames: vi.fn(async () => ({ names: ["cpu", "my metric"], hasMore: false })),
+    labelNames: vi.fn(async () => ({ names: ["env", "host.name"], hasMore: false })),
+    labelValues: vi.fn(async () => ({ names: ["prod", "us east", "a.b", "say \"hi\""], hasMore: false })),
   }
 
   const complete = async (input: string, explicit = false) => {
@@ -91,12 +91,37 @@ describe("filterCompletionSource", () => {
 
   it("asks for the labels of the metric being filtered", async () => {
     await complete("cpu{|}")
-    expect(names.labelNames).toHaveBeenLastCalledWith("cpu")
+    expect(names.labelNames).toHaveBeenLastCalledWith("cpu", undefined)
   })
 
   it("asks for the values of the label being matched", async () => {
     await complete("cpu{env=|}")
-    expect(names.labelValues).toHaveBeenLastCalledWith("env", "cpu")
+    expect(names.labelValues).toHaveBeenLastCalledWith("env", "cpu", undefined)
+  })
+
+  it("passes the text typed so far as the search", async () => {
+    await complete("cpu{env=\"pr|\"}")
+    expect(names.labelValues).toHaveBeenLastCalledWith("env", "cpu", "pr")
+    await complete("cpu{ho|}")
+    expect(names.labelNames).toHaveBeenLastCalledWith("cpu", "ho")
+    await complete("c|")
+    expect(names.metricNames).toHaveBeenLastCalledWith("c")
+    expect(names.labelNames).toHaveBeenLastCalledWith(undefined, "c")
+  })
+
+  it("does not search for an escape or a regex", async () => {
+    await complete("{env=\"a\\\"b|\"}")
+    expect(names.labelValues).toHaveBeenLastCalledWith("env", undefined, undefined)
+    await complete("{env=~\"pr.*|\"}")
+    expect(names.labelValues).toHaveBeenLastCalledWith("env", undefined, undefined)
+    await complete("{env=~\"pr|\"}")
+    expect(names.labelValues).toHaveBeenLastCalledWith("env", undefined, "pr")
+  })
+
+  it("narrows a full list as you type, and asks again for each keystroke when the server cut it short", async () => {
+    expect((await complete("{env=|}"))?.validFor).toBeDefined()
+    vi.mocked(names.labelValues).mockResolvedValueOnce({ names: ["prod"], hasMore: true })
+    expect((await complete("{env=|}"))?.validFor).toBeUndefined()
   })
 
   it("quotes values in braces and escapes them for regex operators", async () => {

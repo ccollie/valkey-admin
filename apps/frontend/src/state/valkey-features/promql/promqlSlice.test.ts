@@ -258,15 +258,16 @@ describe("promqlSlice metric names", () => {
     const action = namesRequested({ connectionId: C, lookup: { kind: "metricNames" } })
     let state = promqlReducer(opened(), action)
     expect(state.connections[C].metricNames.status).toBe(PENDING)
-    state = promqlReducer(state, namesFulfilled({ connectionId: C, requestId: "other", names: ["x"] }))
+    state = promqlReducer(state, namesFulfilled({ connectionId: C, requestId: "other", names: ["x"], hasMore: false }))
     expect(state.connections[C].metricNames.names).toEqual([])
-    state = promqlReducer(state, namesFulfilled({ connectionId: C, requestId: action.payload.requestId, names: ["up", "cpu"] }))
+    state = promqlReducer(state, namesFulfilled({ connectionId: C, requestId: action.payload.requestId, names: ["up", "cpu"], hasMore: false }))
     expect(state.connections[C].metricNames).toMatchObject({ status: FULFILLED, names: ["cpu", "up"] })
   })
 
-  it("ignores label lookups, which are awaited by autocompletion instead", () => {
+  it("ignores label lookups and searches, which are awaited by autocompletion instead", () => {
     const state = opened()
     expect(promqlReducer(state, namesRequested({ connectionId: C, lookup: { kind: "labelNames" } }))).toBe(state)
+    expect(promqlReducer(state, namesRequested({ connectionId: C, lookup: { kind: "metricNames", search: "cp" } }))).toBe(state)
   })
 
   it("records an unsupported server", () => {

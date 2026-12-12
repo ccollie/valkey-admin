@@ -22,7 +22,7 @@ import {
 import { PromqlFavoriteButton } from "./promql-favorite-button"
 import { PromqlQueryHistory } from "./promql-query-history"
 import { promqlExplorerTarget } from "./promql-explorer-target"
-import type { PromqlNameLookup } from "@common/src/timeseries-promql"
+import type { PromqlNameLookup, PromqlNamePage } from "@common/src/timeseries-promql"
 import type { LabelStatsFetcher } from "../metrics-explorer/explorer-data"
 import { cn } from "@/lib/utils"
 import { errorPosition, parsePromql, PromqlParseError } from "@/lib/promql/parse"
@@ -37,7 +37,7 @@ interface PromqlExpressionInputProps {
   metricNames: string[]
   queryHistory: string[]
   pending: boolean
-  lookupNames: (lookup: PromqlNameLookup) => Promise<string[]>
+  lookupNames: (lookup: PromqlNameLookup) => Promise<PromqlNamePage>
   // Fetches TS.LABELSTATS for a selector; passing it shows the metrics explorer icon.
   labelStats?: LabelStatsFetcher
   executeQuery: (expr: string) => void

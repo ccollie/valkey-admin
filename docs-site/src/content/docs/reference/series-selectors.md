@@ -49,6 +49,7 @@ Inside braces, a bare name is shorthand for the metric name: `{"my.metric", env=
 ## Editor
 
 - **Completion** offers metric names, label names (for the metric being filtered) and label values, fetched from the server. It opens as you type after `{`, `,`, an operator or `(`. Press Ctrl-Space to open it anywhere.
+- **Long lists:** the server sends at most 1,000 names for one list. When it has more, each keystroke asks it for the names that match what you have typed (its `SEARCH` option, ignoring case, best matches first), so a name past the first 1,000 is still offered once you start typing it. Text in a regex value is searched only while it has no regex characters, and a value with an escape is not searched.
 - **Inline errors** underline what the server would reject, with a fix in the tooltip. Regex checks are a best effort, since the server uses Rust's regex dialect.
 - **Enter** runs the query (it picks the highlighted completion when the list is open), and **Shift+Enter** inserts a line break, which counts as a space.
 - **Metrics explorer:** the book icon at the right of the editor builds a selector by picking a metric and then label values, with series counts from `TS.LABELSTATS`. See the [MRANGE](/features/mrange/#metrics-explorer), [Cardinality Explorer](/features/cardinality-explorer/#metrics-explorer), and [PromQL](/features/promql-query/#metrics-explorer) pages.

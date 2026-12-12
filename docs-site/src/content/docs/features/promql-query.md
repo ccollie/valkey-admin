@@ -22,6 +22,8 @@ The editor highlights PromQL syntax, flags syntax errors, and completes:
 - metric names, label names, and label values from the connected server,
 - past queries on this connection, offered when the cursor is at the start of the expression.
 
+The server sends at most 1,000 names for one list. When it has more metric names than that, the editor asks it for the metric names that match what you have typed when the completion list opens (its `SEARCH` option, ignoring case, best matches first), so a metric past the first 1,000 is still offered. Label names and values are not searched in this editor; the [series selector editor](/reference/series-selectors/#editor) searches all three.
+
 The editor also flags two things that Prometheus accepts but valkey-timeseries rejects, so you see them before you run the query:
 
 - a grouping label that contains a colon without quotes, as in `sum by (a:b) (foo)`. Write `sum by ("a:b") (foo)` instead.

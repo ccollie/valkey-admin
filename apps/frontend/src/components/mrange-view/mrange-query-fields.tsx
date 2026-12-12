@@ -16,7 +16,7 @@ import {
   FilterByValueField,
   LatestSwitch
 } from "../timeseries-query/advanced-fields"
-import type { PromqlNameLookup } from "@common/src/timeseries-promql"
+import type { PromqlNameLookup, PromqlNamePage } from "@common/src/timeseries-promql"
 import type { MrangeQuery, MrangeQueryChanges } from "@/state/valkey-features/mrange/mrangeSlice"
 
 interface MrangeQueryFieldsProps {
@@ -24,7 +24,7 @@ interface MrangeQueryFieldsProps {
   errors: MrangeErrors
   cluster: boolean
   onChange: (changes: MrangeQueryChanges) => void
-  lookupNames: (lookup: PromqlNameLookup) => Promise<string[]>
+  lookupNames: (lookup: PromqlNameLookup) => Promise<PromqlNamePage>
 }
 
 export function MrangeQueryFields({ query, errors, cluster, onChange, lookupNames }: MrangeQueryFieldsProps) {
@@ -35,7 +35,7 @@ export function MrangeQueryFields({ query, errors, cluster, onChange, lookupName
   const loadLabelNames = () => {
     if (labelNames !== null) return
     setLabelNames([])
-    lookupNames({ kind: "labelNames" }).then(setLabelNames, () => setLabelNames([]))
+    lookupNames({ kind: "labelNames" }).then((page) => setLabelNames(page.names), () => setLabelNames([]))
   }
   const datalistId = `mrange-labels-${query.id}`
 

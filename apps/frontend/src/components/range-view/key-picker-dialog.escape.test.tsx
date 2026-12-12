@@ -17,7 +17,7 @@ function Harness({ onClose }: { onClose: () => void }) {
   const [selector, setSelector] = useState("")
   const source: KeyPickerSource = {
     findSeries: vi.fn(async () => ({ rows: [], total: 0 })),
-    lookupNames: async () => ["cpu_usage", "cpu_seconds"],
+    lookupNames: async () => ({ names: ["cpu_usage", "cpu_seconds"], hasMore: false }),
     labelStats: vi.fn(),
     selector,
     onSelectorChange: setSelector,

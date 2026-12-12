@@ -2,10 +2,11 @@ import { HighlightStyle, syntaxTree } from "@codemirror/language"
 import { linter } from "@codemirror/lint"
 import { EditorView } from "@codemirror/view"
 import { tags } from "@lezer/highlight"
+import { PROMQL, type PromqlNameLookup, type PromqlNamePage } from "@common/src/timeseries-promql"
 import type { CompletionContext, CompletionResult } from "@codemirror/autocomplete"
 import type { CompleteStrategy, PrometheusClient } from "@prometheus-io/codemirror-promql"
-import type { PromqlNameLookup } from "@common/src/timeseries-promql"
 import { unsupportedSyntax } from "@/lib/promql/unsupported"
+import { SeriesNameClient } from "@/components/series-filter/series-name-client"
 
 // Tailwind's @theme inline may not emit the font variables, hence the fallbacks.
 const MONO = "var(--font-mono, ui-monospace, monospace)"
@@ -89,42 +90,34 @@ export const promqlHighlightStyle = HighlightStyle.define([
 ])
 
 // Feeds codemirror-promql's completion from the connected server, over the WebSocket, in place
-// of the Prometheus HTTP API it would otherwise call. Lookups are cached for the editor's life.
+// of the Prometheus HTTP API it would otherwise call. Lookups are cached for the editor's life, by
+// the series filter editor's SeriesNameClient.
+//
+// codemirror-promql passes the metric name typed so far, but not the label name or value, and
+// narrows its first answer itself as typing goes on. So when the server has more metric names than
+// it sends, the typed prefix is searched once, as completion opens; label lists stay the first page.
 export class ValkeyPrometheusClient implements PrometheusClient {
-  private readonly cache = new Map<string, Promise<string[]>>()
-  private readonly lookup: (lookup: PromqlNameLookup) => Promise<string[]>
+  private readonly names: SeriesNameClient
   private readonly knownMetricNames: () => string[]
 
-  constructor(lookup: (lookup: PromqlNameLookup) => Promise<string[]>, knownMetricNames: () => string[]) {
-    this.lookup = lookup
+  constructor(lookup: (lookup: PromqlNameLookup) => Promise<PromqlNamePage>, knownMetricNames: () => string[]) {
+    this.names = new SeriesNameClient(lookup)
     this.knownMetricNames = knownMetricNames
   }
 
-  private cached(lookup: PromqlNameLookup): Promise<string[]> {
-    const key = JSON.stringify(lookup)
-    let names = this.cache.get(key)
-    if (!names) {
-      // A failed lookup offers nothing now and is retried next time.
-      names = this.lookup(lookup).catch(() => {
-        this.cache.delete(key)
-        return []
-      })
-      this.cache.set(key, names)
-    }
-    return names
-  }
-
-  metricNames(): Promise<string[]> {
+  async metricNames(prefix?: string): Promise<string[]> {
+    // The page's list, fetched without a search, is whole when it is shorter than the limit.
     const known = this.knownMetricNames()
-    return known.length > 0 ? Promise.resolve(known) : this.cached({ kind: "metricNames" })
+    if (known.length > 0 && (!prefix || known.length < PROMQL.MAX_NAMES)) return known
+    return (await this.names.metricNames(prefix)).names
   }
 
-  labelNames(metricName?: string): Promise<string[]> {
-    return this.cached({ kind: "labelNames", metric: metricName || undefined })
+  async labelNames(metricName?: string): Promise<string[]> {
+    return (await this.names.labelNames(metricName)).names
   }
 
-  labelValues(labelName: string, metricName?: string): Promise<string[]> {
-    return this.cached({ kind: "labelValues", label: labelName, metric: metricName || undefined })
+  async labelValues(labelName: string, metricName?: string): Promise<string[]> {
+    return (await this.names.labelValues(labelName, metricName)).names
   }
 
   // valkey-timeseries keeps no metric metadata (type, help).

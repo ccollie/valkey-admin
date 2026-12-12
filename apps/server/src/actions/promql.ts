@@ -64,7 +64,7 @@ export async function lookupPromqlNames(
     const reply = await runIndexCommand(client, buildNameLookupArgs(lookup))
     safeSend(ws, JSON.stringify({
       type: VALKEY.PROMQL.namesFulfilled,
-      payload: { connectionId, requestId, lookup, names: parseNameLookupReply(reply) },
+      payload: { connectionId, requestId, lookup, ...parseNameLookupReply(reply) },
     }))
   } catch (err) {
     const error = errorMessage(err)
